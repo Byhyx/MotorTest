@@ -1,0 +1,237 @@
+using MotorTester.Core.Abstractions;
+using MotorTester.Core.Protocols;
+
+namespace MotorTester.Infrastructure.CanOpen;
+
+/// <summary>
+/// CIA402 电机控制器
+/// - 启动时自动配置 4 路 TPDO（与旧项目映射一致）
+/// - TPDO1 (0x180+id): 速度/绝对位置/转矩
+/// - TPDO2 (0x280+id): 电流/母线电压/报警码
+/// - TPDO3 (0x380+id): 线圈温度/模块温度/第二编码器
+/// - TPDO4 (0x480+id): 状态字/模式显示/用户位置
+/// </summary>
+public sealed class MotorController : IMotorController, IDisposable
+{
+    private readonly byte _nodeId;
+    private readonly ISdoClient _sdo;
+    private readonly ICanOpenRouter _router;
+    private readonly INmtService _nmt;
+    private IDisposable? _tpdoSub;
+
+    private Cia402State _state = Cia402State.Unknown;
+    private MotorRealtimeData _lastData = MotorRealtimeData.Empty;
+
+    public Cia402State State => _state;
+    public event Action<Cia402State>? StateChanged;
+    public event Action<MotorRealtimeData>? DataUpdated;
+
+    private static readonly OdAddress AddrControlWord = new(0x6040, 0x00);
+    private static readonly OdAddress AddrStatusWord  = new(0x6041, 0x00);
+    private static readonly OdAddress AddrOpMode      = new(0x6060, 0x00);
+    private static readonly OdAddress AddrTargetVel   = new(0x60FF, 0x00);
+
+    public MotorController(byte nodeId, ISdoClient sdo, ICanOpenRouter router, INmtService nmt)
+    {
+        _nodeId = nodeId;
+        _sdo    = sdo;
+        _router = router;
+        _nmt    = nmt;
+
+        _tpdoSub = _router.Subscribe(
+            f => f.Id == 0x180u + nodeId || f.Id == 0x280u + nodeId
+              || f.Id == 0x380u + nodeId || f.Id == 0x480u + nodeId,
+            OnTpdo);
+    }
+
+    // ── TPDO 自动配置 ────────────────────────────────────────────────────────
+
+    public async Task<bool> ConfigureTpdoAsync(CancellationToken ct = default)
+    {
+        // 1. 切换到 Pre-Operational（PDO 参数只能在此状态下修改）
+        _nmt.SendCommand(NmtCommand.EnterPreOperational, _nodeId);
+        await Task.Delay(100, ct); // 等待节点切换完成
+
+        const byte   txType  = 0xFF;
+        const ushort inhibit = 500;  // ×0.1ms = 50ms
+        const ushort eventMs = 50;
+
+        for (byte tpdo = 1; tpdo <= 4; tpdo++)
+        {
+            ushort commIdx    = (ushort)(0x1800 - 1 + tpdo);
+            ushort mappingIdx = (ushort)(0x1A00 - 1 + tpdo);
+            uint   cobId      = (uint)((tpdo switch { 1 => 0x180, 2 => 0x280, 3 => 0x380, _ => 0x480 }) + _nodeId);
+
+            // 禁用 TPDO
+            if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct)) return false;
+            // 传输类型 / 禁止时间 / 事件定时器
+            if (!await WriteU8 (commIdx, 0x02, txType,  ct)) return false;
+            if (!await WriteU16(commIdx, 0x03, inhibit, ct)) return false;
+            if (!await WriteU16(commIdx, 0x05, eventMs, ct)) return false;
+            // 清空映射数量
+            if (!await WriteU8(mappingIdx, 0x00, 0, ct)) return false;
+            // 写入映射条目
+            var entries = GetMappingEntries(tpdo);
+            for (byte i = 0; i < entries.Length; i++)
+                if (!await WriteU32(mappingIdx, (byte)(i + 1), entries[i], ct)) return false;
+            // 设置映射数量
+            if (!await WriteU8(mappingIdx, 0x00, (byte)entries.Length, ct)) return false;
+            // 启用 TPDO
+            if (!await WriteU32(commIdx, 0x01, cobId, ct)) return false;
+        }
+
+        // 2. 切回 Operational，TPDO 开始发送
+        _nmt.SendCommand(NmtCommand.StartRemoteNode, _nodeId);
+        await Task.Delay(100, ct);
+        return true;
+    }
+
+    /// <summary>返回各 TPDO 的映射条目（格式：Index<<16 | Sub<<8 | BitLen）</summary>
+    private static uint[] GetMappingEntries(byte tpdo) => tpdo switch
+    {
+        1 => [0x30000010u, 0x30010020u, 0x30040010u], // 速度/绝对位置/转矩
+        2 => [0x30050010u, 0x30090010u, 0x300A0020u], // 电流/母线电压/报警码
+        3 => [0x300D0010u, 0x300E0010u, 0x300F0020u], // 线圈温度/模块温度/第二编码器
+        4 => [0x60410010u, 0x60610008u, 0x60640020u], // 状态字/模式显示/用户位置
+        _ => []
+    };
+
+    // ── 状态机迁移 ──────────────────────────────────────────────────────────
+
+    public async Task<bool> EnableAsync(CancellationToken ct = default)
+    {
+        if (!await WriteControlWord(0x0080, ct)) return false;
+        await Task.Delay(50, ct);
+        if (!await WriteControlWord(0x0006, ct)) return false;
+        await Task.Delay(50, ct);
+        if (!await WriteControlWord(0x0007, ct)) return false;
+        await Task.Delay(50, ct);
+        return await WriteControlWord(0x000F, ct);
+    }
+
+    public async Task<bool> DisableAsync(CancellationToken ct = default)
+        => await WriteControlWord(0x0080, ct);
+
+    public async Task<bool> FaultResetAsync(CancellationToken ct = default)
+        => await WriteControlWord(0x0080, ct);
+
+    public async Task<bool> QuickStopAsync(CancellationToken ct = default)
+        => await WriteControlWord(0x0002, ct);
+
+    // ── 运动控制 ────────────────────────────────────────────────────────────
+
+    public async Task<bool> SetModeAsync(Cia402Mode mode, CancellationToken ct = default)
+    {
+        var r = await _sdo.WriteAsync(_nodeId, AddrOpMode, [(byte)mode], ct);
+        return r.Success;
+    }
+
+    public async Task<bool> SetVelocityAsync(int rpm, CancellationToken ct = default)
+    {
+        var r = await _sdo.WriteAsync(_nodeId, AddrTargetVel, BitConverter.GetBytes(rpm), ct);
+        return r.Success;
+    }
+
+    public async Task<bool> StopAsync(CancellationToken ct = default)
+        => await SetVelocityAsync(0, ct);
+
+    // ── 内部辅助 ────────────────────────────────────────────────────────────
+
+    private async Task<bool> WriteControlWord(ushort cw, CancellationToken ct)
+    {
+        var r = await _sdo.WriteAsync(_nodeId, AddrControlWord, BitConverter.GetBytes(cw), ct);
+        if (r.Success) await RefreshStatusWordAsync(ct);
+        return r.Success;
+    }
+
+    private async Task RefreshStatusWordAsync(CancellationToken ct)
+    {
+        var r = await _sdo.ReadAsync(_nodeId, AddrStatusWord, ct);
+        if (!r.Success || r.Data is null || r.Data.Length < 2) return;
+        ushort sw = BitConverter.ToUInt16(r.Data, 0);
+        UpdateState(sw);
+    }
+
+    private void UpdateState(ushort sw)
+    {
+        var newState = Cia402StatusWord.Decode(sw);
+        var data = _lastData with { StatusWord = sw, State = newState, Timestamp = DateTime.Now };
+        _lastData = data;
+        DataUpdated?.Invoke(data);
+        if (newState != _state)
+        {
+            _state = newState;
+            StateChanged?.Invoke(newState);
+        }
+    }
+
+    private void OnTpdo(CanFrame frame)
+    {
+        uint id = frame.Id;
+        byte[] d = frame.Data;
+
+        if (id == 0x180u + _nodeId && d.Length >= 8)
+        {
+            _lastData = _lastData with
+            {
+                ActualVelocity   = BitConverter.ToInt16(d, 0),
+                AbsolutePosition = BitConverter.ToInt32(d, 2),
+                ActualTorque     = BitConverter.ToInt16(d, 6),
+                Timestamp        = DateTime.Now
+            };
+            DataUpdated?.Invoke(_lastData);
+        }
+        else if (id == 0x280u + _nodeId && d.Length >= 8)
+        {
+            _lastData = _lastData with
+            {
+                ActualCurrent = BitConverter.ToInt16(d, 0),
+                BusVoltage    = BitConverter.ToUInt16(d, 2),
+                AlarmCode     = BitConverter.ToUInt32(d, 4),
+                Timestamp     = DateTime.Now
+            };
+            DataUpdated?.Invoke(_lastData);
+        }
+        else if (id == 0x380u + _nodeId && d.Length >= 8)
+        {
+            _lastData = _lastData with
+            {
+                CoilTemperature   = BitConverter.ToUInt16(d, 0),
+                ModuleTemperature = BitConverter.ToUInt16(d, 2),
+                Encoder2Position  = BitConverter.ToUInt32(d, 4),
+                Timestamp         = DateTime.Now
+            };
+            DataUpdated?.Invoke(_lastData);
+        }
+        else if (id == 0x480u + _nodeId && d.Length >= 7)
+        {
+            ushort sw = BitConverter.ToUInt16(d, 0);
+            var newState = Cia402StatusWord.Decode(sw);
+            _lastData = _lastData with
+            {
+                StatusWord   = sw,
+                State        = newState,
+                ActualMode   = d[2],
+                UserPosition = BitConverter.ToInt32(d, 3),
+                Timestamp    = DateTime.Now
+            };
+            DataUpdated?.Invoke(_lastData);
+            if (newState != _state)
+            {
+                _state = newState;
+                StateChanged?.Invoke(newState);
+            }
+        }
+    }
+
+    private async Task<bool> WriteU8(ushort index, byte sub, byte value, CancellationToken ct)
+        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), [value], ct)).Success;
+
+    private async Task<bool> WriteU16(ushort index, byte sub, ushort value, CancellationToken ct)
+        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), ct)).Success;
+
+    private async Task<bool> WriteU32(ushort index, byte sub, uint value, CancellationToken ct)
+        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), ct)).Success;
+
+    public void Dispose() => _tpdoSub?.Dispose();
+}

@@ -1,0 +1,56 @@
+{
+  "PdoChannels": [
+    {
+      "TxPdoIndex": "0x1800",
+      "CobIdOffset": "0x180",
+      "TransmissionType": 255,
+      "EventTimerMs": 50,
+      "InhibitTime": 0,
+      "SyncStartValue": 0,
+      "Mappings": [
+        { "ObjectIndex": "0x3000", "SubIndex": "0x00", "BitLength": 16 },
+        { "ObjectIndex": "0x3001", "SubIndex": "0x00", "BitLength": 32 },
+        { "ObjectIndex": "0x3004", "SubIndex": "0x00", "BitLength": 16 }
+      ]
+    },
+    {
+      "TxPdoIndex": "0x1801",
+      "CobIdOffset": "0x280",
+      "TransmissionType": 255,
+      "EventTimerMs": 50,
+      "InhibitTime": 0,
+      "SyncStartValue": 0,
+      "Mappings": [
+        { "ObjectIndex": "0x3005", "SubIndex": "0x00", "BitLength": 16 },
+        { "ObjectIndex": "0x3009", "SubIndex": "0x00", "BitLength": 16 },
+        { "ObjectIndex": "0x300A", "SubIndex": "0x00", "BitLength": 32 }
+      ]
+    },
+    {
+      "TxPdoIndex": "0x1802",
+      "CobIdOffset": "0x380",
+      "TransmissionType": 255,
+      "EventTimerMs": 50,
+      "InhibitTime": 0,
+      "SyncStartValue": 0,
+      "Mappings": [
+        { "ObjectIndex": "0x300D", "SubIndex": "0x00", "BitLength": 16 },
+        { "ObjectIndex": "0x300E", "SubIndex": "0x00", "BitLength": 16 },
+        { "ObjectIndex": "0x300F", "SubIndex": "0x00", "BitLength": 32 }
+      ]
+    },
+    {
+      "TxPdoIndex": "0x1803",
+      "CobIdOffset": "0x480",
+      "TransmissionType": 255,
+      "EventTimerMs": 50,
+      "InhibitTime": 0,
+      "SyncStartValue": 0,
+      "Mappings": [
+        { "ObjectIndex": "0x6041", "SubIndex": "0x00", "BitLength": 16 },
+        { "ObjectIndex": "0x6061", "SubIndex": "0x00", "BitLength": 8  },
+        { "ObjectIndex": "0x6064", "SubIndex": "0x00", "BitLength": 32 }
+      ]
+    }
+  ]
+}

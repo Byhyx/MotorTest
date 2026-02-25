@@ -1,0 +1,185 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MotorTester.Core.Abstractions;
+using MotorTester.Core.Protocols;
+
+namespace MotorTester.Wpf.ViewModels;
+
+public partial class NodeStateItem : ObservableObject
+{
+    public byte NodeId { get; init; }
+    [ObservableProperty] private NmtState _state;
+    [ObservableProperty] private string _stateText = "Unknown";
+    [ObservableProperty] private string _stateColor = "#888888";
+
+    partial void OnStateChanged(NmtState value)
+    {
+        StateText  = value.ToString();
+        StateColor = value switch
+        {
+            NmtState.Operational    => "#2E7D32",
+            NmtState.PreOperational => "#F57C00",
+            NmtState.Stopped        => "#C62828",
+            NmtState.Initializing   => "#1565C0",
+            _                       => "#888888"
+        };
+    }
+}
+
+public partial class CanOpenDiagViewModel : ObservableObject
+{
+    private readonly INmtService  _nmt;
+    private readonly ISdoClient   _sdo;
+    private readonly INodeManager _nodeManager;
+
+    // --- NMT ---
+    [ObservableProperty] private string _nmtNodeId = "1";
+    public ObservableCollection<NodeStateItem> NodeStates { get; } = [];
+
+    // --- 心跳监控 ---
+    [ObservableProperty] private string _monitorNodeId  = "1";
+    [ObservableProperty] private string _monitorTimeout = "3000";
+    [ObservableProperty] private string _monitorLog     = "";
+
+    // --- SDO ---
+    [ObservableProperty] private string _sdoNodeId  = "1";
+    [ObservableProperty] private string _sdoIndex   = "1000";
+    [ObservableProperty] private string _sdoSub     = "00";
+    [ObservableProperty] private string _sdoWriteData = "";
+    [ObservableProperty] private string _sdoResult  = "";
+
+    public CanOpenDiagViewModel(INmtService nmt, ISdoClient sdo, INodeManager nodeManager)
+    {
+        _nmt         = nmt;
+        _sdo         = sdo;
+        _nodeManager = nodeManager;
+
+        _nmt.NodeStateChanged      += OnNodeStateChanged;
+        _nodeManager.NodeTimeout   += nodeId => AppendMonitorLog($"[超时] 节点 0x{nodeId:X2}");
+        _nodeManager.NodeRecovered += nodeId => AppendMonitorLog($"[恢复] 节点 0x{nodeId:X2}");
+    }
+
+    // ── NMT 命令 ──────────────────────────────────────────────
+
+    [RelayCommand]
+    private void SendNmtStart() => SendNmt(NmtCommand.StartRemoteNode);
+
+    [RelayCommand]
+    private void SendNmtStop() => SendNmt(NmtCommand.StopRemoteNode);
+
+    [RelayCommand]
+    private void SendNmtPreOp() => SendNmt(NmtCommand.EnterPreOperational);
+
+    [RelayCommand]
+    private void SendNmtReset() => SendNmt(NmtCommand.ResetNode);
+
+    [RelayCommand]
+    private void SendNmtResetComm() => SendNmt(NmtCommand.ResetCommunication);
+
+    private void SendNmt(NmtCommand cmd)
+    {
+        if (!TryParseHexByte(NmtNodeId, out byte nodeId)) return;
+        _nmt.SendCommand(cmd, nodeId);
+    }
+
+    // ── 心跳监控 ──────────────────────────────────────────────
+
+    [RelayCommand]
+    private void StartMonitor()
+    {
+        if (!TryParseHexByte(MonitorNodeId, out byte nodeId)) return;
+        if (!int.TryParse(MonitorTimeout, out int ms)) return;
+        _nodeManager.StartMonitoring(nodeId, ms);
+        AppendMonitorLog($"[开始监控] 节点 0x{nodeId:X2}，超时 {ms}ms");
+    }
+
+    [RelayCommand]
+    private void StopMonitor()
+    {
+        if (!TryParseHexByte(MonitorNodeId, out byte nodeId)) return;
+        _nodeManager.StopMonitoring(nodeId);
+        AppendMonitorLog($"[停止监控] 节点 0x{nodeId:X2}");
+    }
+
+    // ── SDO ───────────────────────────────────────────────────
+
+    [RelayCommand]
+    private async Task SdoReadAsync()
+    {
+        if (!TryParseAddr(out byte nodeId, out var addr)) return;
+        SdoResult = "读取中...";
+        var result = await _sdo.ReadAsync(nodeId, addr);
+        SdoResult = result.Success
+            ? $"OK: {BitConverter.ToString(result.Data!)}"
+            : $"Abort: 0x{(uint)result.AbortCode:X8}";
+    }
+
+    [RelayCommand]
+    private async Task SdoWriteAsync()
+    {
+        if (!TryParseAddr(out byte nodeId, out var addr)) return;
+        var bytes = ParseHexBytes(SdoWriteData);
+        if (bytes is null) { SdoResult = "数据格式错误（示例：01 02 03 04）"; return; }
+        SdoResult = "写入中...";
+        var result = await _sdo.WriteAsync(nodeId, addr, bytes);
+        SdoResult = result.Success ? "OK" : $"Abort: 0x{(uint)result.AbortCode:X8}";
+    }
+
+    // ── 内部辅助 ──────────────────────────────────────────────
+
+    private void OnNodeStateChanged(byte nodeId, NmtState state)
+    {
+        Application.Current.Dispatcher.Invoke(() =>
+        {
+            var item = NodeStates.FirstOrDefault(n => n.NodeId == nodeId);
+            if (item is null)
+            {
+                item = new NodeStateItem { NodeId = nodeId };
+                NodeStates.Add(item);
+            }
+            item.State = state;
+        });
+    }
+
+    private void AppendMonitorLog(string msg)
+    {
+        Application.Current.Dispatcher.Invoke(() =>
+        {
+            var lines = MonitorLog.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
+            lines.Add($"{DateTime.Now:HH:mm:ss.fff}  {msg}");
+            if (lines.Count > 200) lines.RemoveAt(0);
+            MonitorLog = string.Join('\n', lines);
+        });
+    }
+
+    private bool TryParseAddr(out byte nodeId, out OdAddress addr)
+    {
+        addr = default;
+        if (!TryParseHexByte(SdoNodeId, out nodeId)) return false;
+        if (!TryParseHex16(SdoIndex, out ushort index)) return false;
+        if (!TryParseHexByte(SdoSub, out byte sub)) return false;
+        addr = new OdAddress(index, sub);
+        return true;
+    }
+
+    private static bool TryParseHexByte(string s, out byte value)
+        => byte.TryParse(s.TrimStart('0', 'x'), System.Globalization.NumberStyles.HexNumber, null, out value)
+        || byte.TryParse(s, out value);
+
+    private static bool TryParseHex16(string s, out ushort value)
+        => ushort.TryParse(s.TrimStart('0', 'x'), System.Globalization.NumberStyles.HexNumber, null, out value)
+        || ushort.TryParse(s, out value);
+
+    private static byte[]? ParseHexBytes(string s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return [];
+        var parts = s.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var result = new byte[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+            if (!byte.TryParse(parts[i], System.Globalization.NumberStyles.HexNumber, null, out result[i]))
+                return null;
+        return result;
+    }
+}

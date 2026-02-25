@@ -1,0 +1,55 @@
+<Window x:Class="MotorTester.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:MotorTester.Wpf.Views"
+        xmlns:converters="clr-namespace:MotorTester.Wpf.Converters"
+        Title="电机测试软件" Height="640" Width="1000" MinHeight="520" MinWidth="800">
+    <Window.Resources>
+        <converters:DropCountToColorConverter x:Key="DropCountToColorConverter"/>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 连接栏 -->
+        <Border Grid.Row="0" BorderBrush="#CCCCCC" BorderThickness="0,0,0,1" Background="#F5F5F5">
+            <views:ConnectionView DataContext="{Binding Connection}"/>
+        </Border>
+
+        <!-- Tab 主内容区 -->
+        <TabControl Grid.Row="1" Margin="4">
+            <TabItem Header="原始帧监控">
+                <views:RawFrameMonitorView DataContext="{Binding RawFrameMonitor}"/>
+            </TabItem>
+            <TabItem Header="CANopen 诊断">
+                <views:CanOpenDiagView DataContext="{Binding CanOpenDiag}"/>
+            </TabItem>
+            <TabItem Header="电机控制">
+                <views:MotorControlView DataContext="{Binding MotorControl}"/>
+            </TabItem>
+        </TabControl>
+
+        <!-- 状态栏 -->
+        <StatusBar Grid.Row="2">
+            <StatusBarItem>
+                <TextBlock Text="{Binding Connection.StatusText}"/>
+            </StatusBarItem>
+            <Separator/>
+            <StatusBarItem>
+                <TextBlock>
+                    <Run Text="Rx:"/>
+                    <Run Text="{Binding RawFrameMonitor.RxCount, Mode=OneWay}"/>
+                    <Run Text="  Tx:"/>
+                    <Run Text="{Binding RawFrameMonitor.TxCount, Mode=OneWay}"/>
+                    <Run Text="  Err:"/>
+                    <Run Text="{Binding RawFrameMonitor.TxErrorCount, Mode=OneWay}"/>
+                    <Run Text="  Drop:"/>
+                    <Run Text="{Binding RawFrameMonitor.RxDrop, Mode=OneWay}"/>
+                </TextBlock>
+            </StatusBarItem>
+        </StatusBar>
+    </Grid>
+</Window>

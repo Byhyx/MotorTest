@@ -1,0 +1,66 @@
+using MotorTester.Core.Protocols;
+
+namespace MotorTester.Core.Abstractions;
+
+/// <summary>CIA402 电机控制器接口</summary>
+public interface IMotorController
+{
+    /// <summary>当前 CIA402 状态</summary>
+    Cia402State State { get; }
+
+    /// <summary>状态变化事件</summary>
+    event Action<Cia402State>? StateChanged;
+
+    /// <summary>实时数据更新事件</summary>
+    event Action<MotorRealtimeData>? DataUpdated;
+
+    // ── 状态机迁移 ──────────────────────────────────────────
+
+    /// <summary>启动时配置 4 路 TPDO 映射</summary>
+    Task<bool> ConfigureTpdoAsync(CancellationToken ct = default);
+
+    Task<bool> EnableAsync(CancellationToken ct = default);
+    Task<bool> DisableAsync(CancellationToken ct = default);
+    Task<bool> FaultResetAsync(CancellationToken ct = default);
+    Task<bool> QuickStopAsync(CancellationToken ct = default);
+
+    // ── 运动控制 ────────────────────────────────────────────
+
+    /// <summary>设置目标速度 (rpm)，模式 ProfileVelocity</summary>
+    Task<bool> SetVelocityAsync(int rpm, CancellationToken ct = default);
+
+    /// <summary>立即停止（速度设为 0）</summary>
+    Task<bool> StopAsync(CancellationToken ct = default);
+
+    /// <summary>设置操作模式</summary>
+    Task<bool> SetModeAsync(Cia402Mode mode, CancellationToken ct = default);
+}
+
+/// <summary>电机实时数据快照（对应旧项目 4 路 TPDO）</summary>
+public record MotorRealtimeData
+{
+    // TPDO1 (0x180+id): 0x3000速度 | 0x3001绝对位置 | 0x3004转矩
+    public short  ActualVelocity   { get; init; }  // rpm (Int16)
+    public int    AbsolutePosition { get; init; }  // counts (Int32)
+    public short  ActualTorque     { get; init; }  // (Int16)
+
+    // TPDO2 (0x280+id): 0x3005电流 | 0x3009母线电压 | 0x300A报警码
+    public short  ActualCurrent    { get; init; }  // ×0.1A (Int16)
+    public ushort BusVoltage       { get; init; }  // (UInt16)
+    public uint   AlarmCode        { get; init; }  // (UInt32)
+
+    // TPDO3 (0x380+id): 0x300D线圈温度 | 0x300E模块温度 | 0x300F第二编码器
+    public ushort CoilTemperature  { get; init; }  // (UInt16)
+    public ushort ModuleTemperature{ get; init; }  // (UInt16)
+    public uint   Encoder2Position { get; init; }  // (UInt32)
+
+    // TPDO4 (0x480+id): 0x6041状态字 | 0x6061模式显示 | 0x6064用户位置
+    public ushort     StatusWord      { get; init; }
+    public Cia402State State          { get; init; }
+    public byte       ActualMode      { get; init; }  // 0x6061
+    public int        UserPosition    { get; init; }  // counts (Int32)
+
+    public DateTime Timestamp { get; init; } = DateTime.Now;
+
+    public static MotorRealtimeData Empty { get; } = new();
+}

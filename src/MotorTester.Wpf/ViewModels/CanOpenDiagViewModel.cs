@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
@@ -30,9 +29,10 @@ public partial class NodeStateItem : ObservableObject
 
 public partial class CanOpenDiagViewModel : ObservableObject
 {
-    private readonly INmtService  _nmt;
-    private readonly ISdoClient   _sdo;
-    private readonly INodeManager _nodeManager;
+    private readonly INmtService   _nmt;
+    private readonly ISdoClient    _sdo;
+    private readonly INodeManager  _nodeManager;
+    private readonly IUiDispatcher _dispatcher;
 
     // --- NMT ---
     [ObservableProperty] private string _nmtNodeId = "1";
@@ -50,11 +50,12 @@ public partial class CanOpenDiagViewModel : ObservableObject
     [ObservableProperty] private string _sdoWriteData = "";
     [ObservableProperty] private string _sdoResult  = "";
 
-    public CanOpenDiagViewModel(INmtService nmt, ISdoClient sdo, INodeManager nodeManager)
+    public CanOpenDiagViewModel(INmtService nmt, ISdoClient sdo, INodeManager nodeManager, IUiDispatcher dispatcher)
     {
         _nmt         = nmt;
         _sdo         = sdo;
         _nodeManager = nodeManager;
+        _dispatcher  = dispatcher;
 
         _nmt.NodeStateChanged      += OnNodeStateChanged;
         _nodeManager.NodeTimeout   += nodeId => AppendMonitorLog($"[超时] 节点 0x{nodeId:X2}");
@@ -131,7 +132,7 @@ public partial class CanOpenDiagViewModel : ObservableObject
 
     private void OnNodeStateChanged(byte nodeId, NmtState state)
     {
-        Application.Current.Dispatcher.Invoke(() =>
+        _dispatcher.Invoke(() =>
         {
             var item = NodeStates.FirstOrDefault(n => n.NodeId == nodeId);
             if (item is null)
@@ -145,7 +146,7 @@ public partial class CanOpenDiagViewModel : ObservableObject
 
     private void AppendMonitorLog(string msg)
     {
-        Application.Current.Dispatcher.Invoke(() =>
+        _dispatcher.Invoke(() =>
         {
             var lines = MonitorLog.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
             lines.Add($"{DateTime.Now:HH:mm:ss.fff}  {msg}");

@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
@@ -12,9 +11,9 @@ public partial class RawFrameMonitorViewModel : ObservableObject
     private const int MaxDisplayCount = 2000;
 
     private readonly ICanBus _canBus;
-    private readonly DispatcherTimer _refreshTimer;
     private readonly Queue<FrameItem> _pendingFrames = new();
     private readonly object _pendingLock = new();
+
     [ObservableProperty] private long _rxCount;
     [ObservableProperty] private long _txCount;
     [ObservableProperty] private long _txErrorCount;
@@ -28,25 +27,18 @@ public partial class RawFrameMonitorViewModel : ObservableObject
     {
         _canBus = canBus;
         _canBus.FrameReceived += OnFrameReceived;
-
-        _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-        _refreshTimer.Tick += OnRefreshTick;
-        _refreshTimer.Start();
     }
 
     private void OnFrameReceived(CanFrame frame)
     {
-        var item = new FrameItem(
-            DateTime.Now,
-            "RX",
-            frame.Id,
-            frame.Data);
-
         lock (_pendingLock)
-            _pendingFrames.Enqueue(item);
+            _pendingFrames.Enqueue(new FrameItem(DateTime.Now, "RX", frame.Id, frame.Data));
     }
 
-    private void OnRefreshTick(object? sender, EventArgs e)
+    /// <summary>
+    /// 由 View 的 DispatcherTimer 在 UI 线程定时调用，将缓冲帧刷新到 Frames 集合。
+    /// </summary>
+    public void Flush()
     {
         List<FrameItem> batch;
         lock (_pendingLock)
@@ -65,10 +57,10 @@ public partial class RawFrameMonitorViewModel : ObservableObject
 
         UpdateStats:
         var stats = _canBus.GetStats();
-        RxCount    = stats.RxCount;
-        TxCount    = stats.TxCount;
+        RxCount      = stats.RxCount;
+        TxCount      = stats.TxCount;
         TxErrorCount = stats.TxErrorCount;
-        RxDrop     = stats.RxDropCount;
+        RxDrop       = stats.RxDropCount;
     }
 
     [RelayCommand]
@@ -79,8 +71,7 @@ public partial class RawFrameMonitorViewModel : ObservableObject
             uint id = Convert.ToUInt32(SendId.Trim(), 16);
             var parts = SendData.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var data = parts.Select(p => Convert.ToByte(p, 16)).ToArray();
-            var frame = new CanFrame(id, data);
-            _canBus.Send(frame);
+            _canBus.Send(new CanFrame(id, data));
 
             var item = new FrameItem(DateTime.Now, "TX", id, data);
             if (Frames.Count >= MaxDisplayCount) Frames.RemoveAt(0);

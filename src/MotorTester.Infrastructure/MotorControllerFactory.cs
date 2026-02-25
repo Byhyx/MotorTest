@@ -3,7 +3,7 @@ using MotorTester.Infrastructure.CanOpen;
 
 namespace MotorTester.Infrastructure;
 
-public sealed class MotorControllerFactory
+public sealed class MotorControllerFactory : IMotorControllerFactory
 {
     private readonly ISdoClient _sdo;
     private readonly ICanOpenRouter _router;

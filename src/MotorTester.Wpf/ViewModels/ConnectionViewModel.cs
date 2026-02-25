@@ -10,6 +10,7 @@ public partial class ConnectionViewModel : ObservableObject
 {
     private readonly ICanBus _canBus;
     private readonly ISettingsService _settings;
+    private readonly IUiDispatcher _dispatcher;
 
     [ObservableProperty] private uint _deviceIndex;
     [ObservableProperty] private uint _channel;
@@ -19,10 +20,11 @@ public partial class ConnectionViewModel : ObservableObject
 
     public BaudRate[] BaudRates { get; } = Enum.GetValues<BaudRate>();
 
-    public ConnectionViewModel(ICanBus canBus, ISettingsService settings)
+    public ConnectionViewModel(ICanBus canBus, ISettingsService settings, IUiDispatcher dispatcher)
     {
-        _canBus   = canBus;
-        _settings = settings;
+        _canBus     = canBus;
+        _settings   = settings;
+        _dispatcher = dispatcher;
 
         var conn = settings.Current.Connection;
         DeviceIndex       = conn.DeviceIndex;
@@ -68,15 +70,18 @@ public partial class ConnectionViewModel : ObservableObject
 
     private void OnStatusChanged(CanBusStatus status)
     {
-        IsConnected = status == CanBusStatus.Connected;
-        StatusText  = status switch
+        _dispatcher.Invoke(() =>
         {
-            CanBusStatus.Connected    => $"已连接  DEV{DeviceIndex} CH{Channel} {SelectedBaudRate}",
-            CanBusStatus.Disconnected => "未连接",
-            CanBusStatus.Error        => "发送错误",
-            _                         => "未知状态"
-        };
-        ConnectCommand.NotifyCanExecuteChanged();
-        DisconnectCommand.NotifyCanExecuteChanged();
+            IsConnected = status == CanBusStatus.Connected;
+            StatusText  = status switch
+            {
+                CanBusStatus.Connected    => $"已连接  DEV{DeviceIndex} CH{Channel} {SelectedBaudRate}",
+                CanBusStatus.Disconnected => "未连接",
+                CanBusStatus.Error        => "发送错误",
+                _                         => "未知状态"
+            };
+            ConnectCommand.NotifyCanExecuteChanged();
+            DisconnectCommand.NotifyCanExecuteChanged();
+        });
     }
 }

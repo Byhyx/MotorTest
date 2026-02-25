@@ -1,15 +1,14 @@
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
-using MotorTester.Infrastructure;
 
 namespace MotorTester.Wpf.ViewModels;
 
 public partial class MotorControlViewModel : ObservableObject, IDisposable
 {
-    private readonly MotorControllerFactory _factory;
+    private readonly IMotorControllerFactory _factory;
+    private readonly IUiDispatcher _dispatcher;
     private IMotorController? _motor;
 
     // ── 节点配置 ────────────────────────────────────────────
@@ -59,9 +58,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         new(Cia402Mode.CyclicSyncTorque, "周期同步转矩 (CST)"),
     ];
 
-    public MotorControlViewModel(MotorControllerFactory factory)
+    public MotorControlViewModel(IMotorControllerFactory factory, IUiDispatcher dispatcher)
     {
-        _factory = factory;
+        _factory    = factory;
+        _dispatcher = dispatcher;
         _selectedMode = AvailableModes[0];
         ApplyNodeId();
     }
@@ -170,7 +170,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     private void OnStateChanged(Cia402State state)
     {
-        Application.Current.Dispatcher.Invoke(() =>
+        _dispatcher.Invoke(() =>
         {
             StateText  = state.ToString();
             StateColor = state switch
@@ -190,7 +190,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     private void OnDataUpdated(MotorRealtimeData data)
     {
-        Application.Current.Dispatcher.Invoke(() =>
+        _dispatcher.Invoke(() =>
         {
             StatusWordText    = $"0x{data.StatusWord:X4}";
             ActualVelocity    = data.ActualVelocity;
@@ -218,7 +218,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     private void AppendLog(string msg)
     {
-        Application.Current.Dispatcher.Invoke(() =>
+        _dispatcher.Invoke(() =>
         {
             var lines = Log.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
             lines.Add($"{DateTime.Now:HH:mm:ss.fff}  {msg}");

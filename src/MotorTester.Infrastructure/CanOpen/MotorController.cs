@@ -19,8 +19,9 @@ public sealed class MotorController : IMotorController, IDisposable
     private readonly INmtService _nmt;
     private IDisposable? _tpdoSub;
 
-    private Cia402State _state = Cia402State.Unknown;
+    private volatile Cia402State _state = Cia402State.Unknown;
     private MotorRealtimeData _lastData = MotorRealtimeData.Empty;
+    private readonly object _dataLock = new();
 
     public Cia402State State => _state;
     public event Action<Cia402State>? StateChanged;
@@ -155,8 +156,12 @@ public sealed class MotorController : IMotorController, IDisposable
     private void UpdateState(ushort sw)
     {
         var newState = Cia402StatusWord.Decode(sw);
-        var data = _lastData with { StatusWord = sw, State = newState, Timestamp = DateTime.Now };
-        _lastData = data;
+        MotorRealtimeData data;
+        lock (_dataLock)
+        {
+            data = _lastData with { StatusWord = sw, State = newState, Timestamp = DateTime.Now };
+            _lastData = data;
+        }
         DataUpdated?.Invoke(data);
         if (newState != _state)
         {
@@ -169,53 +174,70 @@ public sealed class MotorController : IMotorController, IDisposable
     {
         uint id = frame.Id;
         byte[] d = frame.Data;
+        MotorRealtimeData data;
 
         if (id == 0x180u + _nodeId && d.Length >= 8)
         {
-            _lastData = _lastData with
+            lock (_dataLock)
             {
-                ActualVelocity   = BitConverter.ToInt16(d, 0),
-                AbsolutePosition = BitConverter.ToInt32(d, 2),
-                ActualTorque     = BitConverter.ToInt16(d, 6),
-                Timestamp        = DateTime.Now
-            };
-            DataUpdated?.Invoke(_lastData);
+                data = _lastData with
+                {
+                    ActualVelocity   = BitConverter.ToInt16(d, 0),
+                    AbsolutePosition = BitConverter.ToInt32(d, 2),
+                    ActualTorque     = BitConverter.ToInt16(d, 6),
+                    Timestamp        = DateTime.Now
+                };
+                _lastData = data;
+            }
+            DataUpdated?.Invoke(data);
         }
         else if (id == 0x280u + _nodeId && d.Length >= 8)
         {
-            _lastData = _lastData with
+            lock (_dataLock)
             {
-                ActualCurrent = BitConverter.ToInt16(d, 0),
-                BusVoltage    = BitConverter.ToUInt16(d, 2),
-                AlarmCode     = BitConverter.ToUInt32(d, 4),
-                Timestamp     = DateTime.Now
-            };
-            DataUpdated?.Invoke(_lastData);
+                data = _lastData with
+                {
+                    ActualCurrent = BitConverter.ToInt16(d, 0),
+                    BusVoltage    = BitConverter.ToUInt16(d, 2),
+                    AlarmCode     = BitConverter.ToUInt32(d, 4),
+                    Timestamp     = DateTime.Now
+                };
+                _lastData = data;
+            }
+            DataUpdated?.Invoke(data);
         }
         else if (id == 0x380u + _nodeId && d.Length >= 8)
         {
-            _lastData = _lastData with
+            lock (_dataLock)
             {
-                CoilTemperature   = BitConverter.ToUInt16(d, 0),
-                ModuleTemperature = BitConverter.ToUInt16(d, 2),
-                Encoder2Position  = BitConverter.ToUInt32(d, 4),
-                Timestamp         = DateTime.Now
-            };
-            DataUpdated?.Invoke(_lastData);
+                data = _lastData with
+                {
+                    CoilTemperature   = BitConverter.ToUInt16(d, 0),
+                    ModuleTemperature = BitConverter.ToUInt16(d, 2),
+                    Encoder2Position  = BitConverter.ToUInt32(d, 4),
+                    Timestamp         = DateTime.Now
+                };
+                _lastData = data;
+            }
+            DataUpdated?.Invoke(data);
         }
         else if (id == 0x480u + _nodeId && d.Length >= 7)
         {
             ushort sw = BitConverter.ToUInt16(d, 0);
             var newState = Cia402StatusWord.Decode(sw);
-            _lastData = _lastData with
+            lock (_dataLock)
             {
-                StatusWord   = sw,
-                State        = newState,
-                ActualMode   = d[2],
-                UserPosition = BitConverter.ToInt32(d, 3),
-                Timestamp    = DateTime.Now
-            };
-            DataUpdated?.Invoke(_lastData);
+                data = _lastData with
+                {
+                    StatusWord   = sw,
+                    State        = newState,
+                    ActualMode   = d[2],
+                    UserPosition = BitConverter.ToInt32(d, 3),
+                    Timestamp    = DateTime.Now
+                };
+                _lastData = data;
+            }
+            DataUpdated?.Invoke(data);
             if (newState != _state)
             {
                 _state = newState;

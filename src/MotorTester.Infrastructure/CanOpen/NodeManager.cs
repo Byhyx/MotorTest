@@ -72,7 +72,7 @@ public sealed class NodeManager : INodeManager, IDisposable
         private readonly int _timeoutMs;
         private readonly Action<byte> _onTimeout;
         private Timer? _timer;
-        private bool _timedOut;
+        private volatile bool _timedOut;
 
         public NodeEntry(byte nodeId, int timeoutMs, Action<byte> onTimeout)
         {

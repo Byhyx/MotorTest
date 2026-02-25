@@ -27,7 +27,8 @@ public partial class App : Application
         sc.AddSingleton<ITpdoConfigurator>(sp => new TpdoConfigurator(
             sp.GetRequiredService<ISdoClient>()));
         sc.AddSingleton<INodeManager, NodeManager>();
-        sc.AddSingleton<MotorControllerFactory>();
+        sc.AddSingleton<IUiDispatcher, WpfDispatcher>();
+        sc.AddSingleton<IMotorControllerFactory, MotorControllerFactory>();
         sc.AddSingleton<ConnectionViewModel>();
         sc.AddSingleton<RawFrameMonitorViewModel>();
         sc.AddSingleton<CanOpenDiagViewModel>();

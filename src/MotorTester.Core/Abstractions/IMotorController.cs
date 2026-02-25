@@ -38,6 +38,15 @@ public interface IMotorController
     /// <summary>设置目标位置并触发运动（Profile Position 模式）</summary>
     Task<bool> SetPositionAsync(int targetPulse, CancellationToken ct = default);
 
+    /// <summary>设置位置模式运动速度 (rpm)，写 0x6081 Profile Velocity</summary>
+    Task<bool> SetProfileVelocityAsync(int rpm, CancellationToken ct = default);
+
+    /// <summary>设置位置模式加速时间 (ms)，写 0x6083 Profile Acceleration</summary>
+    Task<bool> SetProfileAccelAsync(int ms, CancellationToken ct = default);
+
+    /// <summary>设置位置模式减速时间 (ms)，写 0x6084 Profile Deceleration</summary>
+    Task<bool> SetProfileDecelAsync(int ms, CancellationToken ct = default);
+
     /// <summary>设置目标转矩 (×0.1% 额定转矩)</summary>
     Task<bool> SetTorqueAsync(short torque01Pct, CancellationToken ct = default);
 
@@ -46,6 +55,22 @@ public interface IMotorController
 
     /// <summary>设置加减速时间 (ms)，写 0x6087</summary>
     Task<bool> SetTorqueRampAsync(int ms, CancellationToken ct = default);
+
+    // ── 速度模式加减速 ───────────────────────────────────────
+
+    /// <summary>设置速度模式加速时间 (ms)，写 0x6083</summary>
+    Task<bool> SetVelocityAccelAsync(int ms, CancellationToken ct = default);
+
+    /// <summary>设置速度模式减速时间 (ms)，写 0x6084</summary>
+    Task<bool> SetVelocityDecelAsync(int ms, CancellationToken ct = default);
+
+    // ── 回零模式 ────────────────────────────────────────────
+
+    /// <summary>堵转回零：0x6098=0x1F，触发后轮询 0x6041 bit15 完成</summary>
+    Task<bool> HomingBlockingAsync(CancellationToken ct = default);
+
+    /// <summary>记录当前位置为原点：0x6098=0x23，立即完成</summary>
+    Task<bool> HomingSetCurrentAsync(CancellationToken ct = default);
 }
 
 /// <summary>电机实时数据快照（对应旧项目 4 路 TPDO）</summary>

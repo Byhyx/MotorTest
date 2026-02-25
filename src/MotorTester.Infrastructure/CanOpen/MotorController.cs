@@ -145,6 +145,15 @@ public sealed class MotorController : IMotorController, IDisposable
         return await WriteControlWord(0x003F, ct);
     }
 
+    public async Task<bool> SetProfileVelocityAsync(int rpm, CancellationToken ct = default)
+        => await WriteI32(0x6081, 0x00, rpm, ct);
+
+    public async Task<bool> SetProfileAccelAsync(int ms, CancellationToken ct = default)
+        => await WriteI32(0x6083, 0x00, ms, ct);
+
+    public async Task<bool> SetProfileDecelAsync(int ms, CancellationToken ct = default)
+        => await WriteI32(0x6084, 0x00, ms, ct);
+
     public async Task<bool> SetTorqueAsync(short torque01Pct, CancellationToken ct = default)
     {
         var r = await _sdo.WriteAsync(_nodeId, new OdAddress(0x6071, 0x00),
@@ -158,7 +167,52 @@ public sealed class MotorController : IMotorController, IDisposable
     public async Task<bool> SetTorqueRampAsync(int ms, CancellationToken ct = default)
         => await WriteI32(0x6087, 0x00, ms, ct);
 
-    // ── 内部辅助 ────────────────────────────────────────────────────────────
+    public async Task<bool> SetVelocityAccelAsync(int ms, CancellationToken ct = default)
+        => await WriteI32(0x6083, 0x00, ms, ct);
+
+    public async Task<bool> SetVelocityDecelAsync(int ms, CancellationToken ct = default)
+        => await WriteI32(0x6084, 0x00, ms, ct);
+
+    public async Task<bool> HomingBlockingAsync(CancellationToken ct = default)
+    {
+        // 1. 写回零方式：堵转回零 0x1F
+        if (!await WriteU8(0x6098, 0x00, 0x1F, ct)) return false;
+        // 2. 切换到回零模式
+        if (!await SetModeAsync(Cia402Mode.Homing, ct)) return false;
+        // 3. 使能状态机
+        if (!await WriteControlWord(0x0080, ct)) return false;
+        if (!await WriteControlWord(0x0006, ct)) return false;
+        if (!await WriteControlWord(0x0007, ct)) return false;
+        if (!await WriteControlWord(0x000F, ct)) return false;
+        // 4. 触发回零 bit4=1
+        if (!await WriteControlWord(0x001F, ct)) return false;
+        // 5. 轮询状态字 bit15=1 表示回零完成（最多等 30s）
+        for (int i = 0; i < 1500; i++)
+        {
+            await Task.Delay(20, ct);
+            var r = await _sdo.ReadAsync(_nodeId, AddrStatusWord, ct);
+            if (!r.Success || r.Data is null || r.Data.Length < 2) continue;
+            ushort sw = BitConverter.ToUInt16(r.Data, 0);
+            UpdateState(sw);
+            if ((sw & 0x8000) != 0) return true;  // bit15 = Homing completed
+        }
+        return false;
+    }
+
+    public async Task<bool> HomingSetCurrentAsync(CancellationToken ct = default)
+    {
+        // 1. 写回零方式：记录当前位置为原点 0x23
+        if (!await WriteU8(0x6098, 0x00, 0x23, ct)) return false;
+        // 2. 切换到回零模式
+        if (!await SetModeAsync(Cia402Mode.Homing, ct)) return false;
+        // 3. 使能状态机
+        if (!await WriteControlWord(0x0080, ct)) return false;
+        if (!await WriteControlWord(0x0006, ct)) return false;
+        if (!await WriteControlWord(0x0007, ct)) return false;
+        if (!await WriteControlWord(0x000F, ct)) return false;
+        // 4. 触发回零 bit4=1，执行后当前位置立即归零
+        return await WriteControlWord(0x001F, ct);
+    }
 
     private async Task<bool> WriteControlWord(ushort cw, CancellationToken ct)
     {

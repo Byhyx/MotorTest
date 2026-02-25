@@ -16,8 +16,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _activeNodeId = "未连接";
 
     // ── CIA402 状态 ──────────────────────────────────────────
-    [ObservableProperty] private string _stateText  = "Unknown";
-    [ObservableProperty] private string _stateColor = "#888888";
+    [ObservableProperty] private string _stateText     = "Unknown";
+    [ObservableProperty] private string _stateColor    = "#888888";
     [ObservableProperty] private string _statusWordText = "0x0000";
 
     // ── TPDO1：速度 / 绝对位置 / 转矩 ───────────────────────
@@ -26,7 +26,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private short _actualTorque;
 
     // ── TPDO2：电流 / 母线电压 / 报警码 ─────────────────────
-    [ObservableProperty] private string _actualCurrentText  = "0.0";
+    [ObservableProperty] private string _actualCurrentText = "0.0";
     [ObservableProperty] private ushort _busVoltage;
     [ObservableProperty] private string _alarmCodeText = "无";
 
@@ -39,15 +39,40 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _actualModeText = "-";
     [ObservableProperty] private int    _userPosition;
 
-    // ── 控制输入：速度模式 ───────────────────────────────────
-    [ObservableProperty] private string _targetVelocity = "100";
+    // ── 控制输入：操作模式 ───────────────────────────────────
     [ObservableProperty] private KeyValuePair<Cia402Mode, string> _selectedMode;
 
+    /// <summary>供 XAML Visibility 绑定使用</summary>
+    public Cia402Mode SelectedModeKey => SelectedMode.Key;
+
+    partial void OnSelectedModeChanged(KeyValuePair<Cia402Mode, string> value)
+        => OnPropertyChanged(nameof(SelectedModeKey));
+
+    // ── 控制输入：速度模式 ───────────────────────────────────
+    [ObservableProperty] private string _targetVelocity  = "100";
+    [ObservableProperty] private string _velAccelMs      = "200";
+    [ObservableProperty] private string _velDecelMs      = "200";
+
+    // ── 控制输入：JOG 点动 ───────────────────────────────────
+    [ObservableProperty] private string _jogSpeed = "50";
+
+    // ── 控制输入：速度正反转循环 ─────────────────────────────
+    [ObservableProperty] private string _velCycleRpm       = "100";
+    [ObservableProperty] private string _velCycleForwardMs = "2000";
+    [ObservableProperty] private string _velCycleReverseMs = "2000";
+    [ObservableProperty] private string _velCycleStopMs    = "500";
+    [ObservableProperty] private string _velCycleLoops     = "0";
+    [ObservableProperty] private bool   _isVelCycleRunning;
+    private VelocityCycleEngine? _velCycleEngine;
+
     // ── 控制输入：位置往复模式 ───────────────────────────────
-    [ObservableProperty] private string _positionA      = "10000";
-    [ObservableProperty] private string _positionB      = "-10000";
-    [ObservableProperty] private string _positionWindow = "50";
-    [ObservableProperty] private string _loopCount      = "0";
+    [ObservableProperty] private string _positionA           = "10000";
+    [ObservableProperty] private string _positionB           = "-10000";
+    [ObservableProperty] private string _positionWindow      = "50";
+    [ObservableProperty] private string _loopCount           = "0";
+    [ObservableProperty] private string _cycleProfileVelocity = "500";
+    [ObservableProperty] private string _cycleAccelMs        = "200";
+    [ObservableProperty] private string _cycleDecelMs        = "200";
     [ObservableProperty] private bool   _isCycleRunning;
     private PositionCycleEngine? _cycleEngine;
 
@@ -61,14 +86,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<KeyValuePair<Cia402Mode, string>> AvailableModes { get; } =
     [
-        new(Cia402Mode.ProfileVelocity,  "速度模式 (Profile Velocity)"),
-        new(Cia402Mode.Velocity,         "速度模式 (Velocity)"),
-        new(Cia402Mode.ProfilePosition,  "位置模式 (Profile Position)"),
-        new(Cia402Mode.ProfileTorque,    "转矩模式 (Profile Torque)"),
-        new(Cia402Mode.Homing,           "回零模式 (Homing)"),
-        new(Cia402Mode.CyclicSyncVel,    "周期同步速度 (CSV)"),
-        new(Cia402Mode.CyclicSyncPos,    "周期同步位置 (CSP)"),
-        new(Cia402Mode.CyclicSyncTorque, "周期同步转矩 (CST)"),
+        new(Cia402Mode.ProfileVelocity, "速度模式 (Profile Velocity)"),
+        new(Cia402Mode.ProfileTorque,   "转矩模式 (Profile Torque)"),
+        new(Cia402Mode.Homing,          "回零模式 (Homing)"),
+        new(Cia402Mode.ProfilePosition, "位置模式 (Profile Position)"),
     ];
 
     public MotorControlViewModel(IMotorControllerFactory factory, IUiDispatcher dispatcher)
@@ -153,7 +174,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         AppendLog(await _motor.QuickStopAsync() ? "快速停止已发送" : "快速停止失败");
     }
 
-    // ── 运动控制命令 ────────────────────────────────────────
+    // ── 操作模式 ────────────────────────────────────────────
 
     [RelayCommand]
     private async Task SetModeAsync()
@@ -161,6 +182,19 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
         bool ok = await _motor.SetModeAsync(SelectedMode.Key);
         AppendLog(ok ? $"模式已设置: {SelectedMode.Value}" : $"模式设置失败: {SelectedMode.Value}");
+    }
+
+    // ── 速度模式命令 ─────────────────────────────────────────
+
+    [RelayCommand]
+    private async Task SetVelParamsAsync()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!int.TryParse(VelAccelMs, out int accel) || accel < 0) { AppendLog("加速时间无效"); return; }
+        if (!int.TryParse(VelDecelMs, out int decel) || decel < 0) { AppendLog("减速时间无效"); return; }
+        bool r1 = await _motor.SetVelocityAccelAsync(accel);
+        bool r2 = await _motor.SetVelocityDecelAsync(decel);
+        AppendLog(r1 && r2 ? $"速度参数已写入: 加速={accel}ms 减速={decel}ms" : "速度参数写入部分失败");
     }
 
     [RelayCommand]
@@ -173,10 +207,92 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private async Task RunReverseAsync()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!int.TryParse(TargetVelocity, out int rpm)) { AppendLog("速度值无效"); return; }
+        bool ok = await _motor.SetVelocityAsync(-rpm);
+        AppendLog(ok ? $"反转指令已发送: {-rpm} rpm" : "反转指令失败");
+    }
+
+    [RelayCommand]
     private async Task StopAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
         AppendLog(await _motor.StopAsync() ? "停止指令已发送" : "停止指令失败");
+    }
+
+    // ── JOG 点动命令 ─────────────────────────────────────────
+
+    [RelayCommand]
+    private async Task JogForwardAsync()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!int.TryParse(JogSpeed, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
+        await _motor.SetVelocityAsync(rpm);
+    }
+
+    [RelayCommand]
+    private async Task JogReverseAsync()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!int.TryParse(JogSpeed, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
+        await _motor.SetVelocityAsync(-rpm);
+    }
+
+    [RelayCommand]
+    private async Task JogStopAsync()
+    {
+        if (_motor is null) return;
+        await _motor.StopAsync();
+    }
+
+    // ── 速度正反转循环命令 ───────────────────────────────────
+
+    [RelayCommand]
+    private void StartVelCycle()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!int.TryParse(VelCycleRpm,       out int rpm)     || rpm <= 0)  { AppendLog("循环速度无效（>0）"); return; }
+        if (!int.TryParse(VelCycleForwardMs, out int fwdMs)   || fwdMs <= 0){ AppendLog("正转时间无效（>0）"); return; }
+        if (!int.TryParse(VelCycleReverseMs, out int revMs)   || revMs <= 0){ AppendLog("反转时间无效（>0）"); return; }
+        if (!int.TryParse(VelCycleStopMs,    out int stopMs)  || stopMs < 0){ AppendLog("停止时间无效（≥0）"); return; }
+        if (!int.TryParse(VelCycleLoops,     out int loops)   || loops < 0) { AppendLog("循环次数无效（≥0）"); return; }
+
+        _velCycleEngine?.Dispose();
+        _velCycleEngine = new VelocityCycleEngine((v, ct) => _motor.SetVelocityAsync(v, ct));
+        _velCycleEngine.StatusChanged += msg => AppendLog(msg);
+        _velCycleEngine.Completed     += () => _dispatcher.Invoke(() => IsVelCycleRunning = false);
+        _velCycleEngine.Start(rpm, fwdMs, revMs, stopMs, loops);
+        IsVelCycleRunning = true;
+    }
+
+    [RelayCommand]
+    private void StopVelCycle()
+    {
+        _velCycleEngine?.Stop();
+        IsVelCycleRunning = false;
+        AppendLog("正反转循环已停止");
+    }
+
+    // ── 回零模式命令 ─────────────────────────────────────────
+
+    [RelayCommand]
+    private async Task HomingBlockingAsync()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        AppendLog("堵转回零启动，等待完成（最多 30s）...");
+        bool ok = await _motor.HomingBlockingAsync();
+        AppendLog(ok ? "堵转回零完成，原点已设定" : "堵转回零失败或超时");
+    }
+
+    [RelayCommand]
+    private async Task HomingSetCurrentAsync()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        AppendLog("记录当前位置为原点...");
+        bool ok = await _motor.HomingSetCurrentAsync();
+        AppendLog(ok ? "当前位置已设为原点（0x6064=0）" : "设置原点失败");
     }
 
     // ── 位置往复模式命令 ─────────────────────────────────────
@@ -185,21 +301,29 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private void StartPositionCycle()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
-        if (!int.TryParse(PositionA, out int posA))      { AppendLog("位置 A 无效"); return; }
-        if (!int.TryParse(PositionB, out int posB))      { AppendLog("位置 B 无效"); return; }
-        if (!int.TryParse(PositionWindow, out int win))  { AppendLog("到位窗口无效"); return; }
-        if (!int.TryParse(LoopCount, out int loops))     { AppendLog("循环次数无效"); return; }
+        if (!int.TryParse(PositionA,           out int posA))  { AppendLog("位置 A 无效"); return; }
+        if (!int.TryParse(PositionB,           out int posB))  { AppendLog("位置 B 无效"); return; }
+        if (!int.TryParse(PositionWindow,      out int win))   { AppendLog("到位误差无效"); return; }
+        if (!int.TryParse(LoopCount,           out int loops)) { AppendLog("循环次数无效"); return; }
+        if (!int.TryParse(CycleProfileVelocity, out int vel)  || vel < 0)  { AppendLog("运动速度无效（≥0，0=不修改）"); return; }
+        if (!int.TryParse(CycleAccelMs,        out int accel) || accel < 0){ AppendLog("加速时间无效（≥0，0=不修改）"); return; }
+        if (!int.TryParse(CycleDecelMs,        out int decel) || decel < 0){ AppendLog("减速时间无效（≥0，0=不修改）"); return; }
 
         _cycleEngine?.Dispose();
         _cycleEngine = new PositionCycleEngine(
             (pos, ct) => _motor.SetPositionAsync(pos, ct),
-            () => UserPosition);
+            (rpm, ct) => _motor.SetProfileVelocityAsync(rpm, ct),
+            (ms,  ct) => _motor.SetProfileAccelAsync(ms, ct),
+            (ms,  ct) => _motor.SetProfileDecelAsync(ms, ct),
+            () => UserPosition,
+            () => ActualVelocity);
 
         _cycleEngine.StatusChanged += msg => AppendLog(msg);
         _cycleEngine.Completed     += () => _dispatcher.Invoke(() => IsCycleRunning = false);
-        _cycleEngine.Start(posA, posB, win, loops);
+        _cycleEngine.Start(posA, posB, win, loops, vel, accel, decel);
         IsCycleRunning = true;
-        AppendLog($"往复运动启动 A={posA} B={posB} 窗口={win} 循环={( loops == 0 ? "∞" : loops)}");
+        AppendLog($"往复运动启动 A={posA} B={posB} 误差={win} 循环={(loops == 0 ? "∞" : loops)} " +
+                  $"速度={(vel > 0 ? vel + "rpm" : "不变")} 加速={(accel > 0 ? accel + "ms" : "不变")} 减速={(decel > 0 ? decel + "ms" : "不变")}");
     }
 
     [RelayCommand]
@@ -297,6 +421,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _cycleEngine?.Dispose();
+        _velCycleEngine?.Dispose();
         if (_motor is not null)
         {
             _motor.StateChanged -= OnStateChanged;

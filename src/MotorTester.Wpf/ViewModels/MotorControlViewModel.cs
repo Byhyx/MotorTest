@@ -39,9 +39,22 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _actualModeText = "-";
     [ObservableProperty] private int    _userPosition;
 
-    // ── 控制输入 ────────────────────────────────────────────
+    // ── 控制输入：速度模式 ───────────────────────────────────
     [ObservableProperty] private string _targetVelocity = "100";
     [ObservableProperty] private KeyValuePair<Cia402Mode, string> _selectedMode;
+
+    // ── 控制输入：位置往复模式 ───────────────────────────────
+    [ObservableProperty] private string _positionA      = "10000";
+    [ObservableProperty] private string _positionB      = "-10000";
+    [ObservableProperty] private string _positionWindow = "50";
+    [ObservableProperty] private string _loopCount      = "0";
+    [ObservableProperty] private bool   _isCycleRunning;
+    private PositionCycleEngine? _cycleEngine;
+
+    // ── 控制输入：力矩模式 ───────────────────────────────────
+    [ObservableProperty] private string _targetTorque = "500";
+    [ObservableProperty] private string _maxSpeedRpm  = "1000";
+    [ObservableProperty] private string _accelMs      = "200";
 
     // ── 操作日志 ────────────────────────────────────────────
     [ObservableProperty] private string _log = "";
@@ -166,6 +179,60 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         AppendLog(await _motor.StopAsync() ? "停止指令已发送" : "停止指令失败");
     }
 
+    // ── 位置往复模式命令 ─────────────────────────────────────
+
+    [RelayCommand]
+    private void StartPositionCycle()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!int.TryParse(PositionA, out int posA))      { AppendLog("位置 A 无效"); return; }
+        if (!int.TryParse(PositionB, out int posB))      { AppendLog("位置 B 无效"); return; }
+        if (!int.TryParse(PositionWindow, out int win))  { AppendLog("到位窗口无效"); return; }
+        if (!int.TryParse(LoopCount, out int loops))     { AppendLog("循环次数无效"); return; }
+
+        _cycleEngine?.Dispose();
+        _cycleEngine = new PositionCycleEngine(
+            (pos, ct) => _motor.SetPositionAsync(pos, ct),
+            () => UserPosition);
+
+        _cycleEngine.StatusChanged += msg => AppendLog(msg);
+        _cycleEngine.Completed     += () => _dispatcher.Invoke(() => IsCycleRunning = false);
+        _cycleEngine.Start(posA, posB, win, loops);
+        IsCycleRunning = true;
+        AppendLog($"往复运动启动 A={posA} B={posB} 窗口={win} 循环={( loops == 0 ? "∞" : loops)}");
+    }
+
+    [RelayCommand]
+    private void StopPositionCycle()
+    {
+        _cycleEngine?.Stop();
+        IsCycleRunning = false;
+        AppendLog("往复运动已停止");
+    }
+
+    // ── 力矩模式命令 ─────────────────────────────────────────
+
+    [RelayCommand]
+    private async Task SetTorqueAsync()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!short.TryParse(TargetTorque, out short torque)) { AppendLog("转矩值无效（范围 -32768~32767）"); return; }
+        bool ok = await _motor.SetTorqueAsync(torque);
+        AppendLog(ok ? $"转矩指令已发送: {torque} (×0.1%)" : "转矩指令失败");
+    }
+
+    [RelayCommand]
+    private async Task SetTorqueParamsAsync()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!int.TryParse(MaxSpeedRpm, out int maxRpm)) { AppendLog("最大速度无效"); return; }
+        if (!int.TryParse(AccelMs,     out int accel))  { AppendLog("加减速时间无效"); return; }
+        bool r1 = await _motor.SetTorqueMaxSpeedAsync(maxRpm);
+        bool r2 = await _motor.SetTorqueRampAsync(accel);
+        AppendLog(r1 && r2 ? $"力矩参数已设置: 最大速度={maxRpm}rpm 加减速={accel}ms"
+                           : "力矩参数设置部分失败");
+    }
+
     // ── 内部辅助 ────────────────────────────────────────────
 
     private void OnStateChanged(Cia402State state)
@@ -198,7 +265,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             ActualTorque      = data.ActualTorque;
             ActualCurrentText = $"{data.ActualCurrent / 10.0:F1}";
             BusVoltage        = data.BusVoltage;
-            AlarmCodeText     = data.AlarmCode == 0 ? "无" : $"0x{data.AlarmCode:X8}";
+            AlarmCodeText     = AlarmDecoder.Decode(data.AlarmCode);
             CoilTemperature   = data.CoilTemperature;
             ModuleTemperature = data.ModuleTemperature;
             Encoder2Position  = data.Encoder2Position;
@@ -229,6 +296,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _cycleEngine?.Dispose();
         if (_motor is not null)
         {
             _motor.StateChanged -= OnStateChanged;

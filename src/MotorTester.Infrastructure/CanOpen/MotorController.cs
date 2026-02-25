@@ -136,6 +136,28 @@ public sealed class MotorController : IMotorController, IDisposable
     public async Task<bool> StopAsync(CancellationToken ct = default)
         => await SetVelocityAsync(0, ct);
 
+    public async Task<bool> SetPositionAsync(int targetPulse, CancellationToken ct = default)
+    {
+        // 写目标位置 0x607A
+        if (!await WriteI32(0x607A, 0x00, targetPulse, ct)) return false;
+        // 控制字 bit4 触发新位置指令：先写 0x002F（bit4=0），再写 0x003F（bit4=1）
+        if (!await WriteControlWord(0x002F, ct)) return false;
+        return await WriteControlWord(0x003F, ct);
+    }
+
+    public async Task<bool> SetTorqueAsync(short torque01Pct, CancellationToken ct = default)
+    {
+        var r = await _sdo.WriteAsync(_nodeId, new OdAddress(0x6071, 0x00),
+            BitConverter.GetBytes(torque01Pct), ct);
+        return r.Success;
+    }
+
+    public async Task<bool> SetTorqueMaxSpeedAsync(int rpm, CancellationToken ct = default)
+        => await WriteI32(0x201A, 0x00, rpm, ct);
+
+    public async Task<bool> SetTorqueRampAsync(int ms, CancellationToken ct = default)
+        => await WriteI32(0x6087, 0x00, ms, ct);
+
     // ── 内部辅助 ────────────────────────────────────────────────────────────
 
     private async Task<bool> WriteControlWord(ushort cw, CancellationToken ct)
@@ -253,6 +275,9 @@ public sealed class MotorController : IMotorController, IDisposable
         => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), ct)).Success;
 
     private async Task<bool> WriteU32(ushort index, byte sub, uint value, CancellationToken ct)
+        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), ct)).Success;
+
+    private async Task<bool> WriteI32(ushort index, byte sub, int value, CancellationToken ct)
         => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), ct)).Success;
 
     public void Dispose() => _tpdoSub?.Dispose();

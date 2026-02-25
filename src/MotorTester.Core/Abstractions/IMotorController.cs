@@ -34,6 +34,18 @@ public interface IMotorController
 
     /// <summary>设置操作模式</summary>
     Task<bool> SetModeAsync(Cia402Mode mode, CancellationToken ct = default);
+
+    /// <summary>设置目标位置并触发运动（Profile Position 模式）</summary>
+    Task<bool> SetPositionAsync(int targetPulse, CancellationToken ct = default);
+
+    /// <summary>设置目标转矩 (×0.1% 额定转矩)</summary>
+    Task<bool> SetTorqueAsync(short torque01Pct, CancellationToken ct = default);
+
+    /// <summary>设置力矩模式最大速度限制 (rpm)，写 0x201A</summary>
+    Task<bool> SetTorqueMaxSpeedAsync(int rpm, CancellationToken ct = default);
+
+    /// <summary>设置加减速时间 (ms)，写 0x6087</summary>
+    Task<bool> SetTorqueRampAsync(int ms, CancellationToken ct = default);
 }
 
 /// <summary>电机实时数据快照（对应旧项目 4 路 TPDO）</summary>

@@ -261,8 +261,12 @@
                         Width="80" Margin="0,0,8,0"
                         Background="#4CAF50" Foreground="White"/>
                 <Button Content="停止测试" Command="{Binding StopTestCommand}"
-                        Width="80"
+                        Width="80" Margin="0,0,16,0"
                         Background="#F44336" Foreground="White"/>
+                <Button Content="导出配置" Command="{Binding ExportConfigCommand}"
+                        Width="72" Margin="0,0,8,0"/>
+                <Button Content="导入配置" Command="{Binding ImportConfigCommand}"
+                        Width="72"/>
             </StackPanel>
 
             <!-- 报警状态 -->

@@ -225,6 +225,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         AlarmText = "";
         StartTestCommand.NotifyCanExecuteChanged();
         StopTestCommand.NotifyCanExecuteChanged();
+        ExportConfigCommand.NotifyCanExecuteChanged();
+        ImportConfigCommand.NotifyCanExecuteChanged();
     }
 
     private bool CanStart() => !IsRunning && _motor is not null;
@@ -278,6 +280,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                     IsRunning    = false;
                     StartTestCommand.NotifyCanExecuteChanged();
                     StopTestCommand.NotifyCanExecuteChanged();
+                    ExportConfigCommand.NotifyCanExecuteChanged();
+                    ImportConfigCommand.NotifyCanExecuteChanged();
                     break;
             }
         });
@@ -300,6 +304,82 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         if (!Directory.Exists(dir))
             Directory.CreateDirectory(dir);
         return Path.Combine(dir, $"test_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+    }
+
+    // ── 配置导入/导出 ─────────────────────────────────────────
+
+    [RelayCommand(CanExecute = nameof(CanImportExport))]
+    private void ExportConfig()
+    {
+        var profile = BuildProfile();
+        var path = Path.Combine(AppContext.BaseDirectory, "test_config.json");
+        profile.SaveTo(path);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanImportExport))]
+    private void ImportConfig()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "test_config.json");
+        var profile = TestConfigProfile.LoadFrom(path);
+        if (profile is null) return;
+        ApplyProfile(profile);
+        SaveSettings();
+    }
+
+    private bool CanImportExport() => !IsRunning;
+
+    private TestConfigProfile BuildProfile() => new()
+    {
+        ProfileName          = "test_config",
+        CreatedAt            = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+        Mode                 = SelectedMode,
+        VelocityRpm          = VelocityRpm,
+        ForwardMs            = ForwardMs,
+        ReverseMs            = ReverseMs,
+        VelStopMs            = VelStopMs,
+        PositionA            = PositionA,
+        PositionB            = PositionB,
+        PositionWindow       = PositionWindow,
+        ProfileVelocity      = ProfileVelocity,
+        AccelMs              = AccelMs,
+        DecelMs              = DecelMs,
+        TargetTorque         = TargetTorque,
+        TorqueMaxSpeed       = TorqueMaxSpeed,
+        TorqueRampMs         = TorqueRampMs,
+        StopTimeS            = StopTimeS,
+        LoopCount            = LoopCount,
+        CurrentThreshold     = CurrentThreshold,
+        TorqueThreshold      = TorqueThreshold,
+        TemperatureThreshold = TemperatureThreshold,
+        VoltageMinThreshold  = VoltageMinThreshold,
+        VoltageMaxThreshold  = VoltageMaxThreshold,
+        CollectionTimeS      = CollectionTimeS,
+    };
+
+    private void ApplyProfile(TestConfigProfile p)
+    {
+        SelectedMode         = p.Mode;
+        VelocityRpm          = p.VelocityRpm;
+        ForwardMs            = p.ForwardMs;
+        ReverseMs            = p.ReverseMs;
+        VelStopMs            = p.VelStopMs;
+        PositionA            = p.PositionA;
+        PositionB            = p.PositionB;
+        PositionWindow       = p.PositionWindow;
+        ProfileVelocity      = p.ProfileVelocity;
+        AccelMs              = p.AccelMs;
+        DecelMs              = p.DecelMs;
+        TargetTorque         = p.TargetTorque;
+        TorqueMaxSpeed       = p.TorqueMaxSpeed;
+        TorqueRampMs         = p.TorqueRampMs;
+        StopTimeS            = p.StopTimeS;
+        LoopCount            = p.LoopCount;
+        CurrentThreshold     = p.CurrentThreshold;
+        TorqueThreshold      = p.TorqueThreshold;
+        TemperatureThreshold = p.TemperatureThreshold;
+        VoltageMinThreshold  = p.VoltageMinThreshold;
+        VoltageMaxThreshold  = p.VoltageMaxThreshold;
+        CollectionTimeS      = p.CollectionTimeS;
     }
 
     private void SaveSettings()

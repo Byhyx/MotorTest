@@ -1,6 +1,9 @@
+using System.IO;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Mileage;
+using MotorTester.Core.Parameters;
 using MotorTester.Core.Settings;
 using MotorTester.Infrastructure;
 using MotorTester.Infrastructure.CanOpen;
@@ -33,6 +36,12 @@ public partial class App : Application
         sc.AddSingleton<RawFrameMonitorViewModel>();
         sc.AddSingleton<CanOpenDiagViewModel>();
         sc.AddSingleton<MotorControlViewModel>();
+        sc.AddSingleton<ParameterService>();
+        sc.AddSingleton<ParameterViewModel>();
+        sc.AddSingleton<MileageRepository>(sp =>
+            new MileageRepository(Path.Combine(AppContext.BaseDirectory, "kilometer.csv")));
+        sc.AddSingleton<TrendChartViewModel>();
+        sc.AddSingleton<TestSequenceViewModel>();
         sc.AddSingleton<MainViewModel>();
         sc.AddTransient<MainWindow>();
 
@@ -42,12 +51,30 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        var csvPath = Path.Combine(AppContext.BaseDirectory, "parameters.csv");
+        try
+        {
+            ParameterRegistry.LoadFromCsv(csvPath);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"无法加载参数表文件，程序将退出。\n\n{ex.Message}",
+                "参数表加载失败",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
+
         var window = _services.GetRequiredService<MainWindow>();
         window.Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _services.GetRequiredService<TrendChartViewModel>().SaveMileage();
         _services.GetRequiredService<ICanBus>().Close();
         _services.Dispose();
         base.OnExit(e);

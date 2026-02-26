@@ -108,7 +108,8 @@ public readonly record struct CanFrame(
 - `ConnectionViewModel`：从 `ISettingsService.Current.Connection` 初始化，连接成功后调用 `SaveAsync()`
 - `ConnectionView`：连接配置面板
 - `RawFrameMonitorViewModel`（订阅 `FrameReceived`，UI 线程限流刷新，最多显示 2000 条）
-- `RawFrameMonitorView`：DataGrid 显示收发帧，含丢帧计数警告
+- `RawFrameMonitorView` 已合并至 `CanOpenDiagView` 下半区域，不再作为独立 Tab
+- 原始帧监控含开始/停止捕获控制，连接后不自动捕获
 
 **NuGet 引用**
 - CommunityToolkit.Mvvm
@@ -290,10 +291,14 @@ public readonly record struct CanFrame(
 
 **Core 层**
 - `ParameterDefinition`（参数定义：地址、子索引、名称、生效方式、权限、数据类型、范围、默认值）
-- `ParameterRegistry`（内置 73 条参数定义；EDS 导入后可替换/合并）
+- `ParameterRegistry`（从 `parameters.csv` 加载参数定义；EDS 导入后可替换）
+- `CsvParameterParser`：解析 `parameters.csv`，文件不存在或格式错误时抛出异常
 - `ParameterService`（批量读取、单条写入，基于 SdoClient）
 - `EdsParser`：解析标准 EDS 文件（INI 格式），提取 `[IndexXXXX]` / `[XXXXsubY]` 条目，输出 `IReadOnlyList<ParameterDefinition>`
   - 支持字段：ParameterName、DataType、AccessType、DefaultValue、LowLimit、HighLimit
+
+**工具**
+- `tools/generate_parameters_csv.py`：Python 脚本，一次性生成默认 `parameters.csv`，内含 73 条参数定义
 
 **WPF 层**
 - `ParameterViewModel`（参数列表，支持编辑当前值列）
@@ -301,6 +306,7 @@ public readonly record struct CanFrame(
   - 编辑单元格后触发 SDO 写入
   - Upload 按钮触发批量 SDO 读取
   - `ImportEdsCommand`：打开文件对话框选择 `.eds`，调用 `EdsParser`，刷新参数表
+- `App.xaml.cs`：启动时加载 `parameters.csv`，失败则弹错误提示并退出
 
 ### 阶段四测试 UI
 
@@ -383,14 +389,15 @@ public readonly record struct CanFrame(
 ```
 
 ### 完成目标
-- [ ] 实时模式显示最近 600 点，图表流畅滚动
-- [ ] 全程模式等比例抽样显示全部历史
-- [ ] 9条曲线均可独立勾选显示/隐藏，默认显示4条
-- [ ] 速度/位置/转矩走右Y轴，电流/温度/电压走左Y轴
-- [ ] 采集周期输入框可在 10~1000ms 范围内修改，修改后立即生效，持久化到 appsettings.json
-- [ ] 里程随 TPDO1 数据实时累加
-- [ ] 里程计算参数可在 UI 修改并持久化到 appsettings.json
-- [ ] 应用退出时自动保存里程到 CSV
+- [x] 实时模式显示最近 600 点，图表流畅滚动
+- [x] 全程模式等比例抽样显示全部历史
+- [x] 9条曲线均可独立勾选显示/隐藏，默认显示4条
+- [x] 速度/位置/转矩走右Y轴，电流/温度/电压走左Y轴，通道名旁标注"←左轴"/"右轴→"
+- [x] 采集周期输入框可在 10~1000ms 范围内修改，修改后立即生效
+- [x] 里程随 TPDO1 数据实时累加，应用退出时自动保存到 CSV
+- [x] 图表刷新与数据采集解耦（独立200ms定时器），消除卡顿
+- [x] 自适应视角 ToggleButton，开启时坐标轴自动跟随数据范围
+- [x] 每个可见通道实时显示最大值/最小值/平均值
 
 ---
 
@@ -429,10 +436,11 @@ public readonly record struct CanFrame(
 ```
 
 ### 完成目标
-- [ ] 多节点切换时各节点数据独立不混淆
-- [ ] 测试序列自动循环：加速→匀速→减速→停止→等待
-- [ ] 测试数据实时写入 CSV 文件
-- [ ] 停止测试后电机安全减速到零
+- [x] 测试序列自动循环：运行→停止→等待→运行
+- [x] 测试数据实时写入 CSV 文件（records/test_yyyyMMdd_HHmmss.csv）
+- [x] 停止测试后电机安全减速到零
+- [x] 运行状态/进度/已完成循环数实时显示
+- [x] 运行中禁止修改配置参数
 
 ---
 

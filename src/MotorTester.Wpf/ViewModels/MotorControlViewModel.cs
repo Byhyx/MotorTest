@@ -40,13 +40,22 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int    _userPosition;
 
     // ── 控制输入：操作模式 ───────────────────────────────────
-    [ObservableProperty] private KeyValuePair<Cia402Mode, string> _selectedMode;
+    [ObservableProperty] private int _selectedModeIndex;
 
     /// <summary>供 XAML Visibility 绑定使用</summary>
-    public Cia402Mode SelectedModeKey => SelectedMode.Key;
+    public Cia402Mode SelectedModeKey => AvailableModes[SelectedModeIndex < 0 ? 0 : SelectedModeIndex].Key;
 
-    partial void OnSelectedModeChanged(KeyValuePair<Cia402Mode, string> value)
-        => OnPropertyChanged(nameof(SelectedModeKey));
+    partial void OnSelectedModeIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(SelectedModeKey));
+        if (_motor is null || value < 0) return;
+        var item = AvailableModes[value];
+        _ = Task.Run(async () =>
+        {
+            bool ok = await _motor.SetModeAsync(item.Key);
+            AppendLog(ok ? $"模式已切换: {item.Value}" : $"模式切换失败: {item.Value}");
+        });
+    }
 
     // ── 控制输入：速度模式 ───────────────────────────────────
     [ObservableProperty] private string _targetVelocity  = "100";
@@ -96,7 +105,6 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     {
         _factory    = factory;
         _dispatcher = dispatcher;
-        _selectedMode = AvailableModes[0];
         ApplyNodeId();
     }
 
@@ -174,16 +182,6 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         AppendLog(await _motor.QuickStopAsync() ? "快速停止已发送" : "快速停止失败");
     }
 
-    // ── 操作模式 ────────────────────────────────────────────
-
-    [RelayCommand]
-    private async Task SetModeAsync()
-    {
-        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
-        bool ok = await _motor.SetModeAsync(SelectedMode.Key);
-        AppendLog(ok ? $"模式已设置: {SelectedMode.Value}" : $"模式设置失败: {SelectedMode.Value}");
-    }
-
     // ── 速度模式命令 ─────────────────────────────────────────
 
     [RelayCommand]
@@ -229,6 +227,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
         if (!int.TryParse(JogSpeed, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
+        await _motor.SetModeAsync(Cia402Mode.ProfileVelocity);
         await _motor.SetVelocityAsync(rpm);
     }
 
@@ -237,6 +236,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
         if (!int.TryParse(JogSpeed, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
+        await _motor.SetModeAsync(Cia402Mode.ProfileVelocity);
         await _motor.SetVelocityAsync(-rpm);
     }
 

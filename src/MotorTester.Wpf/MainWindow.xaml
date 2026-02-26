@@ -21,14 +21,20 @@
 
         <!-- Tab 主内容区 -->
         <TabControl Grid.Row="1" Margin="4">
-            <TabItem Header="原始帧监控">
-                <views:RawFrameMonitorView DataContext="{Binding RawFrameMonitor}"/>
-            </TabItem>
             <TabItem Header="CANopen 诊断">
-                <views:CanOpenDiagView DataContext="{Binding CanOpenDiag}"/>
+                <views:CanOpenDiagView DataContext="{Binding}"/>
             </TabItem>
             <TabItem Header="电机控制">
                 <views:MotorControlView DataContext="{Binding MotorControl}"/>
+            </TabItem>
+            <TabItem Header="参数管理">
+                <views:ParameterView DataContext="{Binding Parameter}"/>
+            </TabItem>
+            <TabItem Header="趋势图表">
+                <views:TrendChartView DataContext="{Binding TrendChart}"/>
+            </TabItem>
+            <TabItem Header="耐久测试">
+                <views:TestSequenceView DataContext="{Binding TestSequence}"/>
             </TabItem>
         </TabControl>
 

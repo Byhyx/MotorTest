@@ -1,0 +1,204 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MotorTester.Core.Abstractions;
+using MotorTester.Core.Mileage;
+using MotorTester.Core.Settings;
+using MotorTester.Core.Trend;
+
+namespace MotorTester.Wpf.ViewModels;
+
+/// <summary>趋势图通道项（含可见性开关）</summary>
+public partial class TrendChannelItem : ObservableObject
+{
+    public TrendChannel Channel     { get; }
+    public string       DisplayName { get; }
+    public string       Unit        { get; }
+    public bool         RightAxis   { get; }
+    public string       AxisLabel   { get; }  // "←左轴" 或 "右轴→"
+
+    [ObservableProperty] private bool   _isVisible;
+    [ObservableProperty] private string _statText = "";
+
+    public TrendChannelItem(TrendChannel ch)
+    {
+        Channel     = ch;
+        var meta    = TrendChannelMeta.All[ch];
+        DisplayName = meta.DisplayName;
+        Unit        = meta.Unit;
+        RightAxis   = meta.RightAxis;
+        AxisLabel   = meta.RightAxis ? " 右轴→" : " ←左轴";
+        _isVisible  = meta.DefaultVisible;
+    }
+}
+
+public partial class TrendChartViewModel : ObservableObject, IDisposable
+{
+    private readonly IMotorControllerFactory _factory;
+    private readonly ISettingsService        _settings;
+    private readonly IUiDispatcher           _dispatcher;
+    private readonly MileageRepository       _mileageRepo;
+
+    private IMotorController?  _motor;
+    private TrendSampler?      _sampler;
+    private MileageCalculator? _mileage;
+    private CancellationTokenSource _chartTimerCts = new();
+    private Task _chartTimerTask = Task.CompletedTask;
+
+    // ── 节点配置 ────────────────────────────────────────────
+    [ObservableProperty] private string _nodeIdInput  = "1";
+    [ObservableProperty] private string _activeNodeId = "未连接";
+
+    // ── 采集周期 ─────────────────────────────────────────────
+    [ObservableProperty] private int _sampleIntervalMs;
+
+    partial void OnSampleIntervalMsChanged(int value)
+    {
+        if (_sampler is not null) _sampler.IntervalMs = value;
+        _settings.Current.Ui.ChartSampleIntervalMs = value;
+        _ = _settings.SaveAsync();
+    }
+
+    // ── 显示模式 ─────────────────────────────────────────────
+    [ObservableProperty] private bool _isRealtimeMode = true;
+
+    // ── 里程 ─────────────────────────────────────────────────
+    [ObservableProperty] private string _mileageText = "0.000000 km";
+
+    // ── 通道列表 ─────────────────────────────────────────────
+    public ObservableCollection<TrendChannelItem> Channels { get; } =
+        new(Enum.GetValues<TrendChannel>().Select(ch => new TrendChannelItem(ch)));
+
+    // ── 图表刷新触发（View 订阅此事件重绘）─────────────────
+    public event Action? ChartRefreshRequested;
+
+    // ── 当前缓冲（供 View 读取）──────────────────────────────
+    public TrendDataBuffer? Buffer => _sampler?.Buffer;
+
+    public TrendChartViewModel(
+        IMotorControllerFactory factory,
+        ISettingsService settings,
+        IUiDispatcher dispatcher,
+        MileageRepository mileageRepo)
+    {
+        _factory     = factory;
+        _settings    = settings;
+        _dispatcher  = dispatcher;
+        _mileageRepo = mileageRepo;
+
+        _sampleIntervalMs = settings.Current.Ui.ChartSampleIntervalMs;
+
+        // 加载已保存里程
+        var saved = mileageRepo.Load();
+        if (saved.TryGetValue(1, out var km))
+        {
+            _mileage = new MileageCalculator(settings.Current.Mileage);
+            _mileage.SetTotal(km);
+            _mileageText = $"{km:F6} km";
+        }
+    }
+
+    // ── 节点切换 ────────────────────────────────────────────
+
+    [RelayCommand]
+    private void ApplyNodeId()
+    {
+        var input = NodeIdInput.Trim();
+        bool ok = input.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+            ? byte.TryParse(input[2..], System.Globalization.NumberStyles.HexNumber, null, out var id1) && SetNode(id1)
+            : byte.TryParse(input, out var id2) && SetNode(id2);
+        if (!ok) ActiveNodeId = "节点 ID 无效";
+    }
+
+    private bool SetNode(byte nodeId)
+    {
+        if (nodeId == 0) return false;
+
+        // 保存旧节点里程
+        SaveMileage();
+
+        // 清理旧订阅
+        if (_motor is not null) _motor.DataUpdated -= OnDataUpdated;
+        _sampler?.Dispose();
+
+        _motor   = _factory.Create(nodeId);
+        _sampler = new TrendSampler(_motor, SampleIntervalMs);
+        _mileage = new MileageCalculator(_settings.Current.Mileage);
+
+        // 加载该节点已保存里程
+        var saved = _mileageRepo.Load();
+        if (saved.TryGetValue(nodeId, out var km)) _mileage.SetTotal(km);
+
+        _motor.DataUpdated += OnDataUpdated;
+        ActiveNodeId = $"节点 0x{nodeId:X2}";
+
+        // 启动图表刷新定时器（首次或切换节点时重启）
+        StopChartTimer();
+        StartChartTimer();
+        return true;
+    }
+
+    private void OnDataUpdated(MotorRealtimeData data)
+    {
+        // 只做里程计算，不触发图表刷新（图表由独立定时器驱动）
+        _mileage?.Feed(data.AbsolutePosition);
+        _dispatcher.Invoke(() => MileageText = $"{_mileage?.TotalKm ?? 0:F6} km");
+    }
+
+    // ── 图表刷新定时器（200ms，与数据采集解耦）────────────────
+
+    private void StartChartTimer()
+    {
+        _chartTimerCts = new CancellationTokenSource();
+        _chartTimerTask = RunChartTimerAsync(_chartTimerCts.Token);
+    }
+
+    private void StopChartTimer()
+    {
+        _chartTimerCts.Cancel();
+    }
+
+    private async Task RunChartTimerAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+                _dispatcher.Invoke(() => ChartRefreshRequested?.Invoke());
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    // ── 里程操作 ─────────────────────────────────────────────
+
+    [RelayCommand]
+    private void ResetMileage()
+    {
+        _mileage?.Reset();
+        MileageText = "0.000000 km";
+    }
+
+    [RelayCommand]
+    private void ClearBuffer()
+    {
+        _sampler?.Buffer.Clear();
+        ChartRefreshRequested?.Invoke();
+    }
+
+    public void SaveMileage()
+    {
+        if (_mileage is null) return;
+        if (!byte.TryParse(NodeIdInput.Trim(), out byte id)) return;
+        var all = _mileageRepo.Load();
+        all[id] = _mileage.TotalKm;
+        _mileageRepo.Save(all);
+    }
+
+    public void Dispose()
+    {
+        StopChartTimer();
+        SaveMileage();
+        if (_motor is not null) _motor.DataUpdated -= OnDataUpdated;
+        _sampler?.Dispose();
+    }
+}

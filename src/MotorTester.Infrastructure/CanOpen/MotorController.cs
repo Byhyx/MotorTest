@@ -130,7 +130,9 @@ public sealed class MotorController : IMotorController, IDisposable
     public async Task<bool> SetVelocityAsync(int rpm, CancellationToken ct = default)
     {
         var r = await _sdo.WriteAsync(_nodeId, AddrTargetVel, BitConverter.GetBytes(rpm), ct);
-        return r.Success;
+        if (!r.Success) return false;
+        // 速度模式下必须保持控制字 0x000F（OperationEnabled），电机才会按目标速度运行
+        return await WriteControlWord(0x000F, ct);
     }
 
     public async Task<bool> StopAsync(CancellationToken ct = default)

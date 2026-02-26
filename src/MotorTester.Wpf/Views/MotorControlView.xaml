@@ -80,11 +80,9 @@
             <GroupBox DockPanel.Dock="Top" Header="操作模式" Margin="0,0,0,4">
                 <StackPanel Margin="6,4" Orientation="Horizontal">
                     <ComboBox ItemsSource="{Binding AvailableModes}"
-                              SelectedItem="{Binding SelectedMode}"
+                              SelectedIndex="{Binding SelectedModeIndex}"
                               DisplayMemberPath="Value"
                               Width="180" Margin="0,0,8,0"/>
-                    <Button Content="设置模式" Command="{Binding SetModeCommand}"
-                            Width="70" Background="#E3F2FD" BorderBrush="#90CAF9"/>
                 </StackPanel>
             </GroupBox>
 
@@ -163,14 +161,14 @@
                                 <StackPanel Grid.Row="1" Orientation="Horizontal">
                                     <Button Content="▶ 正转" Width="80" Margin="0,0,6,0"
                                             Background="#E8F5E9" BorderBrush="#A5D6A7"
-                                            MouseDown="JogForward_MouseDown"
-                                            MouseUp="JogForward_MouseUp"
+                                            PreviewMouseLeftButtonDown="JogForward_MouseDown"
+                                            PreviewMouseLeftButtonUp="JogForward_MouseUp"
                                             MouseLeave="Jog_MouseLeave"
                                             ToolTip="按住正转，松开停止"/>
                                     <Button Content="◀ 反转" Width="80"
                                             Background="#FFF8E1" BorderBrush="#FFE082"
-                                            MouseDown="JogReverse_MouseDown"
-                                            MouseUp="JogReverse_MouseUp"
+                                            PreviewMouseLeftButtonDown="JogReverse_MouseDown"
+                                            PreviewMouseLeftButtonUp="JogReverse_MouseUp"
                                             MouseLeave="Jog_MouseLeave"
                                             ToolTip="按住反转，松开停止"/>
                                 </StackPanel>

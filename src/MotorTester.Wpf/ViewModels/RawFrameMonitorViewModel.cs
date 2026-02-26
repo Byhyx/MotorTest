@@ -20,6 +20,7 @@ public partial class RawFrameMonitorViewModel : ObservableObject
     [ObservableProperty] private long _rxDrop;
     [ObservableProperty] private string _sendId = "601";
     [ObservableProperty] private string _sendData = "40 60 60 00 00 00 00 00";
+    [ObservableProperty] private bool _isCapturing = false;
 
     public ObservableCollection<FrameItem> Frames { get; } = new();
 
@@ -31,6 +32,7 @@ public partial class RawFrameMonitorViewModel : ObservableObject
 
     private void OnFrameReceived(CanFrame frame)
     {
+        if (!IsCapturing) return;
         lock (_pendingLock)
             _pendingFrames.Enqueue(new FrameItem(DateTime.Now, "RX", frame.Id, frame.Data));
     }
@@ -78,6 +80,16 @@ public partial class RawFrameMonitorViewModel : ObservableObject
             Frames.Add(item);
         }
         catch { /* 格式错误忽略 */ }
+    }
+
+    [RelayCommand]
+    private void StartCapture() => IsCapturing = true;
+
+    [RelayCommand]
+    private void StopCapture()
+    {
+        IsCapturing = false;
+        lock (_pendingLock) _pendingFrames.Clear();
     }
 
     [RelayCommand]

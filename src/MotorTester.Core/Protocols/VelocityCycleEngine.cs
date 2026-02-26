@@ -72,11 +72,6 @@ public sealed class VelocityCycleEngine : IDisposable
 
                 // 停止
                 await _setVelocity(0, ct);
-                if (stopMs > 0)
-                {
-                    StatusChanged?.Invoke("停止中...");
-                    await Task.Delay(stopMs, ct);
-                }
 
                 completed++;
                 StatusChanged?.Invoke($"完成第 {completed} 次循环");
@@ -86,6 +81,13 @@ public sealed class VelocityCycleEngine : IDisposable
                     StatusChanged?.Invoke("正反转循环完成");
                     Completed?.Invoke();
                     return;
+                }
+
+                // 换向停止等待（仅在继续下一次循环时才等待）
+                if (stopMs > 0)
+                {
+                    StatusChanged?.Invoke("停止中...");
+                    await Task.Delay(stopMs, ct);
                 }
             }
         }

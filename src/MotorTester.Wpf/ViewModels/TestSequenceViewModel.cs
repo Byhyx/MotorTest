@@ -2,6 +2,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Protocols;
 using MotorTester.Core.Settings;
 using MotorTester.Core.TestSequence;
 
@@ -20,18 +21,55 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _nodeIdInput = "1";
     [ObservableProperty] private string _activeNodeId = "未选择";
 
-    // ── 测试参数 ─────────────────────────────────────────────
-    [ObservableProperty] private int _targetSpeedRpm;
-    [ObservableProperty] private int _runTimeS;
-    [ObservableProperty] private int _stopTimeS;
-    [ObservableProperty] private int _loopCount;
+    // ── 模式选择 ───────────────────────────────────────────
+    [ObservableProperty] private TestMode _selectedMode = TestMode.Velocity;
+
+    // ── 速度模式参数 ────────────────────────────────────────
+    [ObservableProperty] private int _velocityRpm = 100;
+    [ObservableProperty] private int _forwardMs = 2000;
+    [ObservableProperty] private int _reverseMs = 2000;
+    [ObservableProperty] private int _velStopMs = 500;
+
+    // ── 位置模式参数 ────────────────────────────────────────
+    [ObservableProperty] private int _positionA = 10000;
+    [ObservableProperty] private int _positionB = -10000;
+    [ObservableProperty] private int _positionWindow = 50;
+    [ObservableProperty] private int _profileVelocity = 500;
+    [ObservableProperty] private int _accelMs = 200;
+    [ObservableProperty] private int _decelMs = 200;
+
+    // ── 力矩模式参数 ────────────────────────────────────────
+    [ObservableProperty] private short _targetTorque = 500;
+    [ObservableProperty] private int _torqueMaxSpeed = 1000;
+    [ObservableProperty] private int _torqueRampMs = 200;
+
+    // ── 公共参数 ───────────────────────────────────────────
+    [ObservableProperty] private int _stopTimeS = 3;
+    [ObservableProperty] private int _loopCount = 0;
+
+    // ── 阈值参数 ───────────────────────────────────────────
+    [ObservableProperty] private double _currentThreshold = 10.0;
+    [ObservableProperty] private double _torqueThreshold = 80.0;
+    [ObservableProperty] private double _temperatureThreshold = 70.0;
+    [ObservableProperty] private double _voltageMinThreshold = 20.0;
+    [ObservableProperty] private double _voltageMaxThreshold = 60.0;
+
+    // ── 采集参数 ───────────────────────────────────────────
+    [ObservableProperty] private int _collectionTimeS = 60;
+    [ObservableProperty] private bool _isRecordEnabled;
+
+    // ── CIA402 状态 ────────────────────────────────────────
+    [ObservableProperty] private Cia402State _motorState = Cia402State.Unknown;
 
     // ── 状态显示 ─────────────────────────────────────────────
     [ObservableProperty] private string _stateText    = "空闲";
     [ObservableProperty] private string _progressText = "";
     [ObservableProperty] private int    _completedLoops;
     [ObservableProperty] private double _phaseProgress;   // 0~1，用于 ProgressBar
+    [ObservableProperty] private double _totalElapsedS;
     [ObservableProperty] private bool   _isRunning;
+    [ObservableProperty] private bool   _hasAlarm;
+    [ObservableProperty] private string _alarmText = "";
 
     public TestSequenceViewModel(
         IMotorControllerFactory factory,
@@ -42,11 +80,35 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _settings   = settings;
         _dispatcher = dispatcher;
 
-        var s = settings.Current.TestSequence;
-        _targetSpeedRpm = s.TargetSpeedRpm;
-        _runTimeS       = s.RunTimeS;
-        _stopTimeS      = s.StopTimeS;
-        _loopCount      = s.LoopCount;
+        LoadSettings();
+    }
+
+    private void LoadSettings()
+    {
+        var s = _settings.Current.TestSequence;
+
+        SelectedMode       = s.Mode;
+        VelocityRpm        = s.VelocityRpm;
+        ForwardMs          = s.ForwardMs;
+        ReverseMs          = s.ReverseMs;
+        VelStopMs          = s.VelStopMs;
+        PositionA          = s.PositionA;
+        PositionB          = s.PositionB;
+        PositionWindow     = s.PositionWindow;
+        ProfileVelocity    = s.ProfileVelocity;
+        AccelMs            = s.AccelMs;
+        DecelMs            = s.DecelMs;
+        TargetTorque       = s.TargetTorque;
+        TorqueMaxSpeed     = s.TorqueMaxSpeed;
+        TorqueRampMs       = s.TorqueRampMs;
+        StopTimeS          = s.StopTimeS;
+        LoopCount          = s.LoopCount;
+        CurrentThreshold   = s.CurrentThreshold;
+        TorqueThreshold    = s.TorqueThreshold;
+        TemperatureThreshold = s.TemperatureThreshold;
+        VoltageMinThreshold  = s.VoltageMinThreshold;
+        VoltageMaxThreshold  = s.VoltageMaxThreshold;
+        CollectionTimeS    = s.CollectionTimeS;
     }
 
     // ── 节点切换 ────────────────────────────────────────────
@@ -59,6 +121,10 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             ? byte.TryParse(input[2..], System.Globalization.NumberStyles.HexNumber, null, out var id1) && SetNode(id1)
             : byte.TryParse(input, out var id2) && SetNode(id2);
         if (!ok) ActiveNodeId = "节点 ID 无效";
+        else
+        {
+            StartTestCommand.NotifyCanExecuteChanged();
+        }
     }
 
     private bool SetNode(byte nodeId)
@@ -67,7 +133,50 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         DisposeEngine();
         _motor = _factory.Create(nodeId);
         ActiveNodeId = $"节点 0x{nodeId:X2}";
+
+        // 订阅电机状态变化
+        _motor.StateChanged += OnMotorStateChangedFromDevice;
+        MotorState = _motor.State;
+
         return true;
+    }
+
+    private void OnMotorStateChangedFromDevice(Cia402State state)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            MotorState = state;
+        });
+    }
+
+    // ── CIA402 状态机控制 ───────────────────────────────────
+
+    [RelayCommand]
+    private async Task EnableAsync()
+    {
+        if (_motor is null) return;
+        await _motor.EnableAsync();
+    }
+
+    [RelayCommand]
+    private async Task DisableAsync()
+    {
+        if (_motor is null) return;
+        await _motor.DisableAsync();
+    }
+
+    [RelayCommand]
+    private async Task FaultResetAsync()
+    {
+        if (_motor is null) return;
+        await _motor.FaultResetAsync();
+    }
+
+    [RelayCommand]
+    private async Task QuickStopAsync()
+    {
+        if (_motor is null) return;
+        await _motor.QuickStopAsync();
     }
 
     // ── 测试控制 ─────────────────────────────────────────────
@@ -81,18 +190,39 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
         var config = new TestConfig
         {
-            TargetSpeedRpm  = TargetSpeedRpm,
-            RunTimeS        = RunTimeS,
-            StopTimeS       = StopTimeS,
-            LoopCount       = LoopCount,
-            RecordFilePath  = BuildRecordPath(),
+            Mode              = SelectedMode,
+            VelocityRpm       = VelocityRpm,
+            ForwardMs         = ForwardMs,
+            ReverseMs         = ReverseMs,
+            VelStopMs         = VelStopMs,
+            PositionA         = PositionA,
+            PositionB         = PositionB,
+            PositionWindow    = PositionWindow,
+            ProfileVelocity   = ProfileVelocity,
+            AccelMs           = AccelMs,
+            DecelMs           = DecelMs,
+            TargetTorque      = TargetTorque,
+            TorqueMaxSpeed    = TorqueMaxSpeed,
+            TorqueRampMs      = TorqueRampMs,
+            StopTimeS         = StopTimeS,
+            LoopCount         = LoopCount,
+            CurrentThreshold  = CurrentThreshold,
+            TorqueThreshold   = TorqueThreshold,
+            TemperatureThreshold = TemperatureThreshold,
+            VoltageMinThreshold  = VoltageMinThreshold,
+            VoltageMaxThreshold  = VoltageMaxThreshold,
+            CollectionTimeS   = CollectionTimeS,
+            RecordFilePath    = IsRecordEnabled ? BuildRecordPath() : string.Empty,
         };
 
         _engine = new TestSequenceEngine(_motor);
         _engine.StateChanged += OnEngineStateChanged;
+        _engine.ThresholdExceeded += OnThresholdExceeded;
         _engine.Start(config);
 
         IsRunning = true;
+        HasAlarm = false;
+        AlarmText = "";
         StartTestCommand.NotifyCanExecuteChanged();
         StopTestCommand.NotifyCanExecuteChanged();
     }
@@ -116,7 +246,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
         _dispatcher.Invoke(() =>
         {
-            CompletedLoops = e.CompletedLoops;
+            CompletedLoops   = e.CompletedLoops;
+            TotalElapsedS    = e.TotalElapsedS;
 
             switch (e.State)
             {
@@ -135,6 +266,11 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                     PhaseProgress = e.PhaseTotalS > 0 ? e.PhaseElapsedS / e.PhaseTotalS : 0;
                     ProgressText  = $"等待 {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
                     break;
+                case TestSequenceState.Collecting:
+                    StateText    = "收集中";
+                    PhaseProgress = e.PhaseTotalS > 0 ? e.PhaseElapsedS / e.PhaseTotalS : 0;
+                    ProgressText  = $"数据收集中 {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
+                    break;
                 case TestSequenceState.Idle:
                     StateText    = "空闲";
                     PhaseProgress = 0;
@@ -147,21 +283,50 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         });
     }
 
+    private void OnThresholdExceeded(ThresholdAlarm alarm)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            HasAlarm = true;
+            AlarmText = $"⚠️ {alarm.Type}超限: {alarm.Value:F1} (阈值: {alarm.Threshold:F1})";
+        });
+    }
+
     // ── 辅助 ─────────────────────────────────────────────────
 
     private static string BuildRecordPath()
     {
-        var dir = Path.Combine(AppContext.BaseDirectory, "records");
+        var dir = Path.Combine(AppContext.BaseDirectory, "TestLogs");
+        if (!Directory.Exists(dir))
+            Directory.CreateDirectory(dir);
         return Path.Combine(dir, $"test_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
     }
 
     private void SaveSettings()
     {
         var s = _settings.Current.TestSequence;
-        s.TargetSpeedRpm = TargetSpeedRpm;
-        s.RunTimeS       = RunTimeS;
-        s.StopTimeS      = StopTimeS;
-        s.LoopCount      = LoopCount;
+        s.Mode               = SelectedMode;
+        s.VelocityRpm         = VelocityRpm;
+        s.ForwardMs           = ForwardMs;
+        s.ReverseMs           = ReverseMs;
+        s.VelStopMs           = VelStopMs;
+        s.PositionA           = PositionA;
+        s.PositionB           = PositionB;
+        s.PositionWindow      = PositionWindow;
+        s.ProfileVelocity     = ProfileVelocity;
+        s.AccelMs             = AccelMs;
+        s.DecelMs             = DecelMs;
+        s.TargetTorque        = TargetTorque;
+        s.TorqueMaxSpeed      = TorqueMaxSpeed;
+        s.TorqueRampMs        = TorqueRampMs;
+        s.StopTimeS           = StopTimeS;
+        s.LoopCount           = LoopCount;
+        s.CurrentThreshold    = CurrentThreshold;
+        s.TorqueThreshold     = TorqueThreshold;
+        s.TemperatureThreshold = TemperatureThreshold;
+        s.VoltageMinThreshold  = VoltageMinThreshold;
+        s.VoltageMaxThreshold  = VoltageMaxThreshold;
+        s.CollectionTimeS    = CollectionTimeS;
         _ = _settings.SaveAsync();
     }
 
@@ -169,9 +334,15 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     {
         if (_engine is null) return;
         _engine.StateChanged -= OnEngineStateChanged;
+        _engine.ThresholdExceeded -= OnThresholdExceeded;
         _engine.Dispose();
         _engine = null;
     }
 
-    public void Dispose() => DisposeEngine();
+    public void Dispose()
+    {
+        if (_motor is not null)
+            _motor.StateChanged -= OnMotorStateChangedFromDevice;
+        DisposeEngine();
+    }
 }

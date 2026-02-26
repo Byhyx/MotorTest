@@ -1,6 +1,14 @@
 <UserControl x:Class="MotorTester.Wpf.Views.TestSequenceView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:MotorTester.Wpf.Converters"
+             xmlns:proto="clr-namespace:MotorTester.Core.Protocols;assembly=MotorTester.Core">
+    <UserControl.Resources>
+        <converters:TestModeToVisibilityConverter x:Key="TestModeVisConverter"/>
+        <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisConverter"/>
+    </UserControl.Resources>
+
     <Grid Margin="8">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="220"/>
@@ -39,44 +47,230 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 模式选择 -->
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="测试模式" VerticalAlignment="Center" Margin="0,3"/>
+                    <ComboBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2"
+                              SelectedIndex="0"
+                              SelectionChanged="ModeComboBox_SelectionChanged"
+                              IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                              Margin="0,3" x:Name="ModeComboBox">
+                        <ComboBoxItem Content="速度模式" Tag="Velocity"/>
+                        <ComboBoxItem Content="位置模式" Tag="Position"/>
+                        <ComboBoxItem Content="力矩模式" Tag="Torque"/>
+                    </ComboBox>
+
+                    <!-- 循环次数 -->
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="循环次数" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding LoopCount, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="0=∞" VerticalAlignment="Center" Margin="4,3,0,3"
+                               Foreground="Gray" FontSize="10"/>
+                </Grid>
+            </GroupBox>
+
+            <!-- 速度模式参数 -->
+            <GroupBox DockPanel.Dock="Top" Header="速度模式参数" Margin="0,8,0,0"
+                      Visibility="{Binding SelectedMode, Converter={StaticResource TestModeVisConverter}, ConverterParameter=Velocity}">
+                <Grid Margin="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="100"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="50"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="目标速度" VerticalAlignment="Center" Margin="0,3"/>
-                    <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding TargetSpeedRpm, UpdateSourceTrigger=PropertyChanged}"
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="转速" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding VelocityRpm, UpdateSourceTrigger=PropertyChanged}"
                                IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
                     <TextBlock Grid.Row="0" Grid.Column="2" Text="rpm" VerticalAlignment="Center" Margin="4,3,0,3"/>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="运行时间" VerticalAlignment="Center" Margin="0,3"/>
-                    <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding RunTimeS, UpdateSourceTrigger=PropertyChanged}"
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="正转时间" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding ForwardMs, UpdateSourceTrigger=PropertyChanged}"
                                IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
-                    <TextBlock Grid.Row="1" Grid.Column="2" Text="秒" VerticalAlignment="Center" Margin="4,3,0,3"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="ms" VerticalAlignment="Center" Margin="4,3,0,3"/>
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="停止等待" VerticalAlignment="Center" Margin="0,3"/>
-                    <TextBox   Grid.Row="2" Grid.Column="1" Text="{Binding StopTimeS, UpdateSourceTrigger=PropertyChanged}"
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="反转时间" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="2" Grid.Column="1" Text="{Binding ReverseMs, UpdateSourceTrigger=PropertyChanged}"
                                IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
-                    <TextBlock Grid.Row="2" Grid.Column="2" Text="秒" VerticalAlignment="Center" Margin="4,3,0,3"/>
+                    <TextBlock Grid.Row="2" Grid.Column="2" Text="ms" VerticalAlignment="Center" Margin="4,3,0,3"/>
 
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="循环次数" VerticalAlignment="Center" Margin="0,3"/>
-                    <TextBox   Grid.Row="3" Grid.Column="1" Text="{Binding LoopCount, UpdateSourceTrigger=PropertyChanged}"
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="换向停止时间" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="3" Grid.Column="1" Text="{Binding VelStopMs, UpdateSourceTrigger=PropertyChanged}"
                                IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
-                    <TextBlock Grid.Row="3" Grid.Column="2" Text="0=∞" VerticalAlignment="Center" Margin="4,3,0,3"
-                               Foreground="Gray" FontSize="10"/>
+                    <TextBlock Grid.Row="3" Grid.Column="2" Text="ms" VerticalAlignment="Center" Margin="4,3,0,3"/>
+                </Grid>
+            </GroupBox>
 
-                    <!-- 按钮行 -->
-                    <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3"
-                                Orientation="Horizontal" HorizontalAlignment="Left">
-                        <Button Content="开始测试" Command="{Binding StartTestCommand}"
-                                Width="80" Margin="0,0,8,0"
-                                Background="#4CAF50" Foreground="White"/>
-                        <Button Content="停止测试" Command="{Binding StopTestCommand}"
-                                Width="80"
-                                Background="#F44336" Foreground="White"/>
+            <!-- 位置模式参数 -->
+            <GroupBox DockPanel.Dock="Top" Header="位置模式参数" Margin="0,8,0,0"
+                      Visibility="{Binding SelectedMode, Converter={StaticResource TestModeVisConverter}, ConverterParameter=Position}">
+                <Grid Margin="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="100"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="50"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="位置A" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding PositionA, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="cnt" VerticalAlignment="Center" Margin="4,3,0,3"/>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="位置B" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding PositionB, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="cnt" VerticalAlignment="Center" Margin="4,3,0,3"/>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="到位窗口" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="2" Grid.Column="1" Text="{Binding PositionWindow, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="2" Grid.Column="2" Text="cnt" VerticalAlignment="Center" Margin="4,3,0,3"/>
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="运动速度" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="3" Grid.Column="1" Text="{Binding ProfileVelocity, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="3" Grid.Column="2" Text="rpm" VerticalAlignment="Center" Margin="4,3,0,3"/>
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="加速/减速" VerticalAlignment="Center" Margin="0,3"/>
+                    <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,3">
+                        <TextBox Text="{Binding AccelMs, UpdateSourceTrigger=PropertyChanged}"
+                                 IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                 Width="50" FontFamily="Consolas" Margin="0,0,4,0"/>
+                        <TextBlock Text=" / " VerticalAlignment="Center"/>
+                        <TextBox Text="{Binding DecelMs, UpdateSourceTrigger=PropertyChanged}"
+                                 IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                 Width="50" FontFamily="Consolas" Margin="4,0,0,0"/>
+                        <TextBlock Text="ms" VerticalAlignment="Center" Margin="4,0,0,0"/>
                     </StackPanel>
                 </Grid>
+            </GroupBox>
+
+            <!-- 力矩模式参数 -->
+            <GroupBox DockPanel.Dock="Top" Header="力矩模式参数" Margin="0,8,0,0"
+                      Visibility="{Binding SelectedMode, Converter={StaticResource TestModeVisConverter}, ConverterParameter=Torque}">
+                <Grid Margin="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="100"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="50"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="目标转矩" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding TargetTorque, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="×0.1%" VerticalAlignment="Center" Margin="4,3,0,3"/>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="最大速度" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding TorqueMaxSpeed, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="rpm" VerticalAlignment="Center" Margin="4,3,0,3"/>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="斜坡时间" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="2" Grid.Column="1" Text="{Binding TorqueRampMs, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="2" Grid.Column="2" Text="ms" VerticalAlignment="Center" Margin="4,3,0,3"/>
+                </Grid>
+            </GroupBox>
+
+            <!-- 阈值设置（公用） -->
+            <GroupBox DockPanel.Dock="Top" Header="阈值设置" Margin="0,8,0,0">
+                <Grid Margin="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="100"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="50"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="电流阈值" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding CurrentThreshold, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="A" VerticalAlignment="Center" Margin="4,3,0,3"/>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="转矩阈值" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding TorqueThreshold, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="%" VerticalAlignment="Center" Margin="4,3,0,3"/>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="温度阈值" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="2" Grid.Column="1" Text="{Binding TemperatureThreshold, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="2" Grid.Column="2" Text="℃" VerticalAlignment="Center" Margin="4,3,0,3"/>
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="电压最小值" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="3" Grid.Column="1" Text="{Binding VoltageMinThreshold, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="3" Grid.Column="2" Text="V" VerticalAlignment="Center" Margin="4,3,0,3"/>
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="电压最大值" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Row="4" Grid.Column="1" Text="{Binding VoltageMaxThreshold, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Row="4" Grid.Column="2" Text="V" VerticalAlignment="Center" Margin="4,3,0,3"/>
+                </Grid>
+            </GroupBox>
+
+            <!-- 采集设置（公用） -->
+            <GroupBox DockPanel.Dock="Top" Header="数据采集" Margin="0,8,0,0">
+                <Grid Margin="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="100"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="50"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="采集时间" VerticalAlignment="Center" Margin="0,3"/>
+                    <TextBox   Grid.Column="1" Text="{Binding CollectionTimeS, UpdateSourceTrigger=PropertyChanged}"
+                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                    <TextBlock Grid.Column="2" Text="秒" VerticalAlignment="Center" Margin="4,3,0,3"/>
+                </Grid>
+            </GroupBox>
+
+            <!-- 记录数据勾选 -->
+            <CheckBox DockPanel.Dock="Top" Content="记录测试数据到 TestLogs 文件夹"
+                      IsChecked="{Binding IsRecordEnabled}"
+                      Margin="0,8,0,0"/>
+
+            <!-- 按钮行 -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,12,0,0">
+                <Button Content="开始测试" Command="{Binding StartTestCommand}"
+                        Width="80" Margin="0,0,8,0"
+                        Background="#4CAF50" Foreground="White"/>
+                <Button Content="停止测试" Command="{Binding StopTestCommand}"
+                        Width="80"
+                        Background="#F44336" Foreground="White"/>
+            </StackPanel>
+
+            <!-- 报警状态 -->
+            <GroupBox DockPanel.Dock="Top" Header="报警状态" Margin="0,8,0,0"
+                      Visibility="{Binding HasAlarm, Converter={StaticResource BoolToVisConverter}}">
+                <Border Background="#FFEBEE" Padding="8" CornerRadius="4">
+                    <TextBlock Text="{Binding AlarmText}" Foreground="#D32F2F" FontWeight="Bold"/>
+                </Border>
             </GroupBox>
 
             <!-- 运行状态 -->
@@ -89,6 +283,10 @@
                     <DockPanel Margin="0,3">
                         <TextBlock DockPanel.Dock="Left" Text="已完成循环：" Width="80"/>
                         <TextBlock Text="{Binding CompletedLoops}"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,3">
+                        <TextBlock DockPanel.Dock="Left" Text="已运行时间：" Width="80"/>
+                        <TextBlock Text="{Binding TotalElapsedS, StringFormat={}{0:F1} 秒}"/>
                     </DockPanel>
                     <DockPanel Margin="0,3">
                         <TextBlock DockPanel.Dock="Left" Text="进度：" Width="80"/>

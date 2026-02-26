@@ -308,22 +308,43 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
     // ── 配置导入/导出 ─────────────────────────────────────────
 
+    /// <summary>导出/导入操作完成通知，参数为提示消息（null 表示失败）</summary>
+    public event Action<string>? ConfigOperationCompleted;
+
     [RelayCommand(CanExecute = nameof(CanImportExport))]
-    private void ExportConfig()
+    private void ExportConfig(string path)
     {
-        var profile = BuildProfile();
-        var path = Path.Combine(AppContext.BaseDirectory, "test_config.json");
-        profile.SaveTo(path);
+        try
+        {
+            var profile = BuildProfile();
+            profile.SaveTo(path);
+            ConfigOperationCompleted?.Invoke($"配置已导出到：{path}");
+        }
+        catch (Exception ex)
+        {
+            ConfigOperationCompleted?.Invoke($"导出失败：{ex.Message}");
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanImportExport))]
-    private void ImportConfig()
+    private void ImportConfig(string path)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "test_config.json");
-        var profile = TestConfigProfile.LoadFrom(path);
-        if (profile is null) return;
-        ApplyProfile(profile);
-        SaveSettings();
+        try
+        {
+            var profile = TestConfigProfile.LoadFrom(path);
+            if (profile is null)
+            {
+                ConfigOperationCompleted?.Invoke("导入失败：文件不存在或格式错误");
+                return;
+            }
+            ApplyProfile(profile);
+            SaveSettings();
+            ConfigOperationCompleted?.Invoke($"配置已从 {Path.GetFileName(path)} 导入成功");
+        }
+        catch (Exception ex)
+        {
+            ConfigOperationCompleted?.Invoke($"导入失败：{ex.Message}");
+        }
     }
 
     private bool CanImportExport() => !IsRunning;

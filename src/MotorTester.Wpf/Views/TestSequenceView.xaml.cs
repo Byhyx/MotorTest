@@ -1,5 +1,7 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
 using MotorTester.Core.TestSequence;
 using MotorTester.Wpf.ViewModels;
 
@@ -13,33 +15,65 @@ public partial class TestSequenceView : UserControl
         Loaded += OnLoaded;
     }
 
+    private TestSequenceViewModel? Vm => DataContext as TestSequenceViewModel;
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        // 初始化模式选择
-        if (DataContext is TestSequenceViewModel vm)
+        if (Vm is { } vm)
         {
             ModeComboBox.SelectedIndex = vm.SelectedMode switch
             {
                 TestMode.Velocity => 0,
                 TestMode.Position => 1,
-                TestMode.Torque => 2,
-                _ => 0
+                TestMode.Torque   => 2,
+                _                 => 0
             };
+            vm.ConfigOperationCompleted += OnConfigOperationCompleted;
         }
+    }
+
+    private void OnConfigOperationCompleted(string message)
+    {
+        MessageBox.Show(message, "配置操作", MessageBoxButton.OK,
+            message.Contains("失败") ? MessageBoxImage.Warning : MessageBoxImage.Information);
     }
 
     private void ModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (DataContext is TestSequenceViewModel vm && ModeComboBox.SelectedItem is ComboBoxItem item)
+        if (Vm is { } vm && ModeComboBox.SelectedItem is ComboBoxItem item)
         {
-            var tag = item.Tag?.ToString();
-            vm.SelectedMode = tag switch
+            vm.SelectedMode = item.Tag?.ToString() switch
             {
                 "Velocity" => TestMode.Velocity,
                 "Position" => TestMode.Position,
-                "Torque" => TestMode.Torque,
-                _ => TestMode.Velocity
+                "Torque"   => TestMode.Torque,
+                _          => TestMode.Velocity
             };
         }
+    }
+
+    private void ExportConfig_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title            = "导出耐久测试配置",
+            Filter           = "JSON 配置文件|*.json",
+            FileName         = "test_config.json",
+            InitialDirectory = AppContext.BaseDirectory,
+        };
+        if (dlg.ShowDialog() == true)
+            Vm?.ExportConfigCommand.Execute(dlg.FileName);
+    }
+
+    private void ImportConfig_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title            = "导入耐久测试配置",
+            Filter           = "JSON 配置文件|*.json|所有文件|*.*",
+            InitialDirectory = AppContext.BaseDirectory,
+        };
+        if (dlg.ShowDialog() == true)
+            Vm?.ImportConfigCommand.Execute(dlg.FileName);
     }
 }

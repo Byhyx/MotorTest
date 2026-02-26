@@ -263,9 +263,11 @@
                 <Button Content="停止测试" Command="{Binding StopTestCommand}"
                         Width="80" Margin="0,0,16,0"
                         Background="#F44336" Foreground="White"/>
-                <Button Content="导出配置" Command="{Binding ExportConfigCommand}"
+                <Button Content="导出配置" Click="ExportConfig_Click"
+                        IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
                         Width="72" Margin="0,0,8,0"/>
-                <Button Content="导入配置" Command="{Binding ImportConfigCommand}"
+                <Button Content="导入配置" Click="ImportConfig_Click"
+                        IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
                         Width="72"/>
             </StackPanel>
 

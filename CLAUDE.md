@@ -44,8 +44,9 @@ MotorTester.Core.Tests/     — unit tests
 - **CANopen routing**: `CanOpenRouter` routes frames by COB-ID range to registered subscribers.
 - **SDO**: `SdoClient` serializes per-node with `SemaphoreSlim(1,1)`; cross-node requests run in parallel.
 - **CIA402 state machine**: `MotorController` per node handles enable/disable, mode switching (velocity/position/torque/homing), and TPDO parsing.
-- **Cycle engines**: `PositionCycleEngine` and `VelocityCycleEngine` in Core are `PeriodicTimer`-driven state machines for reciprocating motion.
+- **Cycle engines**: `PositionCycleEngine` and `VelocityCycleEngine` in Core are `PeriodicTimer`-driven state machines for reciprocating motion. `VelocityCycleEngine` stopMs only applies between cycles, not after the final cycle.
 - **Settings**: `JsonSettingsService` does atomic save (write `.tmp` then rename).
+- **TestSequenceEngine**: Supports Velocity/Position/Torque modes. Threshold checks (current, torque, temperature, bus voltage min/max) run continuously every 200ms during execution. `BusVoltage=0` is skipped (data not yet received). Mode is auto-switched via `SetModeAsync` on test start.
 
 ### Native Dependencies
 
@@ -55,6 +56,6 @@ MotorTester.Core.Tests/     — unit tests
 
 - `docs/requirements.md` — full feature requirements, CANopen object dictionary (73 entries), 37 alarm codes, mileage formula
 - `docs/development-plan.md` — 7-stage plan with architecture diagrams and config schemas
-- `docs/项目开发进度.md` — progress tracking (Chinese); stages 1–3 complete, stages 4–7 (charts, mileage, test sequences, multi-node) are planned
+- `docs/项目开发进度.md` — progress tracking (Chinese); stages 1–6 complete, stage 7 (integration & polish) planned
 
 - `docs/电机使用说明书.PDF` — 用于参考电机控制需要发的数据，可使用相关Skill读取PDF内容

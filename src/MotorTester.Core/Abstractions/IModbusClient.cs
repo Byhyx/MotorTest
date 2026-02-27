@@ -1,0 +1,35 @@
+namespace MotorTester.Core.Abstractions;
+
+public enum ModbusConnectionStatus { Disconnected, Connected, Error }
+
+public interface IModbusClient
+{
+    ModbusConnectionStatus Status { get; }
+    event Action<ModbusConnectionStatus>? StatusChanged;
+
+    void Connect(ModbusConfig config);
+    void Disconnect();
+
+    /// <summary>读保持寄存器 FC03，返回 registers 数组</summary>
+    Task<ushort[]> ReadHoldingRegistersAsync(byte slaveId, ushort startAddress, ushort count, CancellationToken ct = default);
+
+    /// <summary>读输入寄存器 FC04</summary>
+    Task<ushort[]> ReadInputRegistersAsync(byte slaveId, ushort startAddress, ushort count, CancellationToken ct = default);
+
+    /// <summary>写单个寄存器 FC06</summary>
+    Task WriteRegisterAsync(byte slaveId, ushort address, ushort value, CancellationToken ct = default);
+
+    /// <summary>写多个寄存器 FC16</summary>
+    Task WriteRegistersAsync(byte slaveId, ushort startAddress, ushort[] values, CancellationToken ct = default);
+}
+
+public class ModbusConfig
+{
+    public string PortName    { get; set; } = "COM1";
+    public int    BaudRate    { get; set; } = 9600;
+    public int    DataBits    { get; set; } = 8;
+    public string Parity      { get; set; } = "None";   // None/Odd/Even
+    public float  StopBits    { get; set; } = 1;
+    public int    TimeoutMs   { get; set; } = 1000;
+    public byte   DefaultSlaveId { get; set; } = 1;
+}

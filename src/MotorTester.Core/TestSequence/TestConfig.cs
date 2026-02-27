@@ -77,4 +77,17 @@ public class TestConfig
 
     /// <summary>数据记录文件路径（空则不记录）</summary>
     public string RecordFilePath { get; set; } = string.Empty;
+
+    // ── Modbus 带载测试 ──────────────────────────────────────
+    /// <summary>是否启用 Modbus 带载序列</summary>
+    public bool ModbusEnabled { get; set; } = false;
+
+    /// <summary>Modbus 从站 ID</summary>
+    public byte ModbusSlaveId { get; set; } = 1;
+
+    /// <summary>负载序列步骤列表（由 CSV 加载）</summary>
+    public List<LoadSequenceStep> LoadSteps { get; set; } = [];
+
+    /// <summary>采集时同步读取并记录到 CSV 的寄存器地址列表</summary>
+    public List<ushort> ModbusRecordRegisters { get; set; } = [];
 }

@@ -5,13 +5,14 @@ namespace MotorTester.Wpf;
 
 public partial class MainViewModel : ObservableObject
 {
-    public ConnectionViewModel      Connection    { get; }
+    public ConnectionViewModel      Connection      { get; }
     public RawFrameMonitorViewModel RawFrameMonitor { get; }
-    public CanOpenDiagViewModel     CanOpenDiag   { get; }
-    public MotorControlViewModel    MotorControl  { get; }
-    public ParameterViewModel       Parameter     { get; }
-    public TrendChartViewModel      TrendChart    { get; }
-    public TestSequenceViewModel    TestSequence  { get; }
+    public CanOpenDiagViewModel     CanOpenDiag     { get; }
+    public MotorControlViewModel    MotorControl    { get; }
+    public ParameterViewModel       Parameter       { get; }
+    public TrendChartViewModel      TrendChart      { get; }
+    public TestSequenceViewModel    TestSequence    { get; }
+    public ModbusViewModel          Modbus          { get; }
 
     public MainViewModel(
         ConnectionViewModel connection,
@@ -20,7 +21,8 @@ public partial class MainViewModel : ObservableObject
         MotorControlViewModel motorControl,
         ParameterViewModel parameter,
         TrendChartViewModel trendChart,
-        TestSequenceViewModel testSequence)
+        TestSequenceViewModel testSequence,
+        ModbusViewModel modbus)
     {
         Connection      = connection;
         RawFrameMonitor = rawFrameMonitor;
@@ -29,8 +31,8 @@ public partial class MainViewModel : ObservableObject
         Parameter       = parameter;
         TrendChart      = trendChart;
         TestSequence    = testSequence;
+        Modbus          = modbus;
 
-        // CANopen 诊断 NMT 节点 ID 变化时，同步到所有其他 Tab
         CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
     }
 

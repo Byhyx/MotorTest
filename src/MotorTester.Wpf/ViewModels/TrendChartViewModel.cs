@@ -131,6 +131,9 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         _motor   = _factory.Create(nodeId);
         _sampler = new TrendSampler(_motor, SampleIntervalMs);
         _mileage = new MileageCalculator(_settings.Current.Mileage);
+        IsRecording = false;
+        StartRecordingCommand.NotifyCanExecuteChanged();
+        StopRecordingCommand.NotifyCanExecuteChanged();
 
         // 加载该节点已保存里程
         var saved = _mileageRepo.Load();
@@ -175,6 +178,34 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException) { }
     }
+
+    // ── 采集状态 ─────────────────────────────────────────────
+    [ObservableProperty] private bool _isRecording;
+
+    partial void OnIsRecordingChanged(bool value)
+    {
+        StartRecordingCommand.NotifyCanExecuteChanged();
+        StopRecordingCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStartRecording))]
+    private void StartRecording()
+    {
+        if (_sampler is null) return;
+        _sampler.StartRecording();
+        IsRecording = true;
+    }
+
+    private bool CanStartRecording() => _sampler is not null && !IsRecording;
+
+    [RelayCommand(CanExecute = nameof(CanStopRecording))]
+    private void StopRecording()
+    {
+        _sampler?.StopRecording();
+        IsRecording = false;
+    }
+
+    private bool CanStopRecording() => IsRecording;
 
     // ── 里程操作 ─────────────────────────────────────────────
 

@@ -32,6 +32,8 @@ public sealed class TrendSampler : IDisposable
         }
     }
 
+    public bool IsRecording { get; private set; }
+
     public TrendSampler(IMotorController motor, int intervalMs = 50)
     {
         _motor      = motor;
@@ -39,7 +41,21 @@ public sealed class TrendSampler : IDisposable
         _intervalMs = Math.Clamp(intervalMs, 10, 1000);
 
         _motor.DataUpdated += OnDataUpdated;
+        // 不自动开始，需调用 StartRecording()
+    }
+
+    public void StartRecording()
+    {
+        if (IsRecording) return;
+        IsRecording = true;
         StartTimer();
+    }
+
+    public void StopRecording()
+    {
+        if (!IsRecording) return;
+        IsRecording = false;
+        _cts.Cancel();
     }
 
     private void OnDataUpdated(MotorRealtimeData data) => _latest = data;
@@ -53,7 +69,8 @@ public sealed class TrendSampler : IDisposable
     private void RestartTimer()
     {
         _cts.Cancel();
-        _timerTask.ContinueWith(_ => StartTimer());
+        if (IsRecording)
+            _timerTask.ContinueWith(_ => StartTimer());
     }
 
     private async Task RunAsync(CancellationToken ct)

@@ -245,6 +245,19 @@
                 </Grid>
             </GroupBox>
 
+            <!-- Modbus 带载序列 -->
+            <GroupBox DockPanel.Dock="Top" Header="Modbus 带载序列" Margin="0,8,0,0">
+                <StackPanel Margin="4">
+                    <CheckBox Content="启用 Modbus 带载序列（需先在 Modbus 页面连接设备并加载 CSV）"
+                              IsChecked="{Binding ModbusVm.IsModbusEnabled}"
+                              IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                              Margin="0,0,0,4"/>
+                    <TextBlock Text="{Binding ModbusSequenceStatus}"
+                               Foreground="#1565C0" FontSize="11" TextWrapping="Wrap"
+                               Visibility="{Binding ModbusVm.IsModbusEnabled, Converter={StaticResource BoolToVisConverter}}"/>
+                </StackPanel>
+            </GroupBox>
+
             <!-- 记录数据勾选 -->
             <CheckBox DockPanel.Dock="Top" Content="记录测试数据到 TestLogs 文件夹"
                       IsChecked="{Binding IsRecordEnabled}"

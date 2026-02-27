@@ -15,10 +15,12 @@ public sealed class TestDataRecorder : IDisposable
     private int _recordIndex;
     private double _elapsedTimeS;
     private TestMode _mode = TestMode.Velocity;
+    private int _modbusColumnCount;
 
     public bool IsOpen => _writer is not null;
 
-    public void Open(string filePath, TestMode mode = TestMode.Velocity)
+    /// <param name="modbusRegisters">轮询的 Modbus 寄存器地址列表，用于生成列头</param>
+    public void Open(string filePath, TestMode mode = TestMode.Velocity, IReadOnlyList<ushort>? modbusRegisters = null)
     {
         Close();
         var dir = Path.GetDirectoryName(filePath);
@@ -26,22 +28,28 @@ public sealed class TestDataRecorder : IDisposable
 
         _writer = new StreamWriter(filePath, append: false, Encoding.UTF8) { AutoFlush = false };
 
-        // 根据模式设置不同的列名
         string cmdHeader = mode switch
         {
             TestMode.Velocity => "速度命令",
             TestMode.Position => "位置命令",
-            TestMode.Torque => "转矩命令",
-            _ => "命令"
+            TestMode.Torque   => "转矩命令",
+            _                 => "命令"
         };
 
-        _writer.WriteLine($"序号,时间,速度,用户位置,转矩,电流,{cmdHeader},母线电压,第二编码器,线圈温度,模块温度,错误码,已运行时间");
+        _modbusColumnCount = modbusRegisters?.Count ?? 0;
+        string modbusHeader = _modbusColumnCount > 0
+            ? "," + string.Join(",", modbusRegisters!.Select(r => $"MB_0x{r:X4}"))
+            : "";
+
+        _writer.WriteLine($"序号,时间,速度,用户位置,转矩,电流,{cmdHeader},母线电压,第二编码器,线圈温度,模块温度,错误码,已运行时间,负载步骤,负载描述{modbusHeader}");
         _recordIndex = 0;
         _elapsedTimeS = 0;
         _mode = mode;
     }
 
-    public void Record(int loop, string phase, MotorRealtimeData data, double elapsedTimeS, int? velocityCmd = null, int? positionCmd = null, short? torqueCmd = null)
+    public void Record(int loop, string phase, MotorRealtimeData data, double elapsedTimeS,
+        int? velocityCmd = null, int? positionCmd = null, short? torqueCmd = null,
+        int loadStep = 0, string loadDesc = "", ushort[]? modbusValues = null)
     {
         if (_writer is null) return;
 
@@ -52,9 +60,15 @@ public sealed class TestDataRecorder : IDisposable
         {
             TestMode.Velocity => velocityCmd?.ToString() ?? "",
             TestMode.Position => positionCmd?.ToString() ?? "",
-            TestMode.Torque => torqueCmd?.ToString() ?? "",
-            _ => ""
+            TestMode.Torque   => torqueCmd?.ToString() ?? "",
+            _                 => ""
         };
+
+        string modbusColumns = "";
+        if (_modbusColumnCount > 0 && modbusValues is not null)
+            modbusColumns = "," + string.Join(",", modbusValues.Take(_modbusColumnCount));
+        else if (_modbusColumnCount > 0)
+            modbusColumns = new string(',', _modbusColumnCount);
 
         _writer.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"{_recordIndex},{data.Timestamp:yyyy-MM-dd HH:mm:ss.fff}," +
@@ -62,9 +76,8 @@ public sealed class TestDataRecorder : IDisposable
             $"{cmdValue}," +
             $"{data.BusVoltage},{data.Encoder2Position}," +
             $"{data.CoilTemperature},{data.ModuleTemperature}," +
-            $"{data.AlarmCode},{elapsedTimeS:F1}"));
+            $"{data.AlarmCode},{elapsedTimeS:F1},{loadStep},{loadDesc}{modbusColumns}"));
 
-        // 每10条 flush 一次，确保数据及时落盘
         if (_recordIndex % 10 == 0)
             _writer.Flush();
     }

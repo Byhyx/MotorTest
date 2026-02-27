@@ -36,6 +36,9 @@
             <TabItem Header="耐久测试">
                 <views:TestSequenceView DataContext="{Binding TestSequence}"/>
             </TabItem>
+            <TabItem Header="Modbus">
+                <views:ModbusView DataContext="{Binding Modbus}"/>
+            </TabItem>
         </TabControl>
 
         <!-- 状态栏 -->

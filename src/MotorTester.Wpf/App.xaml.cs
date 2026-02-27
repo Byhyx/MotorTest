@@ -7,6 +7,7 @@ using MotorTester.Core.Parameters;
 using MotorTester.Core.Settings;
 using MotorTester.Infrastructure;
 using MotorTester.Infrastructure.CanOpen;
+using MotorTester.Infrastructure.Modbus;
 using MotorTester.Infrastructure.Zlg;
 using MotorTester.Wpf.ViewModels;
 
@@ -32,6 +33,7 @@ public partial class App : Application
         sc.AddSingleton<INodeManager, NodeManager>();
         sc.AddSingleton<IUiDispatcher, WpfDispatcher>();
         sc.AddSingleton<IMotorControllerFactory, MotorControllerFactory>();
+        sc.AddSingleton<IModbusClient, ModbusRtuClient>();
         sc.AddSingleton<ConnectionViewModel>();
         sc.AddSingleton<RawFrameMonitorViewModel>();
         sc.AddSingleton<CanOpenDiagViewModel>();
@@ -41,6 +43,7 @@ public partial class App : Application
         sc.AddSingleton<MileageRepository>(sp =>
             new MileageRepository(Path.Combine(AppContext.BaseDirectory, "kilometer.csv")));
         sc.AddSingleton<TrendChartViewModel>();
+        sc.AddSingleton<ModbusViewModel>();
         sc.AddSingleton<TestSequenceViewModel>();
         sc.AddSingleton<MainViewModel>();
         sc.AddTransient<MainWindow>();

@@ -27,9 +27,15 @@
             <RadioButton Content="全程模式" IsChecked="{Binding IsRealtimeMode, Converter={StaticResource InverseBoolConverter}}"
                          VerticalAlignment="Center" Margin="0,0,16,0"/>
 
+            <Button Content="▶ 开始记录" Command="{Binding StartRecordingCommand}"
+                    Width="80" Margin="0,0,4,0" Background="#E8F5E9" BorderBrush="#A5D6A7"/>
+            <Button Content="■ 停止记录" Command="{Binding StopRecordingCommand}"
+                    Width="80" Margin="0,0,16,0" Background="#FFEBEE" BorderBrush="#EF9A9A"/>
+
             <ToggleButton x:Name="AutoFitBtn" Content="自适应"
                           Width="60" Margin="0,0,8,0"
                           IsChecked="True"
+                          Checked="AutoFitBtn_Checked"
                           Background="#E8F5E9" BorderBrush="#A5D6A7"/>
             <Button Content="清空数据" Command="{Binding ClearBufferCommand}"
                     Width="70" Background="#FFF3E0" BorderBrush="#FFCC80"/>

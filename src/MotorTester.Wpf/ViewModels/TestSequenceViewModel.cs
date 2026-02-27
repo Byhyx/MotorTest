@@ -13,6 +13,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private readonly IMotorControllerFactory _factory;
     private readonly ISettingsService        _settings;
     private readonly IUiDispatcher           _dispatcher;
+    private readonly IModbusClient           _modbus;
+    private readonly ModbusViewModel         _modbusVm;
 
     private IMotorController?    _motor;
     private TestSequenceEngine?  _engine;
@@ -58,6 +60,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _collectionTimeS = 1;
     [ObservableProperty] private bool _isRecordEnabled;
 
+    // ── Modbus 带载序列 ─────────────────────────────────────
+    [ObservableProperty] private string _modbusSequenceStatus = "未加载负载序列";
+
     // ── CIA402 状态 ────────────────────────────────────────
     [ObservableProperty] private Cia402State _motorState = Cia402State.Unknown;
 
@@ -74,14 +79,21 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     public TestSequenceViewModel(
         IMotorControllerFactory factory,
         ISettingsService settings,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IModbusClient modbus,
+        ModbusViewModel modbusVm)
     {
         _factory    = factory;
         _settings   = settings;
         _dispatcher = dispatcher;
+        _modbus     = modbus;
+        _modbusVm   = modbusVm;
 
         LoadSettings();
     }
+
+    /// <summary>供 XAML 绑定 Modbus 开关</summary>
+    public ModbusViewModel ModbusVm => _modbusVm;
 
     private void LoadSettings()
     {
@@ -218,9 +230,13 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             VoltageMaxThreshold  = VoltageMaxThreshold,
             CollectionTimeS   = CollectionTimeS,
             RecordFilePath    = IsRecordEnabled ? BuildRecordPath() : string.Empty,
+            ModbusEnabled     = _modbusVm.IsModbusEnabled && _modbusVm.LoadSteps.Count > 0,
+            ModbusSlaveId     = _modbusVm.SlaveId,
+            LoadSteps         = _modbusVm.IsModbusEnabled ? [.. _modbusVm.LoadSteps] : [],
+            ModbusRecordRegisters = _modbusVm.IsModbusEnabled ? _modbusVm.GetRecordRegisters() : [],
         };
 
-        _engine = new TestSequenceEngine(_motor);
+        _engine = new TestSequenceEngine(_motor, _modbusVm.IsModbusEnabled ? _modbus : null);
         _engine.StateChanged += OnEngineStateChanged;
         _engine.ThresholdExceeded += OnThresholdExceeded;
         _engine.Start(config);
@@ -261,7 +277,10 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 case TestSequenceState.Running:
                     StateText    = "运行中";
                     PhaseProgress = e.PhaseTotalS > 0 ? e.PhaseElapsedS / e.PhaseTotalS : 0;
-                    ProgressText  = $"第 {e.CompletedLoops + 1} 次循环  {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
+                    if (_modbusVm.IsModbusEnabled && e.CompletedLoops >= 0)
+                        ProgressText = $"步骤 {e.CompletedLoops + 1}  {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
+                    else
+                        ProgressText = $"第 {e.CompletedLoops + 1} 次循环  {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
                     break;
                 case TestSequenceState.Idle:
                     StateText    = "空闲";

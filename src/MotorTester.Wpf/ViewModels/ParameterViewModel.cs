@@ -8,13 +8,20 @@ using MotorTester.Core.Parameters;
 
 namespace MotorTester.Wpf.ViewModels;
 
+/// <summary>参数读取状态</summary>
+public enum ReadStatus { Unknown, Ok, Failed }
+
 /// <summary>参数表中的一行（含当前值）</summary>
 public partial class ParameterItem : ObservableObject
 {
     public ParameterDefinition Definition { get; }
 
-    [ObservableProperty] private string _currentValue = "-";
-    [ObservableProperty] private bool   _isEditing;
+    [ObservableProperty] private string     _currentValue = "-";
+    [ObservableProperty] private bool       _isEditing;
+    [ObservableProperty] private ReadStatus _readStatus = ReadStatus.Unknown;
+
+    // 记录上次成功写入的值，写入失败时用于回滚
+    private string _committedValue = "-";
 
     public string Address     => Definition.AddressText;
     public string Name        => Definition.Name;
@@ -35,8 +42,34 @@ public partial class ParameterItem : ObservableObject
     public string DefaultText => Definition.DefaultValue?.ToString() ?? "-";
     public string Unit        => Definition.Unit;
     public bool   CanWrite    => Definition.Access != ParameterAccess.ReadOnly;
+    public bool   CanRead     => Definition.Access != ParameterAccess.WriteOnly;
 
     public ParameterItem(ParameterDefinition def) => Definition = def;
+
+    /// <summary>读取成功后调用，同步 committedValue</summary>
+    public void SetReadValue(string value)
+    {
+        CurrentValue    = value;
+        _committedValue = value;
+        ReadStatus      = ReadStatus.Ok;
+    }
+
+    /// <summary>标记读取失败</summary>
+    public void SetReadFailed()
+    {
+        CurrentValue = "读取失败";
+        ReadStatus   = ReadStatus.Failed;
+    }
+
+    /// <summary>写入成功后调用，更新 committedValue</summary>
+    public void CommitWrite(string value)
+    {
+        CurrentValue    = value;
+        _committedValue = value;
+    }
+
+    /// <summary>写入失败时回滚到上次成功的值</summary>
+    public void RollbackWrite() => CurrentValue = _committedValue;
 }
 
 public partial class ParameterViewModel : ObservableObject
@@ -82,6 +115,14 @@ public partial class ParameterViewModel : ObservableObject
         StatusText = ok && _nodeId > 0 ? $"节点 0x{_nodeId:X2}" : "节点 ID 无效";
     }
 
+    /// <summary>由外部（MainViewModel）统一设置节点 ID</summary>
+    public void SetNodeId(byte nodeId)
+    {
+        _nodeId    = nodeId;
+        NodeIdInput = nodeId.ToString();
+        StatusText  = $"节点 0x{nodeId:X2}";
+    }
+
     // ── 批量读取 ─────────────────────────────────────────────
 
     [RelayCommand]
@@ -104,16 +145,25 @@ public partial class ParameterViewModel : ObservableObject
 
         try
         {
-            var defs = Items.Select(i => i.Definition).ToList();
+            var defs = Items.Where(i => i.CanRead).Select(i => i.Definition).ToList();
             var values = await _service.ReadAllAsync(_nodeId, defs, progress, _cts.Token);
             _dispatcher.Invoke(() =>
             {
+                int failCount = 0;
                 foreach (var item in Items)
                 {
-                    if (values.TryGetValue(item.Definition.Index, out var v))
-                        item.CurrentValue = v.HasValue ? v.Value.ToString() : "读取失败";
+                    if (!item.CanRead) continue;
+                    if (values.TryGetValue(item.Definition.Index, out var v) && v.HasValue)
+                        item.SetReadValue(v.Value.ToString());
+                    else
+                    {
+                        item.SetReadFailed();
+                        failCount++;
+                    }
                 }
-                StatusText = $"读取完成，共 {Items.Count} 条";
+                StatusText = failCount == 0
+                    ? $"读取完成，共 {defs.Count} 条"
+                    : $"读取完成，{defs.Count - failCount} 条成功，{failCount} 条失败（红色标记）";
             });
         }
         catch (OperationCanceledException)
@@ -138,14 +188,14 @@ public partial class ParameterViewModel : ObservableObject
 
     // ── 单条写入 ─────────────────────────────────────────────
 
-    /// <summary>由 View 在单元格编辑完成后调用</summary>
+    /// <summary>由 View 在 Enter 确认后调用</summary>
     public async Task WriteItemAsync(ParameterItem item, string newValue)
     {
         if (!item.CanWrite) return;
-        if (!long.TryParse(newValue, out long v) &&
-            !TryParseHex(newValue, out v))
+        if (!long.TryParse(newValue, out long v) && !TryParseHex(newValue, out v))
         {
             StatusText = $"值无效: {newValue}";
+            item.RollbackWrite();
             return;
         }
 
@@ -155,12 +205,13 @@ public partial class ParameterViewModel : ObservableObject
         {
             if (ok)
             {
-                item.CurrentValue = v.ToString();
+                item.CommitWrite(v.ToString());
                 StatusText = $"写入成功: {item.Name} = {v}";
             }
             else
             {
-                StatusText = $"写入失败: {item.Name}";
+                item.RollbackWrite();
+                StatusText = $"写入失败: {item.Name}，已恢复原值";
             }
         });
     }
@@ -184,6 +235,26 @@ public partial class ParameterViewModel : ObservableObject
         catch (Exception ex)
         {
             StatusText = $"导出失败: {ex.Message}";
+        }
+    }
+
+    // ── 保存 FLASH ───────────────────────────────────────────
+
+    [RelayCommand]
+    private async Task SaveFlashAsync()
+    {
+        StatusText = "正在保存参数到 FLASH...";
+        try
+        {
+            // 0x1010:01 写入 0x73617665 ("save")
+            var addr = new MotorTester.Core.Protocols.OdAddress(0x1010, 0x01);
+            var data = BitConverter.GetBytes(0x65766173u);
+            var r = await _service.Sdo.WriteAsync(_nodeId, addr, data);
+            StatusText = r.Success ? "FLASH 保存成功" : "FLASH 保存失败";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"FLASH 保存出错: {ex.Message}";
         }
     }
 

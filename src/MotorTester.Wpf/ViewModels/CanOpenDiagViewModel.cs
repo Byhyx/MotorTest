@@ -38,6 +38,19 @@ public partial class CanOpenDiagViewModel : ObservableObject
     [ObservableProperty] private string _nmtNodeId = "1";
     public ObservableCollection<NodeStateItem> NodeStates { get; } = [];
 
+    /// <summary>NMT 节点 ID 变化时广播（已解析为 byte，0 表示无效）</summary>
+    public event Action<byte>? ActiveNodeIdChanged;
+
+    partial void OnNmtNodeIdChanged(string value)
+    {
+        if (TryParseHexByte(value, out byte nodeId) && nodeId > 0)
+        {
+            MonitorNodeId = value;
+            SdoNodeId     = value;
+            ActiveNodeIdChanged?.Invoke(nodeId);
+        }
+    }
+
     // --- 心跳监控 ---
     [ObservableProperty] private string _monitorNodeId  = "1";
     [ObservableProperty] private string _monitorTimeout = "3000";

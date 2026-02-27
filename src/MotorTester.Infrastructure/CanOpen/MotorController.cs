@@ -216,6 +216,27 @@ public sealed class MotorController : IMotorController, IDisposable
         return await WriteControlWord(0x001F, ct);
     }
 
+    public async Task<string> ReadFirmwareVersionAsync(CancellationToken ct = default)
+    {
+        // 最多重试 3 次，每次间隔 500ms，应对节点刚切换时 SDO 未就绪的情况
+        for (int i = 0; i < 3; i++)
+        {
+            if (i > 0) await Task.Delay(500, ct);
+            var r = await _sdo.ReadAsync(_nodeId, new OdAddress(0x300B, 0x00), ct);
+            if (!r.Success || r.Data is null || r.Data.Length == 0) continue;
+
+            // 按无符号整数解析，转十进制显示
+            uint value = r.Data.Length switch
+            {
+                1 => r.Data[0],
+                2 => BitConverter.ToUInt16(r.Data, 0),
+                4 => BitConverter.ToUInt32(r.Data, 0),
+                _ => r.Data[0]
+            };
+            return value.ToString();
+        }
+        return "未知";
+    }
     private async Task<bool> WriteControlWord(ushort cw, CancellationToken ct)
     {
         var r = await _sdo.WriteAsync(_nodeId, AddrControlWord, BitConverter.GetBytes(cw), ct);

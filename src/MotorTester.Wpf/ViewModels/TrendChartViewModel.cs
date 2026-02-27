@@ -110,6 +110,13 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         if (!ok) ActiveNodeId = "节点 ID 无效";
     }
 
+    /// <summary>由外部（MainViewModel）统一设置节点 ID</summary>
+    public void SetNodeId(byte nodeId)
+    {
+        NodeIdInput = nodeId.ToString();
+        SetNode(nodeId);
+    }
+
     private bool SetNode(byte nodeId)
     {
         if (nodeId == 0) return false;

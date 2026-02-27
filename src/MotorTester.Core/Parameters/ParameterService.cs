@@ -10,6 +10,7 @@ public record ParameterProgress(int Current, int Total, string ParameterName);
 public class ParameterService
 {
     private readonly ISdoClient _sdo;
+    public ISdoClient Sdo => _sdo;
 
     public ParameterService(ISdoClient sdo) => _sdo = sdo;
 
@@ -31,7 +32,8 @@ public class ParameterService
         return r.Success;
     }
 
-    /// <summary>批量读取所有参数，通过 progress 回调报告进度</summary>
+    /// <summary>批量读取所有参数，通过 progress 回调报告进度。
+    /// 每个参数独立容错：读取失败标记 null，不阻塞后续参数。</summary>
     public async Task<Dictionary<ushort, long?>> ReadAllAsync(
         byte nodeId,
         IReadOnlyList<ParameterDefinition> parameters,
@@ -44,7 +46,18 @@ public class ParameterService
             ct.ThrowIfCancellationRequested();
             var param = parameters[i];
             progress?.Report(new ParameterProgress(i + 1, parameters.Count, param.Name));
-            result[param.Index] = await ReadAsync(nodeId, param, ct);
+            try
+            {
+                result[param.Index] = await ReadAsync(nodeId, param, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw; // 取消操作向上传播
+            }
+            catch
+            {
+                result[param.Index] = null; // 其他异常：标记失败，继续下一个
+            }
         }
         return result;
     }

@@ -2,12 +2,16 @@ namespace MotorTester.Core.Protocols;
 
 /// <summary>
 /// 速度正反转循环引擎
-/// - 正转维持 forwardMs → 停止 stopMs → 反转维持 reverseMs → 停止 stopMs → 循环
+/// - 正转维持 forwardMs → 速度归零 → 停止 stopMs → 反转维持 reverseMs → 速度归零 → 停止 stopMs → 循环
 /// - loopCount = 0 无限循环；> 0 完成后触发 Completed
 /// </summary>
 public sealed class VelocityCycleEngine : IDisposable
 {
     private readonly Func<int, CancellationToken, Task<bool>> _setVelocity;
+    private readonly Func<int> _getActualVelocity;
+
+    private const int ZeroRpmThreshold = 5;       // 认为速度为0的阈值 rpm
+    private const int ZeroWaitTimeoutMs = 5000;   // 等待速度归零的最大超时 ms
 
     private CancellationTokenSource? _cts;
     private Task? _runTask;
@@ -17,19 +21,23 @@ public sealed class VelocityCycleEngine : IDisposable
 
     public bool IsRunning => _runTask is { IsCompleted: false };
 
-    public VelocityCycleEngine(Func<int, CancellationToken, Task<bool>> setVelocity)
+    public VelocityCycleEngine(
+        Func<int, CancellationToken, Task<bool>> setVelocity,
+        Func<int> getActualVelocity)
     {
         _setVelocity = setVelocity;
+        _getActualVelocity = getActualVelocity;
     }
 
     /// <param name="rpm">运动速度（正值），正反转均使用此速度</param>
     /// <param name="forwardMs">正转持续时间 ms</param>
     /// <param name="reverseMs">反转持续时间 ms</param>
-    /// <param name="stopMs">换向停止时间 ms</param>
+    /// <param name="stopMs">换向停止时间 ms（速度归零后才开始计时）</param>
     /// <param name="loopCount">循环次数，0 = 无限</param>
     public void Start(int rpm, int forwardMs, int reverseMs, int stopMs, int loopCount)
     {
-        Stop();
+        _cts?.Cancel();
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
         _runTask = RunAsync(rpm, forwardMs, reverseMs, stopMs, loopCount, _cts.Token);
     }
@@ -39,6 +47,17 @@ public sealed class VelocityCycleEngine : IDisposable
         _cts?.Cancel();
         _cts?.Dispose();
         _cts = null;
+    }
+
+    /// <summary>等待实际速度归零，超时后继续</summary>
+    private async Task WaitForZeroAsync(CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(ZeroWaitTimeoutMs);
+        while (!ct.IsCancellationRequested && DateTime.UtcNow < deadline)
+        {
+            if (Math.Abs(_getActualVelocity()) <= ZeroRpmThreshold) return;
+            await Task.Delay(50, ct);
+        }
     }
 
     private async Task RunAsync(int rpm, int forwardMs, int reverseMs, int stopMs,
@@ -57,11 +76,13 @@ public sealed class VelocityCycleEngine : IDisposable
                 StatusChanged?.Invoke($"正转 {rpm}rpm");
                 await Task.Delay(forwardMs, ct);
 
-                // 停止
+                // 发停止指令，等速度归零，再计时 stopMs
                 await _setVelocity(0, ct);
+                StatusChanged?.Invoke("等待速度归零...");
+                await WaitForZeroAsync(ct);
                 if (stopMs > 0)
                 {
-                    StatusChanged?.Invoke("停止中...");
+                    StatusChanged?.Invoke("换向停止中...");
                     await Task.Delay(stopMs, ct);
                 }
 
@@ -70,8 +91,10 @@ public sealed class VelocityCycleEngine : IDisposable
                 StatusChanged?.Invoke($"反转 {-rpm}rpm");
                 await Task.Delay(reverseMs, ct);
 
-                // 停止
+                // 发停止指令，等速度归零，再计时 stopMs
                 await _setVelocity(0, ct);
+                StatusChanged?.Invoke("等待速度归零...");
+                await WaitForZeroAsync(ct);
 
                 completed++;
                 StatusChanged?.Invoke($"完成第 {completed} 次循环");
@@ -83,17 +106,16 @@ public sealed class VelocityCycleEngine : IDisposable
                     return;
                 }
 
-                // 换向停止等待（仅在继续下一次循环时才等待）
+                // 下一循环前的停止等待
                 if (stopMs > 0)
                 {
-                    StatusChanged?.Invoke("停止中...");
+                    StatusChanged?.Invoke("换向停止中...");
                     await Task.Delay(stopMs, ct);
                 }
             }
         }
         catch (OperationCanceledException) { }
 
-        await _setVelocity(0, default);
         StatusChanged?.Invoke("正反转循环已停止");
     }
 

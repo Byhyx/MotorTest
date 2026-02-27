@@ -29,5 +29,16 @@ public partial class MainViewModel : ObservableObject
         Parameter       = parameter;
         TrendChart      = trendChart;
         TestSequence    = testSequence;
+
+        // CANopen 诊断 NMT 节点 ID 变化时，同步到所有其他 Tab
+        CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
+    }
+
+    private void OnActiveNodeIdChanged(byte nodeId)
+    {
+        MotorControl.SetNodeId(nodeId);
+        Parameter.SetNodeId(nodeId);
+        TrendChart.SetNodeId(nodeId);
+        TestSequence.SetNodeId(nodeId);
     }
 }

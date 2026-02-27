@@ -7,10 +7,7 @@ namespace MotorTester.Core.TestSequence;
 public enum TestSequenceState
 {
     Idle,
-    Running,   // 电机运行中
-    Stopping,  // 正在减速停止
-    Waiting,   // 停止等待中（计时 StopTimeS）
-    Collecting, // 数据收集中
+    Running,
 }
 
 /// <summary>
@@ -35,6 +32,10 @@ public sealed class TestSequenceEngine : IDisposable
     private int? _currentVelocityCmd;
     private int? _currentPositionCmd;
     private short? _currentTorqueCmd;
+
+    // 防抖：记录各报警类型上次触发时间，同类型 30s 内不重复触发
+    private static readonly TimeSpan AlarmCooldown = TimeSpan.FromSeconds(30);
+    private readonly Dictionary<string, DateTime> _lastAlarmTime = new();
 
     public TestSequenceState State { get; private set; } = TestSequenceState.Idle;
     public int CompletedLoops { get; private set; }
@@ -73,6 +74,7 @@ public sealed class TestSequenceEngine : IDisposable
         _currentVelocityCmd = null;
         _currentPositionCmd = null;
         _currentTorqueCmd = null;
+        _lastAlarmTime.Clear();
 
         // 只有设置了记录文件路径时才打开记录器
         if (!string.IsNullOrWhiteSpace(config.RecordFilePath))
@@ -150,11 +152,13 @@ public sealed class TestSequenceEngine : IDisposable
     {
         int maxLoops = config.LoopCount <= 0 ? int.MaxValue : config.LoopCount;
 
-        _velocityEngine = new VelocityCycleEngine(async (rpm, t) =>
-        {
-            _currentVelocityCmd = rpm;
-            return await _motor.SetVelocityAsync(rpm, t);
-        });
+        _velocityEngine = new VelocityCycleEngine(
+            async (rpm, t) =>
+            {
+                _currentVelocityCmd = rpm;
+                return await _motor.SetVelocityAsync(rpm, t);
+            },
+            () => _latestData.ActualVelocity);
 
         _velocityEngine.StatusChanged += status => { };
 
@@ -167,18 +171,8 @@ public sealed class TestSequenceEngine : IDisposable
 
             if (ct.IsCancellationRequested) break;
 
-            // 停止阶段
-            SetState(TestSequenceState.Stopping, 0);
-            _velocityEngine.Stop();
-            await _motor.StopAsync(ct);
             CheckThresholds(config);
             _recorder.Flush();
-
-            // 等待阶段
-            SetState(TestSequenceState.Waiting, config.StopTimeS);
-            await RunWithTimerAsync(config.StopTimeS, ct, loop, "Waiting", config.CollectionTimeS, config);
-
-            if (ct.IsCancellationRequested) break;
 
             CompletedLoops = loop;
             StateChanged?.Invoke();
@@ -186,8 +180,10 @@ public sealed class TestSequenceEngine : IDisposable
     }
 
     /// <summary>等待速度循环完成（一次正反转周期）</summary>
-    private async Task WaitForVelocityCycleCompleteAsync(CancellationToken ct, int loop, int collectionTimeS, TestConfig config)
+    private async Task WaitForVelocityCycleCompleteAsync(CancellationToken ct, int loop, int collectionIntervalS, TestConfig config)
     {
+        var collectInterval = TimeSpan.FromSeconds(Math.Max(1, collectionIntervalS));
+        var lastCollect = DateTime.MinValue;
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
         while (!ct.IsCancellationRequested)
         {
@@ -195,9 +191,13 @@ public sealed class TestSequenceEngine : IDisposable
             PhaseElapsedS = TotalElapsedS;
             StateChanged?.Invoke();
 
-            if (_recorder.IsOpen && (collectionTimeS <= 0 || TotalElapsedS <= collectionTimeS))
+            var now = DateTime.Now;
+            if (_recorder.IsOpen && now - lastCollect >= collectInterval)
+            {
                 _recorder.Record(loop, "Velocity", _latestData, TotalElapsedS,
                     _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd);
+                lastCollect = now;
+            }
 
             CheckThresholds(config);
 
@@ -233,23 +233,12 @@ public sealed class TestSequenceEngine : IDisposable
             _positionEngine.Start(config.PositionA, config.PositionB, config.PositionWindow, 1,
                 config.ProfileVelocity, config.AccelMs, config.DecelMs);
 
-            // 等待位置运动完成
             await WaitForPositionCompleteAsync(ct, loop, config.CollectionTimeS, config);
 
             if (ct.IsCancellationRequested) break;
 
-            // 停止阶段
-            SetState(TestSequenceState.Stopping, 0);
-            _positionEngine.Stop();
-            await _motor.StopAsync(ct);
             CheckThresholds(config);
             _recorder.Flush();
-
-            // 等待阶段
-            SetState(TestSequenceState.Waiting, config.StopTimeS);
-            await RunWithTimerAsync(config.StopTimeS, ct, loop, "Waiting", config.CollectionTimeS, config);
-
-            if (ct.IsCancellationRequested) break;
 
             CompletedLoops = loop;
             StateChanged?.Invoke();
@@ -263,14 +252,15 @@ public sealed class TestSequenceEngine : IDisposable
         _currentTorqueCmd = config.TargetTorque;
         await _motor.SetTorqueAsync(config.TargetTorque, ct);
 
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+        var interval = TimeSpan.FromSeconds(Math.Max(1, config.CollectionTimeS));
+        using var timer = new PeriodicTimer(interval);
         while (!ct.IsCancellationRequested)
         {
             TotalElapsedS = (DateTime.Now - _runStartTime).TotalSeconds;
             PhaseElapsedS = TotalElapsedS;
             StateChanged?.Invoke();
 
-            if (_recorder.IsOpen && (config.CollectionTimeS <= 0 || TotalElapsedS <= config.CollectionTimeS))
+            if (_recorder.IsOpen)
                 _recorder.Record(1, "Torque", _latestData, TotalElapsedS,
                     _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd);
 
@@ -279,72 +269,35 @@ public sealed class TestSequenceEngine : IDisposable
         }
     }
 
-    /// <summary>带计时器的运行循环</summary>
-    private async Task RunWithTimerAsync(int totalS, CancellationToken ct, int loop, string phase, int collectionTimeS, TestConfig config)
-    {
-        if (totalS <= 0) return;
-
-        PhaseTotalS = totalS;
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
-
-        while (!ct.IsCancellationRequested)
-        {
-            PhaseElapsedS = sw.Elapsed.TotalSeconds;
-            TotalElapsedS = (DateTime.Now - _runStartTime).TotalSeconds;
-            StateChanged?.Invoke();
-
-            // 记录数据：如果设置了采集时间，则只在采集时间内记录
-            if (_recorder.IsOpen)
-            {
-                if (collectionTimeS <= 0 || TotalElapsedS <= collectionTimeS)
-                {
-                    _recorder.Record(loop, phase, _latestData, TotalElapsedS,
-                        _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd);
-                }
-            }
-
-            // 检查阈值
-            CheckThresholds(config);
-
-            if (PhaseElapsedS >= totalS) break;
-
-            await timer.WaitForNextTickAsync(ct);
-        }
-    }
 
     /// <summary>等待位置运动完成</summary>
-    private async Task WaitForPositionCompleteAsync(CancellationToken ct, int loop, int collectionTimeS, TestConfig config)
+    private async Task WaitForPositionCompleteAsync(CancellationToken ct, int loop, int collectionIntervalS, TestConfig config)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        var collectInterval = TimeSpan.FromSeconds(Math.Max(1, collectionIntervalS));
+        var lastCollect = DateTime.MinValue;
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
         while (!ct.IsCancellationRequested)
         {
             TotalElapsedS = (DateTime.Now - _runStartTime).TotalSeconds;
             PhaseElapsedS = TotalElapsedS;
             StateChanged?.Invoke();
 
-            // 检查阈值
             CheckThresholds(config);
 
-            // 记录数据
-            if (_recorder.IsOpen)
+            var now = DateTime.Now;
+            if (_recorder.IsOpen && now - lastCollect >= collectInterval)
             {
-                if (collectionTimeS <= 0 || TotalElapsedS <= collectionTimeS)
-                {
-                    _recorder.Record(loop, "Position", _latestData, TotalElapsedS,
-                        _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd);
-                }
+                _recorder.Record(loop, "Position", _latestData, TotalElapsedS,
+                    _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd);
+                lastCollect = now;
             }
 
-            // 检查位置循环是否完成
             if (_positionEngine is { IsRunning: false })
                 break;
 
             await timer.WaitForNextTickAsync(ct);
         }
     }
-
-    private void CheckThresholdsPhase(int totalS, CancellationToken ct) { }
 
     /// <summary>检查阈值并触发报警</summary>
     private void CheckThresholds(TestConfig config)
@@ -395,6 +348,12 @@ public sealed class TestSequenceEngine : IDisposable
     {
         HasThresholdAlarm = true;
         LastAlarm = alarm;
+
+        var now = DateTime.Now;
+        if (_lastAlarmTime.TryGetValue(alarm.Type, out var last) && now - last < AlarmCooldown)
+            return;
+
+        _lastAlarmTime[alarm.Type] = now;
         ThresholdExceeded?.Invoke(alarm);
     }
 

@@ -40,6 +40,15 @@
 
         <!-- 状态栏 -->
         <StatusBar Grid.Row="2">
+            <StatusBar.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <DockPanel LastChildFill="False"/>
+                </ItemsPanelTemplate>
+            </StatusBar.ItemsPanel>
+            <StatusBarItem DockPanel.Dock="Right">
+                <TextBlock Text="{Binding MotorControl.FirmwareVersion, Mode=OneWay}"
+                           Foreground="#555555"/>
+            </StatusBarItem>
             <StatusBarItem>
                 <TextBlock Text="{Binding Connection.StatusText}"/>
             </StatusBarItem>

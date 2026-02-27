@@ -39,6 +39,9 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _actualModeText = "-";
     [ObservableProperty] private int    _userPosition;
 
+    // ── 固件版本 ─────────────────────────────────────────────
+    [ObservableProperty] private string _firmwareVersion = "";
+
     // ── 控制输入：操作模式 ───────────────────────────────────
     [ObservableProperty] private int _selectedModeIndex;
 
@@ -52,8 +55,15 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         var item = AvailableModes[value];
         _ = Task.Run(async () =>
         {
-            bool ok = await _motor.SetModeAsync(item.Key);
-            AppendLog(ok ? $"模式已切换: {item.Value}" : $"模式切换失败: {item.Value}");
+            try
+            {
+                bool ok = await _motor.SetModeAsync(item.Key);
+                AppendLog(ok ? $"模式已切换: {item.Value}" : $"模式切换失败: {item.Value}");
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"模式切换异常: {ex.Message}");
+            }
         });
     }
 
@@ -120,6 +130,13 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             : byte.TryParse(input, out nodeId);
 
         if (!ok || nodeId == 0) { AppendLog("节点 ID 无效（范围 1~127）"); return; }
+        SetNodeId(nodeId);
+    }
+
+    /// <summary>由外部（MainViewModel）统一设置节点 ID</summary>
+    public void SetNodeId(byte nodeId)
+    {
+        NodeIdInput = nodeId.ToString();
 
         if (_motor is not null)
         {
@@ -135,6 +152,9 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         ResetDisplay();
         ActiveNodeId = $"节点 0x{nodeId:X2}";
         AppendLog($"已切换到节点 0x{nodeId:X2}，请点击「配置 TPDO」后再操作");
+
+        // 异步读取固件版本（一次性）
+        _ = ReadFirmwareVersionAsync(_motor);
     }
 
     // ── TPDO 配置 ────────────────────────────────────────────
@@ -260,7 +280,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         if (!int.TryParse(VelCycleLoops,     out int loops)   || loops < 0) { AppendLog("循环次数无效（≥0）"); return; }
 
         _velCycleEngine?.Dispose();
-        _velCycleEngine = new VelocityCycleEngine((v, ct) => _motor.SetVelocityAsync(v, ct));
+        _velCycleEngine = new VelocityCycleEngine((v, ct) => _motor.SetVelocityAsync(v, ct), () => ActualVelocity);
         _velCycleEngine.StatusChanged += msg => AppendLog(msg);
         _velCycleEngine.Completed     += () => _dispatcher.Invoke(() => IsVelCycleRunning = false);
         _velCycleEngine.Start(rpm, fwdMs, revMs, stopMs, loops);
@@ -268,10 +288,12 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void StopVelCycle()
+    private async Task StopVelCycleAsync()
     {
         _velCycleEngine?.Stop();
         IsVelCycleRunning = false;
+        if (_motor is not null)
+            await _motor.StopAsync();
         AppendLog("正反转循环已停止");
     }
 
@@ -396,6 +418,16 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             ActualModeText    = $"0x{data.ActualMode:X2}";
             UserPosition      = data.UserPosition;
         });
+    }
+
+    private async Task ReadFirmwareVersionAsync(IMotorController motor)
+    {
+        try
+        {
+            var ver = await motor.ReadFirmwareVersionAsync();
+            _dispatcher.Invoke(() => FirmwareVersion = $"固件版本: {ver}");
+        }
+        catch { /* 读取失败静默忽略 */ }
     }
 
     private void ResetDisplay()

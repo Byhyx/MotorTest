@@ -48,7 +48,6 @@ public sealed class TestDataRecorder : IDisposable
         _recordIndex++;
         _elapsedTimeS = elapsedTimeS;
 
-        // 根据模式选择显示的命令值
         string cmdValue = _mode switch
         {
             TestMode.Velocity => velocityCmd?.ToString() ?? "",
@@ -64,6 +63,10 @@ public sealed class TestDataRecorder : IDisposable
             $"{data.BusVoltage},{data.Encoder2Position}," +
             $"{data.CoilTemperature},{data.ModuleTemperature}," +
             $"{data.AlarmCode},{elapsedTimeS:F1}"));
+
+        // 每10条 flush 一次，确保数据及时落盘
+        if (_recordIndex % 10 == 0)
+            _writer.Flush();
     }
 
     public void Flush() => _writer?.Flush();

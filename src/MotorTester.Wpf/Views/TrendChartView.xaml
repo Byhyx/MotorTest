@@ -12,13 +12,10 @@
 
         <!-- 工具栏 -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,4">
-            <TextBlock Text="节点 ID:" VerticalAlignment="Center" Margin="0,0,4,0"/>
-            <TextBox Text="{Binding NodeIdInput, UpdateSourceTrigger=PropertyChanged}"
-                     Width="60" FontFamily="Consolas" Margin="0,0,4,0"/>
-            <Button Content="应用" Command="{Binding ApplyNodeIdCommand}"
-                    Width="50" Margin="0,0,12,0" Background="#E3F2FD" BorderBrush="#90CAF9"/>
+            <TextBlock Text="节点:" VerticalAlignment="Center" Margin="0,0,4,0"/>
             <TextBlock Text="{Binding ActiveNodeId}" VerticalAlignment="Center"
-                       Foreground="#1565C0" FontWeight="SemiBold" Margin="0,0,16,0"/>
+                       Foreground="#1565C0" FontWeight="SemiBold" Margin="0,0,16,0"
+                       ToolTip="在「CANopen 诊断」Tab 的 NMT 命令中修改节点 ID"/>
 
             <TextBlock Text="采集周期:" VerticalAlignment="Center" Margin="0,0,4,0"/>
             <TextBox Text="{Binding SampleIntervalMs, UpdateSourceTrigger=LostFocus}"

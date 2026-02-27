@@ -57,5 +57,7 @@ MotorTester.Core.Tests/     — unit tests
 - `docs/requirements.md` — full feature requirements, CANopen object dictionary (73 entries), 37 alarm codes, mileage formula
 - `docs/development-plan.md` — 7-stage plan with architecture diagrams and config schemas
 - `docs/项目开发进度.md` — progress tracking (Chinese); stages 1–6 complete, stage 7 (integration & polish) planned
-
 - `docs/电机使用说明书.PDF` — 用于参考电机控制需要发的数据，可使用相关Skill读取PDF内容
+
+# skill
+- 涉及到UI界面，需要加载frontend-design技能进行UI界面的编写

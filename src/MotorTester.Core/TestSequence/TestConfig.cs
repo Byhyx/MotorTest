@@ -72,8 +72,8 @@ public class TestConfig
     public double VoltageMaxThreshold { get; set; } = 60.0;
 
     // ── 采集参数 ────────────────────────────────────────────
-    /// <summary>数据采集时间 (秒)，0 = 不采集</summary>
-    public int CollectionTimeS { get; set; } = 60;
+    /// <summary>数据采集间隔 (秒)，最小 1</summary>
+    public int CollectionTimeS { get; set; } = 1;
 
     /// <summary>数据记录文件路径（空则不记录）</summary>
     public string RecordFilePath { get; set; } = string.Empty;

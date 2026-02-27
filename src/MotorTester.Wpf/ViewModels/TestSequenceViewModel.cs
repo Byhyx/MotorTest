@@ -55,7 +55,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _voltageMaxThreshold = 60.0;
 
     // ── 采集参数 ───────────────────────────────────────────
-    [ObservableProperty] private int _collectionTimeS = 60;
+    [ObservableProperty] private int _collectionTimeS = 1;
     [ObservableProperty] private bool _isRecordEnabled;
 
     // ── CIA402 状态 ────────────────────────────────────────
@@ -113,20 +113,6 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
     // ── 节点切换 ────────────────────────────────────────────
 
-    [RelayCommand]
-    private void ApplyNodeId()
-    {
-        var input = NodeIdInput.Trim();
-        bool ok = input.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-            ? byte.TryParse(input[2..], System.Globalization.NumberStyles.HexNumber, null, out var id1) && SetNode(id1)
-            : byte.TryParse(input, out var id2) && SetNode(id2);
-        if (!ok) ActiveNodeId = "节点 ID 无效";
-        else
-        {
-            StartTestCommand.NotifyCanExecuteChanged();
-        }
-    }
-
     private bool SetNode(byte nodeId)
     {
         if (nodeId == 0) return false;
@@ -139,6 +125,25 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         MotorState = _motor.State;
 
         return true;
+    }
+
+    [RelayCommand]
+    private void ApplyNodeId()
+    {
+        var input = NodeIdInput.Trim();
+        bool ok = input.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+            ? byte.TryParse(input[2..], System.Globalization.NumberStyles.HexNumber, null, out var id1) && SetNode(id1)
+            : byte.TryParse(input, out var id2) && SetNode(id2);
+        if (!ok) ActiveNodeId = "节点 ID 无效";
+        else StartTestCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>由外部（MainViewModel）统一设置节点 ID</summary>
+    public void SetNodeId(byte nodeId)
+    {
+        NodeIdInput = nodeId.ToString();
+        if (SetNode(nodeId))
+            StartTestCommand.NotifyCanExecuteChanged();
     }
 
     private void OnMotorStateChangedFromDevice(Cia402State state)
@@ -258,21 +263,6 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                     PhaseProgress = e.PhaseTotalS > 0 ? e.PhaseElapsedS / e.PhaseTotalS : 0;
                     ProgressText  = $"第 {e.CompletedLoops + 1} 次循环  {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
                     break;
-                case TestSequenceState.Stopping:
-                    StateText    = "停止中";
-                    PhaseProgress = 1;
-                    ProgressText  = "";
-                    break;
-                case TestSequenceState.Waiting:
-                    StateText    = "等待中";
-                    PhaseProgress = e.PhaseTotalS > 0 ? e.PhaseElapsedS / e.PhaseTotalS : 0;
-                    ProgressText  = $"等待 {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
-                    break;
-                case TestSequenceState.Collecting:
-                    StateText    = "收集中";
-                    PhaseProgress = e.PhaseTotalS > 0 ? e.PhaseElapsedS / e.PhaseTotalS : 0;
-                    ProgressText  = $"数据收集中 {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
-                    break;
                 case TestSequenceState.Idle:
                     StateText    = "空闲";
                     PhaseProgress = 0;
@@ -377,7 +367,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         CollectionTimeS      = CollectionTimeS,
     };
 
-    private void ApplyProfile(TestConfigProfile p)
+    private void ApplyProfile(TestConfig p)
     {
         SelectedMode         = p.Mode;
         VelocityRpm          = p.VelocityRpm;

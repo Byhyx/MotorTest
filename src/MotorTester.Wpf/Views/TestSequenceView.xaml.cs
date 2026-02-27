@@ -13,6 +13,7 @@ public partial class TestSequenceView : UserControl
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
 
     private TestSequenceViewModel? Vm => DataContext as TestSequenceViewModel;
@@ -28,8 +29,15 @@ public partial class TestSequenceView : UserControl
                 TestMode.Torque   => 2,
                 _                 => 0
             };
+            vm.ConfigOperationCompleted -= OnConfigOperationCompleted;
             vm.ConfigOperationCompleted += OnConfigOperationCompleted;
         }
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (Vm is { } vm)
+            vm.ConfigOperationCompleted -= OnConfigOperationCompleted;
     }
 
     private void OnConfigOperationCompleted(string message)

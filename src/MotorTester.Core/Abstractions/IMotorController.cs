@@ -71,6 +71,11 @@ public interface IMotorController
 
     /// <summary>记录当前位置为原点：0x6098=0x23，立即完成</summary>
     Task<bool> HomingSetCurrentAsync(CancellationToken ct = default);
+
+    // ── 设备信息 ────────────────────────────────────────────
+
+    /// <summary>读取固件版本号（SDO 0x300B:00），只需读取一次</summary>
+    Task<string> ReadFirmwareVersionAsync(CancellationToken ct = default);
 }
 
 /// <summary>电机实时数据快照（对应旧项目 4 路 TPDO）</summary>

@@ -10,12 +10,11 @@
 
         <!-- 工具栏 -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,4">
-            <TextBlock Text="节点 ID:" VerticalAlignment="Center" Margin="0,0,4,0"/>
-            <TextBox Text="{Binding NodeIdInput, UpdateSourceTrigger=PropertyChanged}"
-                     Width="60" FontFamily="Consolas" Margin="0,0,4,0"
-                     ToolTip="支持十进制（1）或十六进制（0x01）"/>
-            <Button Content="应用" Command="{Binding ApplyNodeIdCommand}"
-                    Width="50" Margin="0,0,12,0" Background="#E3F2FD" BorderBrush="#90CAF9"/>
+            <TextBlock Text="节点:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center"
+                       Foreground="#1565C0" FontWeight="SemiBold" FontFamily="Consolas"
+                       Margin="0,0,12,0"
+                       ToolTip="在「CANopen 诊断」Tab 的 NMT 命令中修改节点 ID"/>
             <Button Content="读取全部参数" Command="{Binding ReadAllCommand}"
                     Width="100" Margin="0,0,4,0" Background="#E8F5E9" BorderBrush="#A5D6A7"
                     IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
@@ -30,15 +29,19 @@
                     CommandParameter="{x:Null}"
                     Width="80" Margin="0,0,4,0" Background="#E8EAF6" BorderBrush="#9FA8DA"
                     Click="ImportEds_Click"/>
+            <Button Content="保存 FLASH" Command="{Binding SaveFlashCommand}"
+                    Width="80" Margin="0,0,4,0" Background="#FFF8E1" BorderBrush="#FFD54F"
+                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
         </StackPanel>
 
         <!-- 参数表 -->
         <DataGrid Grid.Row="1"
+                  x:Name="ParamGrid"
                   ItemsSource="{Binding Items}"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   CanUserDeleteRows="False"
-                  IsReadOnly="True"
+                  IsReadOnly="False"
                   SelectionMode="Single"
                   GridLinesVisibility="Horizontal"
                   HeadersVisibility="Column"
@@ -49,9 +52,59 @@
             <DataGrid.Columns>
                 <DataGridTextColumn Header="地址"   Binding="{Binding Address}"     Width="90"  IsReadOnly="True"/>
                 <DataGridTextColumn Header="名称"   Binding="{Binding Name}"        Width="180" IsReadOnly="True"/>
-                <DataGridTextColumn Header="当前值" Binding="{Binding CurrentValue}" Width="90"
-                                    IsReadOnly="False"
-                                    ElementStyle="{StaticResource ParamValueStyle}"/>
+
+                <!-- 当前值：R=只读灰色，W=可编辑但不显示读取值，R/W=可编辑蓝色 -->
+                <DataGridTemplateColumn Header="当前值" Width="90" SortMemberPath="CurrentValue">
+                    <DataGridTemplateColumn.CellStyle>
+                        <Style TargetType="DataGridCell">
+                            <Setter Property="IsEnabled" Value="{Binding CanWrite}"/>
+                        </Style>
+                    </DataGridTemplateColumn.CellStyle>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding CurrentValue}" Padding="2,0"
+                                       VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#1565C0"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding CanWrite}" Value="False">
+                                                <Setter Property="Foreground" Value="#9E9E9E"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ReadStatus}" Value="Failed">
+                                                <Setter Property="Foreground" Value="#C62828"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                    <DataGridTemplateColumn.CellEditingTemplate>
+                        <DataTemplate>
+                            <TextBox x:Name="EditBox"
+                                     BorderThickness="0" Padding="2,0"
+                                     VerticalAlignment="Center"
+                                     FontFamily="Consolas" FontSize="12"
+                                     PreviewKeyDown="EditBox_KeyDown"
+                                     Tag="{Binding}">
+                                <TextBox.Style>
+                                    <Style TargetType="TextBox">
+                                        <!-- W 只写：编辑框清空，提示用户直接输入 -->
+                                        <Setter Property="Text" Value="{Binding CurrentValue, UpdateSourceTrigger=Explicit}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding CanRead}" Value="False">
+                                                <Setter Property="Text" Value=""/>
+                                                <Setter Property="ToolTip" Value="只写参数，请直接输入要写入的值"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBox.Style>
+                            </TextBox>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellEditingTemplate>
+                </DataGridTemplateColumn>
+
                 <DataGridTextColumn Header="单位"   Binding="{Binding Unit}"        Width="60"  IsReadOnly="True"/>
                 <DataGridTextColumn Header="生效"   Binding="{Binding EffectText}"  Width="80"  IsReadOnly="True"/>
                 <DataGridTextColumn Header="权限"   Binding="{Binding AccessText}"  Width="50"  IsReadOnly="True"/>

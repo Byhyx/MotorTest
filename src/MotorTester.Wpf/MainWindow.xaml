@@ -25,9 +25,9 @@
         </Border>
 
         <!-- Tab 主内容区 -->
-        <TabControl Grid.Row="1" Margin="0">
-            <TabItem Header="CANopen 诊断">
-                <views:CanOpenDiagView DataContext="{Binding}"/>
+        <TabControl Grid.Row="1" Margin="0,0,0,24" Grid.RowSpan="2">
+            <TabItem Header="源数据帧诊断">
+                <views:CanOpenDiagView DataContext="{Binding}" Loaded="CanOpenDiagView_Loaded"/>
             </TabItem>
             <TabItem Header="电机控制">
                 <views:MotorControlView DataContext="{Binding MotorControl}"/>
@@ -41,7 +41,7 @@
             <TabItem Header="耐久测试">
                 <views:TestSequenceView DataContext="{Binding TestSequence}"/>
             </TabItem>
-            <TabItem Header="Modbus">
+            <TabItem Header="测功机设置">
                 <views:ModbusView DataContext="{Binding Modbus}"/>
             </TabItem>
         </TabControl>

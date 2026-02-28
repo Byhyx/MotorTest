@@ -8,86 +8,140 @@
     </UserControl.Resources>
     <Grid Margin="8">
         <Grid.RowDefinitions>
-            <RowDefinition Height="220"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="8"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- ══ 上半：CANopen 诊断 ══ -->
+        <!-- ══ 上半：NMT 命令 + SDO 工具 ══ -->
         <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="260"/>
-                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="210"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- 左列：NMT + 心跳 + 节点状态 -->
+            <!-- NMT 命令 -->
+            <GroupBox Grid.Column="0" Header="NMT 命令" Margin="0,0,6,0"
+                      DataContext="{Binding CanOpenDiag}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBlock Text="节点 ID" Style="{StaticResource FieldLabel}" Width="52"/>
+                        <TextBox Text="{Binding NmtNodeId, UpdateSourceTrigger=PropertyChanged}"
+                                 Width="48" FontFamily="{StaticResource FontMono}"/>
+                        <TextBlock Text="0=广播" Style="{StaticResource LabelText}" Margin="6,0,0,0"/>
+                    </StackPanel>
+                    <UniformGrid Rows="2" Columns="3">
+                        <Button Content="Start"    Command="{Binding SendNmtStartCommand}"
+                                Style="{StaticResource BtnSuccess}" Margin="0,0,3,3"/>
+                        <Button Content="Stop"     Command="{Binding SendNmtStopCommand}"
+                                Style="{StaticResource BtnDanger}" Margin="0,0,3,3"/>
+                        <Button Content="Pre-Op"   Command="{Binding SendNmtPreOpCommand}"
+                                Style="{StaticResource BtnSecondary}" Margin="0,0,0,3"/>
+                        <Button Content="Reset"    Command="{Binding SendNmtResetCommand}"
+                                Style="{StaticResource BtnWarning}" Margin="0,0,3,0"/>
+                        <Button Content="Rst Comm" Command="{Binding SendNmtResetCommCommand}"
+                                Style="{StaticResource BtnGhost}" Width="78"/>
+                    </UniformGrid>
+                </StackPanel>
+            </GroupBox>
+
+            <!-- SDO 读写工具 -->
+            <GroupBox Grid.Column="1" Header="SDO 读写工具"
+                      DataContext="{Binding CanOpenDiag}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBlock Text="节点 ID" Style="{StaticResource FieldLabel}" Width="52"/>
+                        <TextBox Text="{Binding SdoNodeId, UpdateSourceTrigger=PropertyChanged}"
+                                 Width="45" FontFamily="{StaticResource FontMono}" Margin="0,0,12,0"/>
+                        <TextBlock Text="Index" Style="{StaticResource FieldLabel}" Width="40"/>
+                        <TextBox Text="{Binding SdoIndex, UpdateSourceTrigger=PropertyChanged}"
+                                 Width="55" FontFamily="{StaticResource FontMono}" Margin="0,0,12,0"/>
+                        <TextBlock Text="Sub" Style="{StaticResource FieldLabel}" Width="28"/>
+                        <TextBox Text="{Binding SdoSub, UpdateSourceTrigger=PropertyChanged}"
+                                 Width="35" FontFamily="{StaticResource FontMono}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Button Content="SDO 读取" Command="{Binding SdoReadCommand}"
+                                Style="{StaticResource BtnSecondary}" Width="90" Margin="0,0,12,0"/>
+                        <TextBlock Text="写入数据" Style="{StaticResource FieldLabel}" Width="60"/>
+                        <TextBox Text="{Binding SdoWriteData, UpdateSourceTrigger=PropertyChanged}"
+                                 Width="160" FontFamily="{StaticResource FontMono}" Margin="0,0,8,0"
+                                 ToolTip="空格分隔，例如：01 00 00 00"/>
+                        <Button Content="SDO 写入" Command="{Binding SdoWriteCommand}"
+                                Style="{StaticResource BtnWarning}" Width="90"/>
+                    </StackPanel>
+                    <Border Background="{StaticResource BgInputDisabled}"
+                            BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                            CornerRadius="2" Padding="8,4">
+                        <TextBlock Text="{Binding SdoResult}"
+                                   FontFamily="{StaticResource FontMono}" FontSize="12"
+                                   TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+            </GroupBox>
+        </Grid>
+
+        <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch"/>
+
+        <!-- ══ 下半：左侧监控面板 + 右侧原始帧 ══ -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220"/>
+                <ColumnDefinition Width="6"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- 左侧：心跳监控 + 节点状态 -->
             <Grid Grid.Column="0">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <GroupBox Grid.Row="0" Header="NMT 命令" Margin="0,0,0,0"
-                          DataContext="{Binding CanOpenDiag}">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Text="节点 ID (hex)" Style="{StaticResource FieldLabel}" Width="80"/>
-                            <TextBox Text="{Binding NmtNodeId, UpdateSourceTrigger=PropertyChanged}"
-                                     Width="52" FontFamily="{StaticResource FontMono}"/>
-                            <TextBlock Text="0=广播" Style="{StaticResource LabelText}" Margin="8,0,0,0"/>
+                <GroupBox Grid.Row="0" Margin="0,0,-29,6" DataContext="{Binding CanOpenDiag}">
+                    <GroupBox.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="心跳监控" VerticalAlignment="Center"/>
+                            <Button Content="导出日志" Command="{Binding ExportLogCommand}"
+                                    Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Padding="8,2"/>
                         </StackPanel>
-                        <UniformGrid Rows="2" Columns="3">
-                            <Button Content="Start"    Command="{Binding SendNmtStartCommand}"
-                                    Style="{StaticResource BtnSuccess}" Margin="0,0,3,3"/>
-                            <Button Content="Stop"     Command="{Binding SendNmtStopCommand}"
-                                    Style="{StaticResource BtnDanger}" Margin="0,0,3,3"/>
-                            <Button Content="Pre-Op"   Command="{Binding SendNmtPreOpCommand}"
-                                    Style="{StaticResource BtnSecondary}" Margin="0,0,0,3"/>
-                            <Button Content="Reset"    Command="{Binding SendNmtResetCommand}"
-                                    Style="{StaticResource BtnWarning}" Margin="0,0,3,0"/>
-                            <Button Content="Rst Comm" Command="{Binding SendNmtResetCommCommand}"
-                                    Style="{StaticResource BtnGhost}" Margin="0,0,3,0"/>
-                        </UniformGrid>
-                    </StackPanel>
-                </GroupBox>
-
-                <GroupBox Grid.Row="1" Header="心跳监控"
-                          DataContext="{Binding CanOpenDiag}">
+                    </GroupBox.Header>
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Text="节点 ID" Style="{StaticResource FieldLabel}" Width="52"/>
+                            <TextBlock Text="节点 ID" Style="{StaticResource FieldLabel}" Width="48"/>
                             <TextBox Text="{Binding MonitorNodeId, UpdateSourceTrigger=PropertyChanged}"
-                                     Width="40" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
-                            <TextBlock Text="超时" Style="{StaticResource FieldLabel}" Width="30"/>
+                                     Width="36" FontFamily="{StaticResource FontMono}" Margin="0,0,8,0"/>
+                            <TextBlock Text="超时" Style="{StaticResource FieldLabel}" Width="28"/>
                             <TextBox Text="{Binding MonitorTimeout, UpdateSourceTrigger=PropertyChanged}"
-                                     Width="55" FontFamily="{StaticResource FontMono}"/>
-                            <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                     Width="70" FontFamily="{StaticResource FontMono}"/>
+                            <TextBlock Text="ms" Style="{StaticResource UnitSuffix}" RenderTransformOrigin="1.155,0.437"/>
                         </StackPanel>
-                        <UniformGrid Rows="1" Columns="2">
+                        <UniformGrid Rows="1" Columns="2" Margin="0,0,0,6">
                             <Button Content="开始监控" Command="{Binding StartMonitorCommand}"
                                     Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"/>
                             <Button Content="停止监控" Command="{Binding StopMonitorCommand}"
                                     Style="{StaticResource BtnDanger}"/>
                         </UniformGrid>
+                        <TextBox Text="{Binding MonitorLog, Mode=OneWay}" IsReadOnly="True"
+                                 FontFamily="{StaticResource FontMono}" FontSize="11" Height="60"
+                                 VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"
+                                 Background="{StaticResource BgInputDisabled}" BorderThickness="0"/>
                     </StackPanel>
                 </GroupBox>
 
-                <GroupBox Grid.Row="2" Header="节点 NMT 状态"
-                          DataContext="{Binding CanOpenDiag}">
+                <GroupBox Grid.Row="1" Header="节点状态" DataContext="{Binding CanOpenDiag}" Margin="0,0,-29,6">
                     <DataGrid ItemsSource="{Binding NodeStates}"
                               AutoGenerateColumns="False" IsReadOnly="True"
                               CanUserResizeRows="False" RowHeight="22"
                               FontFamily="{StaticResource FontMono}" FontSize="12"
                               HeadersVisibility="Column">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="节点ID" Width="60">
+                            <DataGridTextColumn Header="节点" Width="50">
                                 <DataGridTextColumn.Binding>
                                     <Binding Path="NodeId" StringFormat="0x{0:X2}"/>
                                 </DataGridTextColumn.Binding>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="状态" Width="*">
+                            <DataGridTemplateColumn Header="NMT状态" Width="*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding StateText}"
@@ -102,143 +156,74 @@
                 </GroupBox>
             </Grid>
 
-            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch"/>
+            <GridSplitter Grid.Column="2" Width="6" HorizontalAlignment="Stretch" Margin="23,0,485,0"/>
 
-            <!-- 右列：SDO 工具 -->
-            <GroupBox Grid.Column="2" Header="SDO 读写工具"
-                      DataContext="{Binding CanOpenDiag}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
+            <!-- 右侧：原始帧监控 -->
+            <Grid Grid.Column="2" DataContext="{Binding RawFrameMonitor}" Margin="29,0,-29,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="5*"/>
+                    <RowDefinition Height="84*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-                    <!-- 参数行 -->
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
-                        <TextBlock Text="节点 ID" Style="{StaticResource FieldLabel}" Width="52"/>
-                        <TextBox Text="{Binding SdoNodeId, UpdateSourceTrigger=PropertyChanged}"
-                                 Width="45" FontFamily="{StaticResource FontMono}" Margin="0,0,16,0"/>
-                        <TextBlock Text="Index (hex)" Style="{StaticResource FieldLabel}" Width="72"/>
-                        <TextBox Text="{Binding SdoIndex, UpdateSourceTrigger=PropertyChanged}"
-                                 Width="55" FontFamily="{StaticResource FontMono}" Margin="0,0,16,0"/>
-                        <TextBlock Text="Sub" Style="{StaticResource FieldLabel}" Width="28"/>
-                        <TextBox Text="{Binding SdoSub, UpdateSourceTrigger=PropertyChanged}"
-                                 Width="35" FontFamily="{StaticResource FontMono}"/>
+                <Border Grid.Row="0" Background="{StaticResource BgCard}"
+                        BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                        CornerRadius="3" Padding="10,5" Margin="0,0,30,4">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="原始帧监控" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimary}" Margin="0,0,12,0"/>
+                        <Button Content="开始" Command="{Binding StartCaptureCommand}"
+                                Style="{StaticResource BtnSuccess}" Width="52" Margin="0,0,4,0"
+                                IsEnabled="{Binding IsCapturing, Converter={StaticResource InverseBoolConverter}}"/>
+                        <Button Content="停止" Command="{Binding StopCaptureCommand}"
+                                Style="{StaticResource BtnDanger}" Width="52" Margin="0,0,12,0"
+                                IsEnabled="{Binding IsCapturing}"/>
+                        <TextBlock Text="Rx " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
+                        <TextBlock Text="{Binding RxCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
+                        <TextBlock Text="Tx " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
+                        <TextBlock Text="{Binding TxCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
+                        <TextBlock Text="Err " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
+                        <TextBlock Text="{Binding TxErrorCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
+                        <TextBlock Text="Drop " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
+                        <TextBlock Text="{Binding RxDrop}" FontFamily="{StaticResource FontMono}"
+                                   Foreground="{Binding RxDrop, Converter={StaticResource DropCountToColorConverter}}"
+                                   Margin="0,0,12,0"/>
+                        <Button Content="清空" Command="{Binding ClearFramesCommand}"
+                                Style="{StaticResource BtnGhost}" Width="52"/>
                     </StackPanel>
+                </Border>
 
-                    <!-- 读取 -->
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
-                        <Button Content="SDO 读取" Command="{Binding SdoReadCommand}"
-                                Style="{StaticResource BtnSecondary}" Width="90"/>
+                <DataGrid ItemsSource="{Binding Frames}"
+                          AutoGenerateColumns="False" IsReadOnly="True"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
+                          EnableRowVirtualization="True"
+                          CanUserResizeRows="False" RowHeight="22"
+                          FontFamily="{StaticResource FontMono}" FontSize="12" Margin="0,43,30,54" Grid.RowSpan="4">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="时间戳" Binding="{Binding TimestampStr}" Width="100"/>
+                        <DataGridTextColumn Header="方向"   Binding="{Binding Direction}"    Width="45"/>
+                        <DataGridTextColumn Header="帧ID"   Binding="{Binding IdStr}"        Width="70"/>
+                        <DataGridTextColumn Header="数据"   Binding="{Binding DataStr}"      Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <Border Grid.Row="3" Background="{StaticResource BgCard}"
+                        BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                        CornerRadius="3" Padding="10,6" Margin="0,4,30,0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="帧 ID" Style="{StaticResource FieldLabel}" Width="40"/>
+                        <TextBox Text="{Binding SendId, UpdateSourceTrigger=PropertyChanged}"
+                                 Width="80" Margin="0,0,12,0"/>
+                        <TextBlock Text="数据" Style="{StaticResource FieldLabel}" Width="32"/>
+                        <TextBox Text="{Binding SendData, UpdateSourceTrigger=PropertyChanged}"
+                                 Width="240" Margin="0,0,12,0"/>
+                        <Button Content="发送" Command="{Binding SendFrameCommand}"
+                                Style="{StaticResource BtnPrimary}" Width="64"/>
                     </StackPanel>
-
-                    <!-- 写入 -->
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,6">
-                        <TextBlock Text="写入数据 (hex)" Style="{StaticResource FieldLabel}" Width="92"/>
-                        <TextBox Text="{Binding SdoWriteData, UpdateSourceTrigger=PropertyChanged}"
-                                 Width="160" FontFamily="{StaticResource FontMono}" Margin="0,0,8,0"
-                                 ToolTip="空格分隔，例如：01 00 00 00"/>
-                        <Button Content="SDO 写入" Command="{Binding SdoWriteCommand}"
-                                Style="{StaticResource BtnWarning}" Width="90"/>
-                    </StackPanel>
-
-                    <!-- 结果 -->
-                    <Border Grid.Row="3" Background="{StaticResource BgInputDisabled}"
-                            BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
-                            CornerRadius="2" Padding="8,4" Margin="0,0,0,8">
-                        <TextBlock Text="{Binding SdoResult}"
-                                   FontFamily="{StaticResource FontMono}" FontSize="12"
-                                   TextWrapping="Wrap"/>
-                    </Border>
-
-                    <!-- 常用对象字典 -->
-                    <GroupBox Grid.Row="4" Header="常用对象字典">
-                        <WrapPanel>
-                            <Button Content="设备类型 1000:00"     Width="140" Margin="0,0,4,4" Tag="1000:00" Click="QuickRead_Click" Style="{StaticResource BtnGhost}"/>
-                            <Button Content="厂商ID 1018:01"       Width="140" Margin="0,0,4,4" Tag="1018:01" Click="QuickRead_Click" Style="{StaticResource BtnGhost}"/>
-                            <Button Content="心跳时间 1017:00"     Width="140" Margin="0,0,4,4" Tag="1017:00" Click="QuickRead_Click" Style="{StaticResource BtnGhost}"/>
-                            <Button Content="错误寄存器 1001:00"   Width="140" Margin="0,0,4,4" Tag="1001:00" Click="QuickRead_Click" Style="{StaticResource BtnGhost}"/>
-                            <Button Content="TPDO1 COB-ID 1800:01" Width="160" Margin="0,0,4,4" Tag="1800:01" Click="QuickRead_Click" Style="{StaticResource BtnGhost}"/>
-                            <Button Content="TPDO1 类型 1800:02"   Width="160" Margin="0,0,4,4" Tag="1800:02" Click="QuickRead_Click" Style="{StaticResource BtnGhost}"/>
-                        </WrapPanel>
-                    </GroupBox>
-                </Grid>
-            </GroupBox>
-        </Grid>
-
-        <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch"/>
-
-        <!-- ══ 下半：原始帧监控 ══ -->
-        <Grid Grid.Row="2" DataContext="{Binding RawFrameMonitor}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <!-- 帧监控工具栏 -->
-            <Border Grid.Row="0" Background="{StaticResource BgCard}"
-                    BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
-                    CornerRadius="3" Padding="10,5" Margin="0,0,0,4">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="原始帧监控" FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimary}" Margin="0,0,12,0"/>
-                    <Button Content="开始" Command="{Binding StartCaptureCommand}"
-                            Style="{StaticResource BtnSuccess}" Width="52" Margin="0,0,4,0"
-                            IsEnabled="{Binding IsCapturing, Converter={StaticResource InverseBoolConverter}}"/>
-                    <Button Content="停止" Command="{Binding StopCaptureCommand}"
-                            Style="{StaticResource BtnDanger}" Width="52" Margin="0,0,12,0"
-                            IsEnabled="{Binding IsCapturing}"/>
-
-                    <TextBlock Text="Rx " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                    <TextBlock Text="{Binding RxCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
-                    <TextBlock Text="Tx " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                    <TextBlock Text="{Binding TxCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
-                    <TextBlock Text="Err " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                    <TextBlock Text="{Binding TxErrorCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
-                    <TextBlock Text="Drop " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                    <TextBlock Text="{Binding RxDrop}" FontFamily="{StaticResource FontMono}"
-                               Foreground="{Binding RxDrop, Converter={StaticResource DropCountToColorConverter}}"
-                               Margin="0,0,12,0"/>
-                    <Button Content="清空" Command="{Binding ClearFramesCommand}"
-                            Style="{StaticResource BtnGhost}" Width="52"/>
-                </StackPanel>
-            </Border>
-
-            <!-- 帧列表 -->
-            <DataGrid Grid.Row="1" ItemsSource="{Binding Frames}"
-                      AutoGenerateColumns="False" IsReadOnly="True"
-                      VirtualizingPanel.IsVirtualizing="True"
-                      VirtualizingPanel.VirtualizationMode="Recycling"
-                      EnableRowVirtualization="True"
-                      CanUserResizeRows="False" RowHeight="22"
-                      FontFamily="{StaticResource FontMono}" FontSize="12">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="时间戳" Binding="{Binding TimestampStr}" Width="100"/>
-                    <DataGridTextColumn Header="方向"   Binding="{Binding Direction}"    Width="45"/>
-                    <DataGridTextColumn Header="帧ID"   Binding="{Binding IdStr}"        Width="70"/>
-                    <DataGridTextColumn Header="数据"   Binding="{Binding DataStr}"      Width="*"/>
-                </DataGrid.Columns>
-            </DataGrid>
-
-            <!-- 发送区 -->
-            <Border Grid.Row="2" Background="{StaticResource BgCard}"
-                    BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
-                    CornerRadius="3" Padding="10,6" Margin="0,4,0,0">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="帧 ID" Style="{StaticResource FieldLabel}" Width="40"/>
-                    <TextBox Text="{Binding SendId, UpdateSourceTrigger=PropertyChanged}"
-                             Width="80" Margin="0,0,12,0"/>
-                    <TextBlock Text="数据" Style="{StaticResource FieldLabel}" Width="32"/>
-                    <TextBox Text="{Binding SendData, UpdateSourceTrigger=PropertyChanged}"
-                             Width="240" Margin="0,0,12,0"/>
-                    <Button Content="发送" Command="{Binding SendFrameCommand}"
-                            Style="{StaticResource BtnPrimary}" Width="64"/>
-                </StackPanel>
-            </Border>
+                </Border>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

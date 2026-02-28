@@ -1,6 +1,7 @@
-using System.Windows;
+using System.IO;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using MotorTester.Wpf.ViewModels;
 
 namespace MotorTester.Wpf.Views;
@@ -20,18 +21,34 @@ public partial class CanOpenDiagView : UserControl
                 vm.Flush();
         };
         _refreshTimer.Start();
+
+        Loaded   += (_, _) => SubscribeExport();
+        Unloaded += (_, _) => UnsubscribeExport();
     }
 
-    private void QuickRead_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button btn || btn.Tag is not string tag) return;
-        var parts = tag.Split(':');
-        if (parts.Length != 2) return;
+    private CanOpenDiagViewModel? DiagVm =>
+        (DataContext as MainViewModel)?.CanOpenDiag;
 
-        if (DataContext is not MainViewModel mainVm) return;
-        var vm = mainVm.CanOpenDiag;
-        vm.SdoIndex = parts[0];
-        vm.SdoSub   = parts[1];
-        vm.SdoReadCommand.Execute(null);
+    private void SubscribeExport()
+    {
+        if (DiagVm is { } vm) vm.ExportLogRequested -= OnExportLog;
+        if (DiagVm is { } vm2) vm2.ExportLogRequested += OnExportLog;
+    }
+
+    private void UnsubscribeExport()
+    {
+        if (DiagVm is { } vm) vm.ExportLogRequested -= OnExportLog;
+    }
+
+    private static void OnExportLog(string text)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "导出监控日志",
+            Filter = "文本文件|*.txt",
+            FileName = $"monitor_log_{DateTime.Now:yyyyMMdd_HHmmss}.txt"
+        };
+        if (dlg.ShowDialog() == true)
+            File.WriteAllText(dlg.FileName, text);
     }
 }

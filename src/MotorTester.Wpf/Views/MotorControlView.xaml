@@ -14,7 +14,7 @@
       <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
-          <RowDefinition Height="120"/>
+          <RowDefinition Height="180"/>
       </Grid.RowDefinitions>
 
       <!-- ══ 顶部工具栏 ══ -->
@@ -95,6 +95,7 @@
                   <StackPanel Visibility="{Binding SelectedModeKey, Converter={StaticResource ModeVisConverter}, ConverterParameter=ProfileVelocity}">
                       <GroupBox Header="速度控制">
                           <StackPanel>
+                              <!-- 公共参数：速度 + 加减速 -->
                               <Grid Margin="0,0,0,6">
                                   <Grid.ColumnDefinitions>
                                       <ColumnDefinition Width="*"/>
@@ -113,26 +114,33 @@
                                   </StackPanel>
                                   <Button Grid.Column="2" Content="写入" Command="{Binding SetVelParamsCommand}" Style="{StaticResource BtnSecondary}"/>
                               </Grid>
-                              <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                  <TextBlock Text="目标速度" Style="{StaticResource FieldLabel}" Width="60"/>
+                              <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                  <TextBlock Text="速度" Style="{StaticResource FieldLabel}" Width="36"/>
                                   <TextBox Text="{Binding TargetVelocity, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
                                   <TextBlock Text="rpm" Style="{StaticResource UnitSuffix}"/>
                               </StackPanel>
-                              <UniformGrid Rows="1" Columns="3">
+
+                              <!-- 子模式选择 -->
+                              <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                  <RadioButton Content="直接控制" Margin="0,0,12,0"
+                                               IsChecked="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Direct, Mode=TwoWay}"/>
+                                  <RadioButton Content="JOG 点动" Margin="0,0,12,0"
+                                               IsChecked="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Jog, Mode=TwoWay}"/>
+                                  <RadioButton Content="正反转循环"
+                                               IsChecked="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Cycle, Mode=TwoWay}"/>
+                              </StackPanel>
+
+                              <!-- 直接控制 -->
+                              <UniformGrid Rows="1" Columns="3"
+                                           Visibility="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Direct}">
                                   <Button Content="▶ 正转" Command="{Binding RunCommand}" Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"/>
                                   <Button Content="◀ 反转" Command="{Binding RunReverseCommand}" Style="{StaticResource BtnWarning}" Margin="0,0,4,0"/>
                                   <Button Content="■ 停止" Command="{Binding StopCommand}" Style="{StaticResource BtnDanger}"/>
                               </UniformGrid>
-                          </StackPanel>
-                      </GroupBox>
-                      <GroupBox Header="JOG 点动">
-                          <StackPanel>
-                              <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                  <TextBlock Text="JOG 速度" Style="{StaticResource FieldLabel}" Width="60"/>
-                                  <TextBox Text="{Binding JogSpeed, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
-                                  <TextBlock Text="rpm" Style="{StaticResource UnitSuffix}"/>
-                              </StackPanel>
-                              <UniformGrid Rows="1" Columns="2">
+
+                              <!-- JOG 点动 -->
+                              <UniformGrid Rows="1" Columns="2"
+                                           Visibility="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Jog}">
                                   <Button Content="▶ 正转" Margin="0,0,4,0" Style="{StaticResource BtnSuccess}"
                                           PreviewMouseLeftButtonDown="JogForward_MouseDown"
                                           PreviewMouseLeftButtonUp="JogForward_MouseUp"
@@ -142,53 +150,43 @@
                                           PreviewMouseLeftButtonUp="JogReverse_MouseUp"
                                           MouseLeave="Jog_MouseLeave" ToolTip="按住反转，松开停止"/>
                               </UniformGrid>
-                          </StackPanel>
-                      </GroupBox>
-                      <GroupBox Header="正反转循环">
-                          <StackPanel>
-                              <Grid Margin="0,0,0,4">
-                                  <Grid.ColumnDefinitions>
-                                      <ColumnDefinition Width="*"/>
-                                      <ColumnDefinition Width="*"/>
-                                  </Grid.ColumnDefinitions>
-                                  <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
-                                      <TextBlock Text="速度" Style="{StaticResource FieldLabel}" Width="30"/>
-                                      <TextBox Text="{Binding VelCycleRpm, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
-                                      <TextBlock Text="rpm" Style="{StaticResource UnitSuffix}"/>
-                                  </StackPanel>
-                                  <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                      <TextBlock Text="循环" Style="{StaticResource FieldLabel}" Width="30" ToolTip="0=无限"/>
-                                      <TextBox Text="{Binding VelCycleLoops, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
-                                  </StackPanel>
-                              </Grid>
-                              <Grid Margin="0,0,0,4">
-                                  <Grid.ColumnDefinitions>
-                                      <ColumnDefinition Width="*"/>
-                                      <ColumnDefinition Width="*"/>
-                                      <ColumnDefinition Width="*"/>
-                                  </Grid.ColumnDefinitions>
-                                  <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,2,0">
-                                      <TextBlock Text="正转" Style="{StaticResource FieldLabel}" Width="28"/>
-                                      <TextBox Text="{Binding VelCycleForwardMs, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
-                                      <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                  </StackPanel>
-                                  <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,2,0">
-                                      <TextBlock Text="反转" Style="{StaticResource FieldLabel}" Width="28"/>
-                                      <TextBox Text="{Binding VelCycleReverseMs, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
-                                      <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                  </StackPanel>
-                                  <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                      <TextBlock Text="停止" Style="{StaticResource FieldLabel}" Width="28"/>
-                                      <TextBox Text="{Binding VelCycleStopMs, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
-                                      <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                  </StackPanel>
-                              </Grid>
-                              <UniformGrid Rows="1" Columns="2">
-                                  <Button Content="▶ 启动" Command="{Binding StartVelCycleCommand}" Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"
-                                          IsEnabled="{Binding IsVelCycleRunning, Converter={StaticResource InverseBoolConverter}}"/>
-                                  <Button Content="■ 停止" Command="{Binding StopVelCycleCommand}" Style="{StaticResource BtnDanger}"
-                                          IsEnabled="{Binding IsVelCycleRunning}"/>
-                              </UniformGrid>
+
+                              <!-- 正反转循环 -->
+                              <StackPanel Visibility="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Cycle}">
+                                  <Grid Margin="0,0,0,4">
+                                      <Grid.ColumnDefinitions>
+                                          <ColumnDefinition Width="*"/>
+                                          <ColumnDefinition Width="*"/>
+                                          <ColumnDefinition Width="*"/>
+                                          <ColumnDefinition Width="*"/>
+                                      </Grid.ColumnDefinitions>
+                                      <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,2,0">
+                                          <TextBlock Text="正转" Style="{StaticResource FieldLabel}" Width="28"/>
+                                          <TextBox Text="{Binding VelCycleForwardMs, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
+                                          <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                      </StackPanel>
+                                      <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,2,0">
+                                          <TextBlock Text="反转" Style="{StaticResource FieldLabel}" Width="28"/>
+                                          <TextBox Text="{Binding VelCycleReverseMs, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
+                                          <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                      </StackPanel>
+                                      <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,2,0">
+                                          <TextBlock Text="停止" Style="{StaticResource FieldLabel}" Width="28"/>
+                                          <TextBox Text="{Binding VelCycleStopMs, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
+                                          <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                      </StackPanel>
+                                      <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                          <TextBlock Text="循环" Style="{StaticResource FieldLabel}" Width="28" ToolTip="0=无限"/>
+                                          <TextBox Text="{Binding VelCycleLoops, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
+                                      </StackPanel>
+                                  </Grid>
+                                  <UniformGrid Rows="1" Columns="2">
+                                      <Button Content="▶ 启动" Command="{Binding StartVelCycleCommand}" Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"
+                                              IsEnabled="{Binding IsVelCycleRunning, Converter={StaticResource InverseBoolConverter}}"/>
+                                      <Button Content="■ 停止" Command="{Binding StopVelCycleCommand}" Style="{StaticResource BtnDanger}"
+                                              IsEnabled="{Binding IsVelCycleRunning}"/>
+                                  </UniformGrid>
+                              </StackPanel>
                           </StackPanel>
                       </GroupBox>
                   </StackPanel>
@@ -418,7 +416,14 @@
       </Grid>
 
       <!-- ══ 底部：操作日志（全宽） ══ -->
-      <GroupBox Grid.Row="2" Header="操作日志">
+      <GroupBox Grid.Row="2">
+          <GroupBox.Header>
+              <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="操作日志" VerticalAlignment="Center"/>
+                  <Button Content="导出" Command="{Binding ExportLogCommand}"
+                          Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Padding="8,2"/>
+              </StackPanel>
+          </GroupBox.Header>
           <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True"
                    FontFamily="{StaticResource FontMono}" FontSize="11"
                    VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"

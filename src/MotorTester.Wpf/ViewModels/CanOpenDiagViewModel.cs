@@ -98,6 +98,11 @@ public partial class CanOpenDiagViewModel : ObservableObject
         _nmt.SendCommand(cmd, nodeId);
     }
 
+    public event Action<string>? ExportLogRequested;
+
+    [RelayCommand]
+    private void ExportLog() => ExportLogRequested?.Invoke(MonitorLog);
+
     // ── 心跳监控 ──────────────────────────────────────────────
 
     [RelayCommand]

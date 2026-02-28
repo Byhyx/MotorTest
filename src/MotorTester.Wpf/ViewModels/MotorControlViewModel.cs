@@ -67,16 +67,16 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         });
     }
 
-    // ── 控制输入：速度模式 ───────────────────────────────────
+    // ── 控制输入：速度模式（公共参数） ──────────────────────
     [ObservableProperty] private string _targetVelocity  = "100";
     [ObservableProperty] private string _velAccelMs      = "200";
     [ObservableProperty] private string _velDecelMs      = "200";
 
-    // ── 控制输入：JOG 点动 ───────────────────────────────────
-    [ObservableProperty] private string _jogSpeed = "50";
+    // ── 速度子模式：Direct / Jog / Cycle ────────────────────
+    public enum VelSubModeEnum { Direct, Jog, Cycle }
+    [ObservableProperty] private VelSubModeEnum _velSubMode = VelSubModeEnum.Direct;
 
     // ── 控制输入：速度正反转循环 ─────────────────────────────
-    [ObservableProperty] private string _velCycleRpm       = "100";
     [ObservableProperty] private string _velCycleForwardMs = "2000";
     [ObservableProperty] private string _velCycleReverseMs = "2000";
     [ObservableProperty] private string _velCycleStopMs    = "500";
@@ -246,7 +246,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task JogForwardAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
-        if (!int.TryParse(JogSpeed, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
+        if (!int.TryParse(TargetVelocity, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
         await _motor.SetModeAsync(Cia402Mode.ProfileVelocity);
         await _motor.SetVelocityAsync(rpm);
     }
@@ -255,7 +255,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task JogReverseAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
-        if (!int.TryParse(JogSpeed, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
+        if (!int.TryParse(TargetVelocity, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
         await _motor.SetModeAsync(Cia402Mode.ProfileVelocity);
         await _motor.SetVelocityAsync(-rpm);
     }
@@ -273,11 +273,11 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private void StartVelCycle()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
-        if (!int.TryParse(VelCycleRpm,       out int rpm)     || rpm <= 0)  { AppendLog("循环速度无效（>0）"); return; }
-        if (!int.TryParse(VelCycleForwardMs, out int fwdMs)   || fwdMs <= 0){ AppendLog("正转时间无效（>0）"); return; }
-        if (!int.TryParse(VelCycleReverseMs, out int revMs)   || revMs <= 0){ AppendLog("反转时间无效（>0）"); return; }
-        if (!int.TryParse(VelCycleStopMs,    out int stopMs)  || stopMs < 0){ AppendLog("停止时间无效（≥0）"); return; }
-        if (!int.TryParse(VelCycleLoops,     out int loops)   || loops < 0) { AppendLog("循环次数无效（≥0）"); return; }
+        if (!int.TryParse(TargetVelocity,    out int rpm)    || rpm <= 0)   { AppendLog("循环速度无效（>0）"); return; }
+        if (!int.TryParse(VelCycleForwardMs, out int fwdMs)  || fwdMs <= 0) { AppendLog("正转时间无效（>0）"); return; }
+        if (!int.TryParse(VelCycleReverseMs, out int revMs)  || revMs <= 0) { AppendLog("反转时间无效（>0）"); return; }
+        if (!int.TryParse(VelCycleStopMs,    out int stopMs) || stopMs < 0) { AppendLog("停止时间无效（≥0）"); return; }
+        if (!int.TryParse(VelCycleLoops,     out int loops)  || loops < 0)  { AppendLog("循环次数无效（≥0）"); return; }
 
         _velCycleEngine?.Dispose();
         _velCycleEngine = new VelocityCycleEngine((v, ct) => _motor.SetVelocityAsync(v, ct), () => ActualVelocity);
@@ -438,6 +438,11 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         CoilTemperature = 0; ModuleTemperature = 0; Encoder2Position = 0;
         ActualModeText = "-"; UserPosition = 0;
     }
+
+    public event Action<string>? ExportLogRequested;
+
+    [RelayCommand]
+    private void ExportLog() => ExportLogRequested?.Invoke(Log);
 
     private void AppendLog(string msg)
     {

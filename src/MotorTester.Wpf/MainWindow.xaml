@@ -3,7 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:MotorTester.Wpf.Views"
         xmlns:converters="clr-namespace:MotorTester.Wpf.Converters"
-        Title="电机测试软件" Height="640" Width="1000" MinHeight="520" MinWidth="800">
+        Title="电机测试软件" Height="700" Width="1100" MinHeight="560" MinWidth="860"
+        Background="{StaticResource BgPage}"
+        FontFamily="{StaticResource FontUI}">
     <Window.Resources>
         <converters:DropCountToColorConverter x:Key="DropCountToColorConverter"/>
     </Window.Resources>
@@ -14,13 +16,16 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 连接栏 -->
-        <Border Grid.Row="0" BorderBrush="#CCCCCC" BorderThickness="0,0,0,1" Background="#F5F5F5">
-            <views:ConnectionView DataContext="{Binding Connection}"/>
+        <!-- 顶部连接栏 -->
+        <Border Grid.Row="0"
+                Background="{StaticResource BgTopBar}"
+                BorderBrush="{StaticResource BorderLight}"
+                BorderThickness="0,0,0,1">
+            <views:ConnectionView DataContext="{Binding Connection}" Margin="8,0"/>
         </Border>
 
         <!-- Tab 主内容区 -->
-        <TabControl Grid.Row="1" Margin="4">
+        <TabControl Grid.Row="1" Margin="0">
             <TabItem Header="CANopen 诊断">
                 <views:CanOpenDiagView DataContext="{Binding}"/>
             </TabItem>
@@ -48,25 +53,26 @@
                     <DockPanel LastChildFill="False"/>
                 </ItemsPanelTemplate>
             </StatusBar.ItemsPanel>
-            <StatusBarItem DockPanel.Dock="Right">
+            <StatusBarItem DockPanel.Dock="Right" Padding="12,0">
                 <TextBlock Text="{Binding MotorControl.FirmwareVersion, Mode=OneWay}"
-                           Foreground="#555555"/>
+                           Foreground="#A8B8CC"/>
             </StatusBarItem>
-            <StatusBarItem>
-                <TextBlock Text="{Binding Connection.StatusText}"/>
+            <StatusBarItem Padding="12,0">
+                <TextBlock Text="{Binding Connection.StatusText}" Foreground="#A8B8CC"/>
             </StatusBarItem>
             <Separator/>
-            <StatusBarItem>
-                <TextBlock>
-                    <Run Text="Rx:"/>
-                    <Run Text="{Binding RawFrameMonitor.RxCount, Mode=OneWay}"/>
-                    <Run Text="  Tx:"/>
-                    <Run Text="{Binding RawFrameMonitor.TxCount, Mode=OneWay}"/>
-                    <Run Text="  Err:"/>
-                    <Run Text="{Binding RawFrameMonitor.TxErrorCount, Mode=OneWay}"/>
-                    <Run Text="  Drop:"/>
-                    <Run Text="{Binding RawFrameMonitor.RxDrop, Mode=OneWay}"/>
-                </TextBlock>
+            <StatusBarItem Padding="8,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Rx " Foreground="#6B8CAE"/>
+                    <TextBlock Text="{Binding RawFrameMonitor.RxCount, Mode=OneWay}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
+                    <TextBlock Text="Tx " Foreground="#6B8CAE"/>
+                    <TextBlock Text="{Binding RawFrameMonitor.TxCount, Mode=OneWay}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
+                    <TextBlock Text="Err " Foreground="#6B8CAE"/>
+                    <TextBlock Text="{Binding RawFrameMonitor.TxErrorCount, Mode=OneWay}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
+                    <TextBlock Text="Drop " Foreground="#6B8CAE"/>
+                    <TextBlock Text="{Binding RawFrameMonitor.RxDrop, Mode=OneWay}"
+                               Foreground="{Binding RawFrameMonitor.RxDrop, Converter={StaticResource DropCountToColorConverter}}"/>
+                </StackPanel>
             </StatusBarItem>
         </StatusBar>
     </Grid>

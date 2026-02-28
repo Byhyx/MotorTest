@@ -1,7 +1,8 @@
 <UserControl x:Class="MotorTester.Wpf.Views.ParameterView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Margin="4">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource BgPage}">
+    <Grid Margin="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -9,30 +10,41 @@
         </Grid.RowDefinitions>
 
         <!-- 工具栏 -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,4">
-            <TextBlock Text="节点:" VerticalAlignment="Center" Margin="0,0,4,0"/>
-            <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center"
-                       Foreground="#1565C0" FontWeight="SemiBold" FontFamily="Consolas"
-                       Margin="0,0,12,0"
-                       ToolTip="在「CANopen 诊断」Tab 的 NMT 命令中修改节点 ID"/>
-            <Button Content="读取全部参数" Command="{Binding ReadAllCommand}"
-                    Width="100" Margin="0,0,4,0" Background="#E8F5E9" BorderBrush="#A5D6A7"
-                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
-            <Button Content="取消" Command="{Binding CancelReadCommand}"
-                    Width="50" Margin="0,0,12,0" Background="#FFF3E0" BorderBrush="#FFCC80"
-                    IsEnabled="{Binding IsBusy}"/>
-            <Button Content="导出 CSV" Command="{Binding ExportCsvCommand}"
-                    CommandParameter="{x:Null}"
-                    Width="80" Margin="0,0,4,0" Background="#F3E5F5" BorderBrush="#CE93D8"
-                    Click="ExportCsv_Click"/>
-            <Button Content="导入 EDS" Command="{Binding ImportEdsCommand}"
-                    CommandParameter="{x:Null}"
-                    Width="80" Margin="0,0,4,0" Background="#E8EAF6" BorderBrush="#9FA8DA"
-                    Click="ImportEds_Click"/>
-            <Button Content="保存 FLASH" Command="{Binding SaveFlashCommand}"
-                    Width="80" Margin="0,0,4,0" Background="#FFF8E1" BorderBrush="#FFD54F"
-                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
-        </StackPanel>
+        <Border Grid.Row="0" Background="{StaticResource BgCard}"
+                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="节点" Style="{StaticResource FieldLabel}"/>
+                <TextBlock Text="{Binding StatusText}"
+                           Foreground="{StaticResource AccentBlue}" FontWeight="SemiBold"
+                           FontFamily="{StaticResource FontMono}" Margin="0,0,16,0"
+                           ToolTip="在「CANopen 诊断」Tab 的 NMT 命令中修改节点 ID"/>
+
+                <Button Content="读取全部参数" Command="{Binding ReadAllCommand}"
+                        Style="{StaticResource BtnPrimary}"
+                        Width="100" Margin="0,0,6,0"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
+                <Button Content="取消" Command="{Binding CancelReadCommand}"
+                        Style="{StaticResource BtnWarning}"
+                        Width="52" Margin="0,0,16,0"
+                        IsEnabled="{Binding IsBusy}"/>
+
+                <Button Content="导出 CSV" Command="{Binding ExportCsvCommand}"
+                        CommandParameter="{x:Null}"
+                        Style="{StaticResource BtnSecondary}"
+                        Width="80" Margin="0,0,6,0"
+                        Click="ExportCsv_Click"/>
+                <Button Content="导入 EDS" Command="{Binding ImportEdsCommand}"
+                        CommandParameter="{x:Null}"
+                        Style="{StaticResource BtnSecondary}"
+                        Width="80" Margin="0,0,6,0"
+                        Click="ImportEds_Click"/>
+                <Button Content="保存 FLASH" Command="{Binding SaveFlashCommand}"
+                        Style="{StaticResource BtnWarning}"
+                        Width="88"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
+            </StackPanel>
+        </Border>
 
         <!-- 参数表 -->
         <DataGrid Grid.Row="1"
@@ -43,17 +55,11 @@
                   CanUserDeleteRows="False"
                   IsReadOnly="False"
                   SelectionMode="Single"
-                  GridLinesVisibility="Horizontal"
-                  HeadersVisibility="Column"
-                  FontFamily="Consolas"
-                  FontSize="12"
-                  RowHeight="24"
                   CellEditEnding="DataGrid_CellEditEnding">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="地址"   Binding="{Binding Address}"     Width="90"  IsReadOnly="True"/>
                 <DataGridTextColumn Header="名称"   Binding="{Binding Name}"        Width="180" IsReadOnly="True"/>
 
-                <!-- 当前值：R=只读灰色，W=可编辑但不显示读取值，R/W=可编辑蓝色 -->
                 <DataGridTemplateColumn Header="当前值" Width="90" SortMemberPath="CurrentValue">
                     <DataGridTemplateColumn.CellStyle>
                         <Style TargetType="DataGridCell">
@@ -66,13 +72,13 @@
                                        VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#1565C0"/>
+                                        <Setter Property="Foreground" Value="{StaticResource AccentBlue}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding CanWrite}" Value="False">
-                                                <Setter Property="Foreground" Value="#9E9E9E"/>
+                                                <Setter Property="Foreground" Value="{StaticResource TextDisabled}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding ReadStatus}" Value="Failed">
-                                                <Setter Property="Foreground" Value="#C62828"/>
+                                                <Setter Property="Foreground" Value="{StaticResource ColorDanger}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -85,12 +91,11 @@
                             <TextBox x:Name="EditBox"
                                      BorderThickness="0" Padding="2,0"
                                      VerticalAlignment="Center"
-                                     FontFamily="Consolas" FontSize="12"
+                                     FontFamily="{StaticResource FontMono}" FontSize="12"
                                      PreviewKeyDown="EditBox_KeyDown"
                                      Tag="{Binding}">
                                 <TextBox.Style>
                                     <Style TargetType="TextBox">
-                                        <!-- W 只写：编辑框清空，提示用户直接输入 -->
                                         <Setter Property="Text" Value="{Binding CurrentValue, UpdateSourceTrigger=Explicit}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding CanRead}" Value="False">
@@ -115,25 +120,35 @@
                 <Style TargetType="DataGridRow">
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding CanWrite}" Value="False">
-                            <Setter Property="Foreground" Value="#9E9E9E"/>
+                            <Setter Property="Foreground" Value="{StaticResource TextDisabled}"/>
                         </DataTrigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="{StaticResource BgSelected}"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="{StaticResource BgHover}"/>
+                        </Trigger>
                     </Style.Triggers>
                 </Style>
             </DataGrid.RowStyle>
         </DataGrid>
 
         <!-- 状态栏 -->
-        <Grid Grid.Row="2" Margin="0,4,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="200"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="{Binding StatusText}"
-                       VerticalAlignment="Center" Foreground="#555" FontSize="11"/>
-            <ProgressBar Grid.Column="1" Height="12"
-                         Minimum="0" Maximum="{Binding ProgressMax}"
-                         Value="{Binding Progress}"
-                         Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisConverter}}"/>
-        </Grid>
+        <Border Grid.Row="2" Background="{StaticResource BgCard}"
+                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                CornerRadius="3" Padding="10,4" Margin="0,6,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="200"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding StatusText}"
+                           Foreground="{StaticResource TextSecondary}" FontSize="11"/>
+                <ProgressBar Grid.Column="1" Height="6"
+                             Minimum="0" Maximum="{Binding ProgressMax}"
+                             Value="{Binding Progress}"
+                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisConverter}}"/>
+            </Grid>
+        </Border>
     </Grid>
 </UserControl>

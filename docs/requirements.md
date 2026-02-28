@@ -510,3 +510,87 @@ NodeID=2 SDO队列: [写0x6060] → [写0x6040]               ← 与节点1并�
 - CSV 操作使用 CsvHelper（替代 Office Interop）
 - 配置持久化使用 System.Text.Json（连接参数、里程计算参数）
 - `ZlgNative` 中的 P/Invoke 声明为 `internal static`，禁止在 Infrastructure 层外直接调用
+
+---
+
+## 8. UI/UX 需求
+
+### 8.1 设计风格
+
+扁平工业风浅色主题，参考 Siemens/ABB 工控软件视觉规范，满足以下要求：
+- 视觉层次清晰，操作意图一目了然
+- 颜色语义化，危险/成功/警告操作有明确色彩区分
+- 字体清晰可读，数值显示使用等宽字体
+- 控件高度自适应，不因 DPI 差异导致字体裁剪
+
+### 8.2 色彩规范
+
+| Token | 色值 | 用途 |
+|-------|------|------|
+| BgPage | `#F0F2F5` | 页面底色 |
+| BgCard | `#FFFFFF` | 卡片/面板背景 |
+| BgHeader | `#FAFBFC` | GroupBox 标题栏背景 |
+| BgInput | `#FFFFFF` | 输入框背景 |
+| BgInputDisabled | `#F5F6F8` | 禁用输入框背景 |
+| BgStatusBar | `#1A2B45` | 状态栏深色背景 |
+| AccentBlue | `#0066CC` | 主色调（工业蓝） |
+| ColorSuccess | `#00A550` | 成功/运行（绿） |
+| ColorDanger | `#E53935` | 危险/停止（红） |
+| ColorWarning | `#F59E0B` | 警告/注意（橙） |
+| BorderDefault | `#D0D5DD` | 默认边框 |
+| BorderLight | `#E8ECF0` | 轻量边框/分隔线 |
+| TextPrimary | `#1A1A2E` | 主文字 |
+| TextSecondary | `#6B7280` | 次要文字/标签 |
+
+所有颜色通过 `Themes/IndustrialFlat.xaml` 中的 `SolidColorBrush` Token 引用，View 中禁止硬编码颜色值。
+
+### 8.3 字体规范
+
+| 用途 | 字体 | 大小 |
+|------|------|------|
+| UI 文字（标签、按钮） | Microsoft YaHei UI | 12px |
+| 数值/代码（TextBox、DataGrid） | Consolas | 12px |
+| 大数值显示（实时数据） | Consolas Bold | 26px |
+| 小标签/提示 | Microsoft YaHei UI | 11px |
+
+### 8.4 按钮语义规范
+
+| 样式 Key | 外观 | 适用场景 |
+|----------|------|----------|
+| BtnPrimary | 蓝色实心 | 主操作（连接、SDO写入） |
+| BtnSuccess | 绿色实心 | 启动/使能/开始 |
+| BtnDanger | 红色实心 | 停止/断开/去使能 |
+| BtnWarning | 橙色底白边 | 警告操作（回零、快停、SDO写入） |
+| BtnSecondary | 白底蓝边 | 次要操作（导出、导入、SDO读取） |
+| BtnGhost | 白底灰边 | 辅助操作（快捷读取、清空） |
+
+### 8.5 组件规范
+
+**GroupBox 卡片风格**
+- 外层白色卡片，`1px #E8ECF0` 边框，`3px` 圆角
+- 标题栏：`#FAFBFC` 背景，底部 `1px` 分隔线，左侧 `3px` 工业蓝竖条
+- 内容区：`10px 8px` 内边距
+
+**TabControl**
+- Tab 条：白色背景，底部 `1px` 分隔线
+- 选中 Tab：蓝色文字 + 底部 `2px` 蓝色指示线
+- 未选中 Tab：灰色文字，hover 时浅蓝背景
+
+**输入控件**
+- 高度自适应（由 Padding 撑开，不设固定 Height）
+- TextBox Padding：`6,5`；Button Padding：`12,5`
+- hover 时边框变蓝，focus 时 `1.5px` 蓝色边框
+
+**状态栏**
+- 深色背景 `#1A2B45`，文字 `#A8B8CC`
+- 高度 24px，字体 11px
+
+### 8.6 非功能需求
+
+| 编号 | 需求 |
+|------|------|
+| F-UI-01 | 全局样式统一在 `Themes/IndustrialFlat.xaml` 管理，不在 View 中散落内联样式 |
+| F-UI-02 | 所有控件不设固定 Height，通过 Padding 自适应，兼容不同 DPI 设置 |
+| F-UI-03 | 按钮必须使用语义化样式 Key，操作意图通过颜色一目了然 |
+| F-UI-04 | 报警状态使用 AlarmBanner 样式（红色背景边框），正常状态隐藏 |
+| F-UI-05 | 禁用状态控件使用 `BgInputDisabled` 背景 + `TextDisabled` 前景，视觉上明确区分 |

@@ -59,9 +59,6 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         _ = _settings.SaveAsync();
     }
 
-    // ── 显示模式 ─────────────────────────────────────────────
-    [ObservableProperty] private bool _isRealtimeMode = true;
-
     // ── 里程 ─────────────────────────────────────────────────
     [ObservableProperty] private string _mileageText = "0.000000 km";
 
@@ -150,9 +147,7 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
 
     private void OnDataUpdated(MotorRealtimeData data)
     {
-        // 只做里程计算，不触发图表刷新（图表由独立定时器驱动）
         _mileage?.Feed(data.AbsolutePosition);
-        _dispatcher.Invoke(() => MileageText = $"{_mileage?.TotalKm ?? 0:F6} km");
     }
 
     // ── 图表刷新定时器（200ms，与数据采集解耦）────────────────
@@ -173,8 +168,16 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
         try
         {
-            while (await timer.WaitForNextTickAsync(ct))
-                _dispatcher.Invoke(() => ChartRefreshRequested?.Invoke());
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                // InvokeAsync：不阻塞后台 timer 线程，UI 繁忙时自动排队
+                await _dispatcher.InvokeAsync(() =>
+                {
+                    MileageText = $"{_mileage?.TotalKm ?? 0:F6} km";
+                    ChartRefreshRequested?.Invoke();
+                })
+                                  .ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) { }
     }

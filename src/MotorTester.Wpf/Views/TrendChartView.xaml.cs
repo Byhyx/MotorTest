@@ -19,12 +19,10 @@ public partial class TrendChartView : UserControl
     private readonly Dictionary<TrendChannel, LineSeries>       _seriesMap  = new();
     private readonly Dictionary<TrendChannel, TrendChannelItem> _channelMap = new();
 
-    // 增量追加：记录每个通道上次已写入 Series.Points 的点数
-    private readonly Dictionary<TrendChannel, int> _lastWrittenCount = new();
-
-    // 预分配复用数组，避免每帧 new TrendPoint[]
+    // 预分配复用数组，避免每帧 new
     private const int RealtimePoints = 600;
-    private readonly TrendPoint[] _snapBuf = new TrendPoint[RealtimePoints];
+    private readonly TrendPoint[]   _snapBuf = new TrendPoint[RealtimePoints];
+    private readonly DataPoint[]    _dpBuf   = new DataPoint[RealtimePoints];
 
     // 跳帧保护：上一帧渲染未完成时跳过
     private bool _renderPending;
@@ -135,7 +133,6 @@ public partial class TrendChartView : UserControl
         _model.Series.Clear();
         _seriesMap.Clear();
         _channelMap.Clear();
-        _lastWrittenCount.Clear();
         if (Vm is null) return;
 
         int colorIdx = 0;
@@ -154,7 +151,6 @@ public partial class TrendChartView : UserControl
             _model.Series.Add(series);
             _seriesMap[item.Channel]  = series;
             _channelMap[item.Channel] = item;
-            _lastWrittenCount[item.Channel] = 0;
         }
     }
 
@@ -167,16 +163,7 @@ public partial class TrendChartView : UserControl
         _renderPending = true;
         try
         {
-            bool realtime = Vm.IsRealtimeMode;
-
-            // 全程模式：走旧的全量重建路径（数据量大但触发频率低）
-            if (!realtime)
-            {
-                RefreshFullMode();
-                return;
-            }
-
-            // 实时模式：增量追加
+            // 每帧全量覆盖600点，消除 RemoveRange O(n) 内存移动
             bool needAxisReset = AutoFitBtn.IsChecked == true;
             double leftMin = double.MaxValue, leftMax = double.MinValue;
             double rightMin = double.MaxValue, rightMax = double.MinValue;
@@ -186,68 +173,31 @@ public partial class TrendChartView : UserControl
                 var item = _channelMap[ch];
                 series.IsVisible = item.IsVisible;
 
-                if (!series.IsVisible)
-                {
-                    if (series.Points.Count > 0)
-                    {
-                        series.Points.Clear();
-                        _lastWrittenCount[ch] = 0;
-                    }
-                    continue;
-                }
+                if (!series.IsVisible) { series.Points.Clear(); continue; }
 
                 int filled = Vm.Buffer.GetRecentSnapshotInto(ch, RealtimePoints, _snapBuf);
+                if (filled == 0) continue;
 
-                // 窗口滑动（缓冲满后旧点被挤出）：Series 点数多于新快照，需整体重建
-                if (series.Points.Count > filled)
-                {
-                    series.Points.Clear();
-                    _lastWrittenCount[ch] = 0;
-                }
-
-                int lastCount = _lastWrittenCount[ch];
-                int newCount  = filled - lastCount;
-
-                // 统计用（全量扫描一次，顺带追加）
-                double min = double.MaxValue, max = double.MinValue, sum = 0;
-
-                // 追加新增点
-                for (int i = lastCount; i < filled; i++)
+                // 写入预分配 DataPoint 数组，同时计算统计
+                double sMin = double.MaxValue, sMax = double.MinValue;
+                for (int i = 0; i < filled; i++)
                 {
                     double v = _snapBuf[i].Value;
-                    series.Points.Add(new DataPoint(
-                        DateTimeAxis.ToDouble(_snapBuf[i].Time), v));
+                    _dpBuf[i] = new DataPoint(DateTimeAxis.ToDouble(_snapBuf[i].Time), v);
+                    if (v < sMin) sMin = v;
+                    if (v > sMax) sMax = v;
                 }
 
-                // 统计当前窗口内所有点（用于 StatText）
-                foreach (var dp in series.Points)
+                // 全量覆盖：Clear + AddRange，无内存移动
+                series.Points.Clear();
+                series.Points.AddRange(new ArraySegment<DataPoint>(_dpBuf, 0, filled));
+
+                item.StatText = $"max {sMax:F2}  min {sMin:F2}";
+
+                if (needAxisReset)
                 {
-                    double v = dp.Y;
-                    if (v < min) min = v;
-                    if (v > max) max = v;
-                    sum += v;
-                }
-
-                _lastWrittenCount[ch] = filled;
-
-                int total = series.Points.Count;
-                item.StatText = total > 0
-                    ? $"max {max:F2}  min {min:F2}  avg {sum / total:F2}"
-                    : "";
-
-                // 收集轴范围（仅可见通道）
-                if (needAxisReset && total > 0)
-                {
-                    if (item.RightAxis)
-                    {
-                        if (min < rightMin) rightMin = min;
-                        if (max > rightMax) rightMax = max;
-                    }
-                    else
-                    {
-                        if (min < leftMin) leftMin = min;
-                        if (max > leftMax) leftMax = max;
-                    }
+                    if (item.RightAxis) { if (sMin < rightMin) rightMin = sMin; if (sMax > rightMax) rightMax = sMax; }
+                    else                { if (sMin < leftMin)  leftMin  = sMin; if (sMax > leftMax)  leftMax  = sMax; }
                 }
             }
 
@@ -271,6 +221,10 @@ public partial class TrendChartView : UserControl
             // false = 标记脏，由 WPF 渲染帧合并处理，不强制同步渲染
             _model.InvalidatePlot(false);
         }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[TrendChart] RefreshChart 异常: {ex.Message}");
+        }
         finally
         {
             _renderPending = false;
@@ -285,54 +239,5 @@ public partial class TrendChartView : UserControl
         axis.Zoom(min - pad, max + pad);
     }
 
-    private void RefreshFullMode()
-    {
-        // 全程模式：全量重建，但用预分配 + AddRange 减少分配次数
-        foreach (var (ch, series) in _seriesMap)
-        {
-            var item = _channelMap[ch];
-            series.IsVisible = item.IsVisible;
-
-            if (!series.IsVisible) { series.Points.Clear(); continue; }
-
-            TrendPoint[] pts = Subsample(Vm!.Buffer!.GetSnapshot(ch), RealtimePoints);
-            var dp = new DataPoint[pts.Length];
-            double min = double.MaxValue, max = double.MinValue, sum = 0;
-            for (int i = 0; i < pts.Length; i++)
-            {
-                double v = pts[i].Value;
-                dp[i] = new DataPoint(DateTimeAxis.ToDouble(pts[i].Time), v);
-                if (v < min) min = v;
-                if (v > max) max = v;
-                sum += v;
-            }
-            item.StatText = pts.Length > 0
-                ? $"max {max:F2}  min {min:F2}  avg {sum / pts.Length:F2}"
-                : "";
-            series.Points.Clear();
-            series.Points.AddRange(dp);
-            _lastWrittenCount[ch] = 0;
-        }
-
-        if (AutoFitBtn.IsChecked == true) _model.ResetAllAxes();
-        _model.InvalidatePlot(false);
-    }
-
-    private static TrendPoint[] Subsample(TrendPoint[] pts, int maxPoints)
-    {
-        if (pts.Length <= maxPoints) return pts;
-        var result = new TrendPoint[maxPoints];
-        double step = (pts.Length - 1.0) / (maxPoints - 1);
-        for (int i = 0; i < maxPoints; i++)
-            result[i] = pts[(int)Math.Round(i * step)];
-        return result;
-    }
-
-    private void Channel_Changed(object sender, System.Windows.RoutedEventArgs e)
-    {
-        // 通道可见性变化时重置增量计数，强制下次全量重建该通道
-        foreach (var ch in _lastWrittenCount.Keys.ToList())
-            _lastWrittenCount[ch] = 0;
-        RefreshChart();
-    }
+    private void Channel_Changed(object sender, System.Windows.RoutedEventArgs e) => RefreshChart();
 }

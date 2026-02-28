@@ -7,4 +7,5 @@ namespace MotorTester.Core.Abstractions;
 public interface IUiDispatcher
 {
     void Invoke(Action action);
+    Task InvokeAsync(Action action);
 }

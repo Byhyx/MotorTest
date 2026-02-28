@@ -1,7 +1,8 @@
 <UserControl x:Class="MotorTester.Wpf.Views.ModbusView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:converters="clr-namespace:MotorTester.Wpf.Converters">
+             xmlns:converters="clr-namespace:MotorTester.Wpf.Converters"
+             Background="{StaticResource BgPage}">
     <UserControl.Resources>
         <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
         <converters:BoolToVisibilityConverter x:Key="BoolToVisConverter"/>
@@ -9,16 +10,13 @@
 
     <DockPanel Margin="8">
 
-        <!-- 顶部：总开关 -->
-        <Border DockPanel.Dock="Top"
-                Background="#E3F2FD" BorderBrush="#90CAF9" BorderThickness="1"
-                CornerRadius="4" Padding="8,6" Margin="0,0,0,8">
+        <!-- 顶部总开关 -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource InfoBanner}" Margin="0,0,0,8">
             <CheckBox Content="启用 Modbus RTU 带载测试"
                       IsChecked="{Binding IsModbusEnabled}"
-                      FontWeight="Bold" FontSize="13"/>
+                      FontWeight="SemiBold" FontSize="13"/>
         </Border>
 
-        <!-- 主内容区（勾选后才启用） -->
         <Grid IsEnabled="{Binding IsModbusEnabled}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="240"/>
@@ -26,14 +24,14 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- 左列：连接配置 + 手动读写 -->
-            <DockPanel Grid.Column="0">
+            <!-- 左列 -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+            <DockPanel>
 
-                <!-- 串口连接 -->
                 <GroupBox DockPanel.Dock="Top" Header="Modbus RTU 连接">
-                    <Grid Margin="4">
+                    <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="64"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
@@ -44,41 +42,46 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="串口" VerticalAlignment="Center" Margin="0,3"/>
-                        <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding PortName, UpdateSourceTrigger=PropertyChanged}"
-                                   IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="串口" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <TextBox   Grid.Row="0" Grid.Column="1"
+                                   Text="{Binding PortName, UpdateSourceTrigger=PropertyChanged}"
+                                   IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBoolConverter}}"
+                                   Margin="0,4"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="波特率" VerticalAlignment="Center" Margin="0,3"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="波特率" Style="{StaticResource FieldLabel}" Margin="0,4"/>
                         <ComboBox  Grid.Row="1" Grid.Column="1"
                                    ItemsSource="{Binding BaudRates}"
                                    SelectedItem="{Binding BaudRate}"
                                    IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBoolConverter}}"
-                                   Margin="0,3"/>
+                                   Margin="0,4"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="从站 ID" VerticalAlignment="Center" Margin="0,3"/>
-                        <TextBox   Grid.Row="2" Grid.Column="1" Text="{Binding SlaveId, UpdateSourceTrigger=PropertyChanged}"
-                                   IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBoolConverter}}" Margin="0,3"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="从站 ID" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <TextBox   Grid.Row="2" Grid.Column="1"
+                                   Text="{Binding SlaveId, UpdateSourceTrigger=PropertyChanged}"
+                                   IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBoolConverter}}"
+                                   Margin="0,4"/>
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="状态" VerticalAlignment="Center" Margin="0,3"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding StatusText}"
-                                   VerticalAlignment="Center" Margin="0,3" FontWeight="Bold"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="状态" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1"
+                                   Text="{Binding StatusText}"
+                                   FontWeight="SemiBold" Margin="0,4"/>
 
                         <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"
                                     Orientation="Horizontal" Margin="0,6,0,0">
                             <Button Content="连接" Command="{Binding ConnectCommand}"
-                                    Width="60" Margin="0,0,8,0"
-                                    Background="#4CAF50" Foreground="White"/>
+                                    Style="{StaticResource BtnSuccess}"
+                                    Width="72" Margin="0,0,8,0"/>
                             <Button Content="断开" Command="{Binding DisconnectCommand}"
-                                    Width="60" Background="#F44336" Foreground="White"/>
+                                    Style="{StaticResource BtnDanger}"
+                                    Width="72"/>
                         </StackPanel>
                     </Grid>
                 </GroupBox>
 
-                <!-- 手动读取 -->
-                <GroupBox DockPanel.Dock="Top" Header="手动读取寄存器" Margin="0,8,0,0">
-                    <Grid Margin="4">
+                <GroupBox DockPanel.Dock="Top" Header="手动读取寄存器">
+                    <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="64"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
@@ -86,24 +89,22 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="起始地址" VerticalAlignment="Center" Margin="0,3"/>
-                        <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding ReadAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="数量" VerticalAlignment="Center" Margin="0,3"/>
-                        <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding ReadCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
-
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="起始地址" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <TextBox   Grid.Row="0" Grid.Column="1"
+                                   Text="{Binding ReadAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="数量" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <TextBox   Grid.Row="1" Grid.Column="1"
+                                   Text="{Binding ReadCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
                         <Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
                                 Content="读取 (FC03)" Command="{Binding ReadRegistersCommand}"
-                                Margin="0,6,0,0"/>
+                                Style="{StaticResource BtnSecondary}" Margin="0,6,0,0"/>
                     </Grid>
                 </GroupBox>
 
-                <!-- 手动写入 -->
-                <GroupBox DockPanel.Dock="Top" Header="手动写入寄存器" Margin="0,8,0,0">
-                    <Grid Margin="4">
+                <GroupBox DockPanel.Dock="Top" Header="手动写入寄存器">
+                    <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="64"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
@@ -111,115 +112,101 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="地址" VerticalAlignment="Center" Margin="0,3"/>
-                        <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding WriteAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="值" VerticalAlignment="Center" Margin="0,3"/>
-                        <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding WriteValue, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
-
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="地址" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <TextBox   Grid.Row="0" Grid.Column="1"
+                                   Text="{Binding WriteAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <TextBox   Grid.Row="1" Grid.Column="1"
+                                   Text="{Binding WriteValue, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
                         <Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
                                 Content="写入 (FC06)" Command="{Binding WriteRegisterCommand}"
-                                Margin="0,6,0,0"/>
+                                Style="{StaticResource BtnSecondary}" Margin="0,6,0,0"/>
                     </Grid>
                 </GroupBox>
 
-                <!-- 读写结果 -->
-                <GroupBox DockPanel.Dock="Top" Header="操作结果" Margin="0,8,0,0">
+                <GroupBox DockPanel.Dock="Top" Header="操作结果">
                     <TextBox Text="{Binding ReadResult, Mode=OneWay}"
                              IsReadOnly="True" TextWrapping="Wrap"
-                             MinHeight="60" Margin="4"
-                             Background="#F5F5F5" FontFamily="Consolas" FontSize="11"/>
+                             MinHeight="60"
+                             Background="{StaticResource BgInputDisabled}"
+                             BorderThickness="0"
+                             FontFamily="{StaticResource FontMono}" FontSize="11"/>
                 </GroupBox>
 
             </DockPanel>
+            </ScrollViewer>
 
-            <!-- 右列：负载序列 -->
-            <DockPanel Grid.Column="2">
+            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch"/>
 
-                <!-- 负载序列文件 -->
+            <!-- 右列 -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+            <DockPanel>
+
                 <GroupBox DockPanel.Dock="Top" Header="带载测试序列">
-                    <Grid Margin="4">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-
-                        <TextBlock Grid.Row="0" Text="负载序列 CSV 文件格式：Step,Register,Value,DurationS,Description"
-                                   Foreground="#888" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
-
-                        <DockPanel Grid.Row="1" Margin="0,0,0,4">
-                            <Button DockPanel.Dock="Right" Content="浏览..." Width="60"
-                                    Click="BrowseLoadSequence_Click" Margin="4,0,0,0"/>
+                    <StackPanel>
+                        <TextBlock Text="负载序列 CSV 格式：Step,Register,Value,DurationS,Description"
+                                   Style="{StaticResource HintText}" Margin="0,0,0,6"/>
+                        <DockPanel Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" Content="浏览..."
+                                    Style="{StaticResource BtnSecondary}"
+                                    Width="64" Click="BrowseLoadSequence_Click" Margin="6,0,0,0"/>
                             <TextBox Text="{Binding LoadSequencePath, Mode=OneWay}"
-                                     IsReadOnly="True" VerticalAlignment="Center"/>
+                                     IsReadOnly="True"/>
                         </DockPanel>
-
-                        <TextBlock Grid.Row="2" Text="{Binding LoadSequenceStatus}"
-                                   Foreground="#1565C0" FontSize="11" Margin="0,2"/>
-                    </Grid>
+                        <TextBlock Text="{Binding LoadSequenceStatus}"
+                                   Foreground="{StaticResource AccentBlue}" FontSize="11" Margin="0,2"/>
+                    </StackPanel>
                 </GroupBox>
 
-                <!-- 步骤预览表格 -->
-                <GroupBox DockPanel.Dock="Top" Header="步骤预览" Margin="0,8,0,0">
+                <GroupBox DockPanel.Dock="Top" Header="步骤预览">
                     <DataGrid ItemsSource="{Binding LoadSteps}"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
                               CanUserAddRows="False"
-                              Height="200"
-                              Margin="4"
-                              FontSize="12">
+                              Height="200">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="步骤" Binding="{Binding StepIndex}" Width="45"/>
-                            <DataGridTextColumn Header="寄存器" Width="80">
+                            <DataGridTextColumn Header="步骤"    Binding="{Binding StepIndex}"  Width="45"/>
+                            <DataGridTextColumn Header="寄存器"  Width="80">
                                 <DataGridTextColumn.Binding>
                                     <Binding Path="Register" StringFormat="0x{0:X4}"/>
                                 </DataGridTextColumn.Binding>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="60"/>
-                            <DataGridTextColumn Header="持续(s)" Binding="{Binding DurationS}" Width="65"/>
-                            <DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="*"/>
+                            <DataGridTextColumn Header="值"      Binding="{Binding Value}"      Width="60"/>
+                            <DataGridTextColumn Header="持续(s)" Binding="{Binding DurationS}"  Width="65"/>
+                            <DataGridTextColumn Header="描述"    Binding="{Binding Description}" Width="*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </GroupBox>
 
-                <!-- 记录寄存器配置 -->
-                <GroupBox DockPanel.Dock="Top" Header="采集时记录的寄存器（写入 CSV）" Margin="0,8,0,0">
-                    <Grid Margin="4">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="输入寄存器地址，逗号分隔（如：0x0100,0x0101,0x0102）"
-                                   Foreground="#888" FontSize="11" Margin="0,0,0,4"/>
-                        <TextBox Grid.Row="1" Text="{Binding RecordRegistersInput, UpdateSourceTrigger=PropertyChanged}"
-                                 FontFamily="Consolas"/>
-                    </Grid>
-                </GroupBox>
-
-                <!-- 使用说明 -->
-                <GroupBox DockPanel.Dock="Top" Header="使用说明" Margin="0,8,0,0">
-                    <StackPanel Margin="4">
-                        <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="#555" LineHeight="18">
-                            <Run FontWeight="Bold">带载测试流程：</Run>
-                            <LineBreak/>
-                            <Run>1. 勾选顶部「启用 Modbus RTU 带载测试」</Run>
-                            <LineBreak/>
-                            <Run>2. 配置串口参数并连接设备，加载负载序列 CSV</Run>
-                            <LineBreak/>
-                            <Run>3. 切换到「耐久测试」页面，点击「开始测试」</Run>
-                            <LineBreak/>
-                            <Run>4. 程序按 CSV 顺序逐步设定负载并运行对应时间</Run>
-                            <LineBreak/>
-                            <Run>5. 每到采集间隔，同步读取记录寄存器值写入 CSV</Run>
-                            <LineBreak/>
-                            <Run>6. 全部步骤完成后测试自动结束</Run>
-                        </TextBlock>
+                <GroupBox DockPanel.Dock="Top" Header="采集时记录的寄存器（写入 CSV）">
+                    <StackPanel>
+                        <TextBlock Text="输入寄存器地址，逗号分隔（如：0x0100,0x0101,0x0102）"
+                                   Style="{StaticResource HintText}" Margin="0,0,0,4"/>
+                        <TextBox Text="{Binding RecordRegistersInput, UpdateSourceTrigger=PropertyChanged}"
+                                 FontFamily="{StaticResource FontMono}"/>
                     </StackPanel>
                 </GroupBox>
 
+                <GroupBox DockPanel.Dock="Top" Header="使用说明">
+                    <TextBlock TextWrapping="Wrap" Style="{StaticResource HintText}" LineHeight="20">
+                        <Run FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}">带载测试流程：</Run>
+                        <LineBreak/>
+                        <Run>1. 勾选顶部「启用 Modbus RTU 带载测试」</Run>
+                        <LineBreak/>
+                        <Run>2. 配置串口参数并连接设备，加载负载序列 CSV</Run>
+                        <LineBreak/>
+                        <Run>3. 切换到「耐久测试」页面，点击「开始测试」</Run>
+                        <LineBreak/>
+                        <Run>4. 程序按 CSV 顺序逐步设定负载并运行对应时间</Run>
+                        <LineBreak/>
+                        <Run>5. 每到采集间隔，同步读取记录寄存器值写入 CSV</Run>
+                        <LineBreak/>
+                        <Run>6. 全部步骤完成后测试自动结束</Run>
+                    </TextBlock>
+                </GroupBox>
+
             </DockPanel>
+            </ScrollViewer>
         </Grid>
     </DockPanel>
 </UserControl>

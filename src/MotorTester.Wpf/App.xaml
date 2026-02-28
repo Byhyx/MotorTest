@@ -3,12 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:converters="clr-namespace:MotorTester.Wpf.Converters">
     <Application.Resources>
-        <converters:BoolToVisibilityConverter x:Key="BoolToVisConverter"/>
-        <converters:InverseBoolConverter      x:Key="InverseBoolConverter"/>
-        <!-- 参数当前值单元格样式：可编辑行加粗显示 -->
-        <Style x:Key="ParamValueStyle" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="Consolas"/>
-            <Setter Property="Foreground" Value="#1565C0"/>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/IndustrialFlat.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <converters:BoolToVisibilityConverter x:Key="BoolToVisConverter"/>
+            <converters:InverseBoolConverter      x:Key="InverseBoolConverter"/>
+            <Style x:Key="ParamValueStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Consolas"/>
+                <Setter Property="Foreground" Value="#0066CC"/>
+            </Style>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

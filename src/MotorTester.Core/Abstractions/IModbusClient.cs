@@ -21,6 +21,9 @@ public interface IModbusClient
 
     /// <summary>写多个寄存器 FC16</summary>
     Task WriteRegistersAsync(byte slaveId, ushort startAddress, ushort[] values, CancellationToken ct = default);
+
+    /// <summary>发送原始字节串（不封装协议，不等待响应）</summary>
+    Task SendRawAsync(byte[] data, CancellationToken ct = default);
 }
 
 public class ModbusConfig

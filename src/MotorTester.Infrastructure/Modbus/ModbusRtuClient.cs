@@ -109,6 +109,18 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
         finally { _lock.Release(); }
     }
 
+    public async Task SendRawAsync(byte[] data, CancellationToken ct = default)
+    {
+        EnsureConnected();
+        await _lock.WaitAsync(ct);
+        try
+        {
+            _port!.DiscardInBuffer();
+            _port.Write(data, 0, data.Length);
+        }
+        finally { _lock.Release(); }
+    }
+
     // ── 内部实现 ─────────────────────────────────────────────────────────────
 
     private async Task<ushort[]> ReadRegistersAsync(byte fc, byte slaveId, ushort startAddress, ushort count, CancellationToken ct)

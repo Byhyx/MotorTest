@@ -34,6 +34,12 @@ public partial class App : Application
         sc.AddSingleton<IUiDispatcher, WpfDispatcher>();
         sc.AddSingleton<IMotorControllerFactory, MotorControllerFactory>();
         sc.AddSingleton<IModbusClient, ModbusRtuClient>();
+        // PowerCycleViewModel 使用独立的 Modbus 实例，避免与测功机设置共用串口
+        sc.AddSingleton<PowerCycleViewModel>(sp => new PowerCycleViewModel(
+            sp.GetRequiredService<IMotorControllerFactory>(),
+            sp.GetRequiredService<ICanOpenRouter>(),
+            new ModbusRtuClient(),
+            sp.GetRequiredService<IUiDispatcher>()));
         sc.AddSingleton<ConnectionViewModel>();
         sc.AddSingleton<RawFrameMonitorViewModel>();
         sc.AddSingleton<CanOpenDiagViewModel>();

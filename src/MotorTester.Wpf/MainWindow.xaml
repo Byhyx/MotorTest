@@ -44,6 +44,9 @@
             <TabItem Header="测功机设置">
                 <views:ModbusView DataContext="{Binding Modbus}"/>
             </TabItem>
+            <TabItem Header="上下电测试">
+                <views:PowerCycleView DataContext="{Binding PowerCycle}"/>
+            </TabItem>
         </TabControl>
 
         <!-- 状态栏 -->

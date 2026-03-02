@@ -13,6 +13,7 @@ public partial class MainViewModel : ObservableObject
     public TrendChartViewModel      TrendChart      { get; }
     public TestSequenceViewModel    TestSequence    { get; }
     public ModbusViewModel          Modbus          { get; }
+    public PowerCycleViewModel      PowerCycle      { get; }
 
     public MainViewModel(
         ConnectionViewModel connection,
@@ -22,7 +23,8 @@ public partial class MainViewModel : ObservableObject
         ParameterViewModel parameter,
         TrendChartViewModel trendChart,
         TestSequenceViewModel testSequence,
-        ModbusViewModel modbus)
+        ModbusViewModel modbus,
+        PowerCycleViewModel powerCycle)
     {
         Connection      = connection;
         RawFrameMonitor = rawFrameMonitor;
@@ -32,6 +34,7 @@ public partial class MainViewModel : ObservableObject
         TrendChart      = trendChart;
         TestSequence    = testSequence;
         Modbus          = modbus;
+        PowerCycle      = powerCycle;
 
         CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
     }

@@ -22,22 +22,34 @@ public partial class CanOpenDiagView : UserControl
         };
         _refreshTimer.Start();
 
-        Loaded   += (_, _) => SubscribeExport();
-        Unloaded += (_, _) => UnsubscribeExport();
+        Loaded   += (_, _) => SubscribeEvents();
+        Unloaded += (_, _) => UnsubscribeEvents();
     }
 
     private CanOpenDiagViewModel? DiagVm =>
         (DataContext as MainViewModel)?.CanOpenDiag;
 
-    private void SubscribeExport()
+    private RawFrameMonitorViewModel? RawFrameVm =>
+        (DataContext as MainViewModel)?.RawFrameMonitor;
+
+    private void SubscribeEvents()
     {
-        if (DiagVm is { } vm) vm.ExportLogRequested -= OnExportLog;
-        if (DiagVm is { } vm2) vm2.ExportLogRequested += OnExportLog;
+        if (DiagVm is { } vm)
+        {
+            vm.ExportLogRequested -= OnExportLog;
+            vm.ExportLogRequested += OnExportLog;
+        }
+        if (RawFrameVm is { } vm2)
+        {
+            vm2.SaveFileDialogRequested -= OnSaveFileDialogRequested;
+            vm2.SaveFileDialogRequested += OnSaveFileDialogRequested;
+        }
     }
 
-    private void UnsubscribeExport()
+    private void UnsubscribeEvents()
     {
         if (DiagVm is { } vm) vm.ExportLogRequested -= OnExportLog;
+        if (RawFrameVm is { } vm2) vm2.SaveFileDialogRequested -= OnSaveFileDialogRequested;
     }
 
     private static void OnExportLog(string text)
@@ -50,5 +62,19 @@ public partial class CanOpenDiagView : UserControl
         };
         if (dlg.ShowDialog() == true)
             File.WriteAllText(dlg.FileName, text);
+    }
+
+    private void OnSaveFileDialogRequested()
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "选择保存文件",
+            Filter = "CSV文件|*.csv",
+            FileName = $"raw_frames_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
+        };
+        if (dlg.ShowDialog() == true)
+            RawFrameVm?.SetSaveFilePath(dlg.FileName);
+        else
+            RawFrameVm?.SetSaveFilePath(null);
     }
 }

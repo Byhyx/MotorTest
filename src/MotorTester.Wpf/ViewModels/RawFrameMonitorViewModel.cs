@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
@@ -21,8 +22,14 @@ public partial class RawFrameMonitorViewModel : ObservableObject
     [ObservableProperty] private string _sendId = "601";
     [ObservableProperty] private string _sendData = "40 60 60 00 00 00 00 00";
     [ObservableProperty] private bool _isCapturing = false;
+    [ObservableProperty] private bool _isSavingToFile = false;
+    [ObservableProperty] private string _saveFilePath = "";
+
+    private StreamWriter? _csvWriter;
 
     public ObservableCollection<FrameItem> Frames { get; } = new();
+
+    public event Action? SaveFileDialogRequested;
 
     public RawFrameMonitorViewModel(ICanBus canBus)
     {
@@ -33,8 +40,11 @@ public partial class RawFrameMonitorViewModel : ObservableObject
     private void OnFrameReceived(CanFrame frame)
     {
         if (!IsCapturing) return;
+        var item = new FrameItem(DateTime.Now, "RX", frame.Id, frame.Data);
         lock (_pendingLock)
-            _pendingFrames.Enqueue(new FrameItem(DateTime.Now, "RX", frame.Id, frame.Data));
+            _pendingFrames.Enqueue(item);
+        if (IsSavingToFile && _csvWriter != null)
+            WriteToCsv(item);
     }
 
     /// <summary>
@@ -78,6 +88,8 @@ public partial class RawFrameMonitorViewModel : ObservableObject
             var item = new FrameItem(DateTime.Now, "TX", id, data);
             if (Frames.Count >= MaxDisplayCount) Frames.RemoveAt(0);
             Frames.Add(item);
+            if (IsSavingToFile && _csvWriter != null)
+                WriteToCsv(item);
         }
         catch { /* 格式错误忽略 */ }
     }
@@ -97,6 +109,60 @@ public partial class RawFrameMonitorViewModel : ObservableObject
     {
         Frames.Clear();
         lock (_pendingLock) _pendingFrames.Clear();
+    }
+
+    public void SetSaveFilePath(string? path)
+    {
+        SaveFilePath = path ?? "";
+        CloseCsvWriter();
+        if (string.IsNullOrEmpty(path))
+        {
+            IsSavingToFile = false;
+        }
+        else if (IsSavingToFile)
+        {
+            OpenCsvWriter();
+        }
+    }
+
+    partial void OnIsSavingToFileChanged(bool value)
+    {
+        if (value)
+        {
+            SaveFileDialogRequested?.Invoke();
+        }
+        else
+        {
+            CloseCsvWriter();
+        }
+    }
+
+    private void OpenCsvWriter()
+    {
+        try
+        {
+            _csvWriter = new StreamWriter(SaveFilePath, append: true, System.Text.Encoding.UTF8);
+            if (new FileInfo(SaveFilePath).Length == 0)
+                _csvWriter.WriteLine("时间戳,方向,帧ID,数据");
+        }
+        catch { _csvWriter = null; }
+    }
+
+    private void CloseCsvWriter()
+    {
+        _csvWriter?.Flush();
+        _csvWriter?.Dispose();
+        _csvWriter = null;
+    }
+
+    private void WriteToCsv(FrameItem item)
+    {
+        try
+        {
+            _csvWriter?.WriteLine($"{item.TimestampStr},{item.Direction},{item.IdStr},{item.DataStr}");
+            _csvWriter?.Flush();
+        }
+        catch { /* 忽略写入错误 */ }
     }
 }
 

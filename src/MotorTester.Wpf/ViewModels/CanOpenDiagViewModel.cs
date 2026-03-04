@@ -16,7 +16,14 @@ public partial class NodeStateItem : ObservableObject
 
     partial void OnStateChanged(NmtState value)
     {
-        StateText  = value.ToString();
+        StateText  = value switch
+        {
+            NmtState.Operational    => "运行节点",
+            NmtState.PreOperational => "预操作",
+            NmtState.Stopped        => "停止节点",
+            NmtState.Initializing   => "未激活",
+            _                       => "未知"
+        };
         StateColor = value switch
         {
             NmtState.Operational    => "#2E7D32",
@@ -35,6 +42,7 @@ public partial class CanOpenDiagViewModel : ObservableObject
     private readonly INodeManager  _nodeManager;
     private readonly IUiDispatcher _dispatcher;
     private readonly INodeWorkspaceManager _workspaceManager;
+    private readonly ICanBus _canBus;
 
     // --- NMT ---
     [ObservableProperty] private string _nmtNodeId = "1";
@@ -71,13 +79,15 @@ public partial class CanOpenDiagViewModel : ObservableObject
         ISdoClient sdo,
         INodeManager nodeManager,
         IUiDispatcher dispatcher,
-        INodeWorkspaceManager workspaceManager)
+        INodeWorkspaceManager workspaceManager,
+        ICanBus canBus)
     {
         _nmt         = nmt;
         _sdo         = sdo;
         _nodeManager = nodeManager;
         _dispatcher  = dispatcher;
         _workspaceManager = workspaceManager;
+        _canBus = canBus;
 
         _nmt.NodeStateChanged      += OnNodeStateChanged;
         _nodeManager.NodeTimeout   += nodeId => AppendMonitorLog($"[超时] 节点 0x{nodeId:X2}");
@@ -100,6 +110,13 @@ public partial class CanOpenDiagViewModel : ObservableObject
 
     [RelayCommand]
     private void SendNmtResetComm() => SendNmt(NmtCommand.ResetCommunication);
+
+    [RelayCommand]
+    private void SendActivateMotor()
+    {
+        if (!TryParseHexByte(NmtNodeId, out byte nodeId)) return;
+        _canBus.Send(new CanFrame(nodeId, new byte[] { 0x10, 0x10 }));
+    }
 
     [RelayCommand]
     private async Task StopNodeAsync()

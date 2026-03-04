@@ -10,11 +10,67 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="8"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="8"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
+        <!-- ══ 连接控制 ══ -->
+        <Border Grid.Row="0" Background="{StaticResource BgCard}"
+                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                CornerRadius="3" Padding="10,8">
+            <StackPanel Orientation="Horizontal" DataContext="{Binding Connection}">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="设备" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox Width="56" SelectedIndex="{Binding DeviceIndex}">
+                        <ComboBoxItem Content="0"/>
+                        <ComboBoxItem Content="1"/>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="通道" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox Width="64" SelectedIndex="{Binding Channel}">
+                        <ComboBoxItem Content="CH0"/>
+                        <ComboBoxItem Content="CH1"/>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="波特率" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox Width="96" ItemsSource="{Binding BaudRates}"
+                              SelectedItem="{Binding SelectedBaudRate}"/>
+                </StackPanel>
+                <Separator Width="1" Height="20" Margin="0,0,16,0"
+                           Background="{StaticResource BorderDefault}"/>
+                <Button Content="连接" Command="{Binding ConnectCommand}"
+                        Style="{StaticResource BtnPrimary}"
+                        Width="64" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                <Button Content="断开" Command="{Binding DisconnectCommand}"
+                        Style="{StaticResource BtnDanger}"
+                        Width="64" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="8" Height="8" Margin="0,0,6,0">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{StaticResource ColorDanger}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                        <Setter Property="Fill" Value="{StaticResource ColorSuccess}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock Text="{Binding StatusText}"
+                               Foreground="{StaticResource TextSecondary}"
+                               FontSize="{StaticResource FontSizeBase}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch"/>
+
         <!-- ══ 上半：NMT 命令 + SDO 工具 ══ -->
-        <Grid Grid.Row="0">
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="300"/>
                 <ColumnDefinition Width="6"/>
@@ -32,23 +88,27 @@
                         <TextBlock Text="0=广播" Style="{StaticResource LabelText}" Margin="6,0,0,0"/>
                     </StackPanel>
                     <UniformGrid Rows="2" Columns="3">
-                        <Button Content="Start"    Command="{Binding SendNmtStartCommand}"
+                        <Button Content="启动"    Command="{Binding SendNmtStartCommand}"
                                 Style="{StaticResource BtnSuccess}" Margin="0,0,3,3"/>
-                        <Button Content="Stop"     Command="{Binding SendNmtStopCommand}"
+                        <Button Content="停止"     Command="{Binding SendNmtStopCommand}"
                                 Style="{StaticResource BtnDanger}" Margin="0,0,3,3"/>
-                        <Button Content="Pre-Op"   Command="{Binding SendNmtPreOpCommand}"
+                        <Button Content="预操作"   Command="{Binding SendNmtPreOpCommand}"
                                 Style="{StaticResource BtnSecondary}" Margin="0,0,0,3"/>
-                        <Button Content="Reset"    Command="{Binding SendNmtResetCommand}"
+                        <Button Content="复位"    Command="{Binding SendNmtResetCommand}"
                                 Style="{StaticResource BtnWarning}" Margin="0,0,3,0"/>
-                        <Button Content="Rst Comm" Command="{Binding SendNmtResetCommCommand}"
+                        <Button Content="复位通信" Command="{Binding SendNmtResetCommCommand}"
                                 Style="{StaticResource BtnGhost}" Margin="0,0,3,0"/>
+                        <Button Content="激活电机" Command="{Binding SendActivateMotorCommand}"
+                                Style="{StaticResource BtnPrimary}" Margin="0,0,0,0"/>
                     </UniformGrid>
                     <Separator Margin="0,8"/>
                     <TextBlock Text="主控停止" Style="{StaticResource FieldLabel}" Margin="0,4,0,4"/>
-                    <Button Content="停止节点" Command="{Binding StopNodeCommand}"
-                            Style="{StaticResource BtnDanger}" Margin="0,0,0,4"/>
-                    <Button Content="全局急停" Command="{Binding StopAllCommand}"
-                            Style="{StaticResource BtnDanger}"/>
+                    <UniformGrid Rows="1" Columns="2">
+                        <Button Content="停止节点" Command="{Binding StopNodeCommand}"
+                                Style="{StaticResource BtnDanger}" Margin="0,0,4,0"/>
+                        <Button Content="全局急停" Command="{Binding StopAllCommand}"
+                                Style="{StaticResource BtnDanger}"/>
+                    </UniformGrid>
                 </StackPanel>
             </GroupBox>
 
@@ -88,10 +148,10 @@
             </GroupBox>
         </Grid>
 
-        <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch"/>
+        <GridSplitter Grid.Row="3" Height="8" HorizontalAlignment="Stretch"/>
 
         <!-- ══ 下半：左侧监控面板 + 右侧原始帧 ══ -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="280"/>
                 <ColumnDefinition Width="6"/>
@@ -197,7 +257,8 @@
                                    Foreground="{Binding RxDrop, Converter={StaticResource DropCountToColorConverter}}"
                                    Margin="0,0,12,0"/>
                         <Button Content="清空" Command="{Binding ClearFramesCommand}"
-                                Style="{StaticResource BtnGhost}" Width="52"/>
+                                Style="{StaticResource BtnGhost}" Width="52" Margin="0,0,8,0"/>
+                        <CheckBox Content="保存" IsChecked="{Binding IsSavingToFile}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
 

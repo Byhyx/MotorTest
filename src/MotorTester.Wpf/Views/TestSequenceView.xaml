@@ -69,6 +69,35 @@
                 </StackPanel>
             </Border>
 
+            <!-- 电机控制 -->
+            <GroupBox DockPanel.Dock="Top" Header="电机控制" Margin="0,6,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="50"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="状态" VerticalAlignment="Center"/>
+                        <Border Grid.Column="1" Background="{Binding MotorStateColor}"
+                                CornerRadius="3" Padding="6,3">
+                            <TextBlock Text="{Binding MotorStateText}"
+                                       Foreground="White" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" FontSize="12"/>
+                        </Border>
+                    </Grid>
+                    <UniformGrid Columns="2" Rows="2">
+                        <Button Content="使能" Style="{StaticResource BtnSuccess}"
+                                Command="{Binding EnableCommand}" Margin="0,0,2,2" Padding="6,4"/>
+                        <Button Content="去使能" Style="{StaticResource BtnWarning}"
+                                Command="{Binding DisableCommand}" Margin="2,0,0,2" Padding="6,4"/>
+                        <Button Content="快速停机" Style="{StaticResource BtnDanger}"
+                                Command="{Binding QuickStopCommand}" Margin="0,2,2,0" Padding="6,4"/>
+                        <Button Content="复位" Style="{StaticResource BtnSecondary}"
+                                Command="{Binding FaultResetCommand}" Margin="2,2,0,0" Padding="6,4"/>
+                    </UniformGrid>
+                </StackPanel>
+            </GroupBox>
+
         </DockPanel>
 
         <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch"/>

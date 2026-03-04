@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
+using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -9,7 +10,9 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 {
     private readonly IMotorControllerFactory _factory;
     private readonly IUiDispatcher _dispatcher;
+    private readonly INodeCommandBroker _broker;
     private IMotorController? _motor;
+    private byte _nodeId = 1;
 
     // ── 节点配置 ────────────────────────────────────────────
     [ObservableProperty] private string _nodeIdInput  = "1";
@@ -57,6 +60,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         {
             try
             {
+                if (!TryAcquireWrite("MotorControl.SetMode", out var writeLease))
+                    return;
+
+                using var _ = writeLease;
                 bool ok = await _motor.SetModeAsync(item.Key);
                 AppendLog(ok ? $"模式已切换: {item.Value}" : $"模式切换失败: {item.Value}");
             }
@@ -83,6 +90,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _velCycleLoops     = "0";
     [ObservableProperty] private bool   _isVelCycleRunning;
     private VelocityCycleEngine? _velCycleEngine;
+    private IDisposable? _velCycleLease;
 
     // ── 控制输入：位置往复模式 ───────────────────────────────
     [ObservableProperty] private string _positionA           = "10000";
@@ -94,6 +102,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _cycleDecelMs        = "200";
     [ObservableProperty] private bool   _isCycleRunning;
     private PositionCycleEngine? _cycleEngine;
+    private IDisposable? _positionCycleLease;
 
     // ── 控制输入：力矩模式 ───────────────────────────────────
     [ObservableProperty] private string _targetTorque = "500";
@@ -111,10 +120,14 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         new(Cia402Mode.ProfilePosition, "位置模式 (Profile Position)"),
     ];
 
-    public MotorControlViewModel(IMotorControllerFactory factory, IUiDispatcher dispatcher)
+    public MotorControlViewModel(
+        IMotorControllerFactory factory,
+        IUiDispatcher dispatcher,
+        INodeCommandBroker broker)
     {
         _factory    = factory;
         _dispatcher = dispatcher;
+        _broker     = broker;
         ApplyNodeId();
     }
 
@@ -136,7 +149,13 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     /// <summary>由外部（MainViewModel）统一设置节点 ID</summary>
     public void SetNodeId(byte nodeId)
     {
+        _nodeId = nodeId;
         NodeIdInput = nodeId.ToString();
+        _velCycleEngine?.Stop();
+        _cycleEngine?.Stop();
+        IsVelCycleRunning = false;
+        IsCycleRunning = false;
+        ReleaseCycleLeases();
 
         if (_motor is not null)
         {
@@ -163,6 +182,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task ConfigureTpdoAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.ConfigureTpdo", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         AppendLog("正在配置 TPDO 映射...");
         bool ok = await _motor.ConfigureTpdoAsync();
         AppendLog(ok ? "TPDO 配置完成，实时数据将自动更新" : "TPDO 配置失败，请检查节点状态");
@@ -174,6 +197,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task EnableAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.Enable", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         AppendLog("正在使能...");
         AppendLog(await _motor.EnableAsync() ? "使能成功" : "使能失败");
     }
@@ -182,6 +209,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task DisableAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.Disable", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         AppendLog("正在去使能...");
         AppendLog(await _motor.DisableAsync() ? "去使能成功" : "去使能失败");
     }
@@ -190,6 +221,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task FaultResetAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.FaultReset", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         AppendLog("故障复位...");
         AppendLog(await _motor.FaultResetAsync() ? "复位成功" : "复位失败");
     }
@@ -198,6 +233,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task QuickStopAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.QuickStop", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         AppendLog("快速停止...");
         AppendLog(await _motor.QuickStopAsync() ? "快速停止已发送" : "快速停止失败");
     }
@@ -208,6 +247,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task SetVelParamsAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.SetVelParams", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         if (!int.TryParse(VelAccelMs, out int accel) || accel < 0) { AppendLog("加速时间无效"); return; }
         if (!int.TryParse(VelDecelMs, out int decel) || decel < 0) { AppendLog("减速时间无效"); return; }
         bool r1 = await _motor.SetVelocityAccelAsync(accel);
@@ -219,6 +262,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task RunAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.Run", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         if (!int.TryParse(TargetVelocity, out int rpm)) { AppendLog("速度值无效"); return; }
         bool ok = await _motor.SetVelocityAsync(rpm);
         AppendLog(ok ? $"速度指令已发送: {rpm} rpm" : "速度指令失败");
@@ -228,6 +275,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task RunReverseAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.RunReverse", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         if (!int.TryParse(TargetVelocity, out int rpm)) { AppendLog("速度值无效"); return; }
         bool ok = await _motor.SetVelocityAsync(-rpm);
         AppendLog(ok ? $"反转指令已发送: {-rpm} rpm" : "反转指令失败");
@@ -237,6 +288,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task StopAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.Stop", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         AppendLog(await _motor.StopAsync() ? "停止指令已发送" : "停止指令失败");
     }
 
@@ -246,6 +301,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task JogForwardAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.JogForward", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         if (!int.TryParse(TargetVelocity, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
         await _motor.SetModeAsync(Cia402Mode.ProfileVelocity);
         await _motor.SetVelocityAsync(rpm);
@@ -255,6 +314,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task JogReverseAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.JogReverse", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         if (!int.TryParse(TargetVelocity, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
         await _motor.SetModeAsync(Cia402Mode.ProfileVelocity);
         await _motor.SetVelocityAsync(-rpm);
@@ -264,6 +327,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task JogStopAsync()
     {
         if (_motor is null) return;
+        if (!TryAcquireWrite("MotorControl.JogStop", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         await _motor.StopAsync();
     }
 
@@ -273,18 +340,37 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private void StartVelCycle()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (IsVelCycleRunning) { AppendLog("速度循环已在运行中"); return; }
         if (!int.TryParse(TargetVelocity,    out int rpm)    || rpm <= 0)   { AppendLog("循环速度无效（>0）"); return; }
         if (!int.TryParse(VelCycleForwardMs, out int fwdMs)  || fwdMs <= 0) { AppendLog("正转时间无效（>0）"); return; }
         if (!int.TryParse(VelCycleReverseMs, out int revMs)  || revMs <= 0) { AppendLog("反转时间无效（>0）"); return; }
         if (!int.TryParse(VelCycleStopMs,    out int stopMs) || stopMs < 0) { AppendLog("停止时间无效（≥0）"); return; }
         if (!int.TryParse(VelCycleLoops,     out int loops)  || loops < 0)  { AppendLog("循环次数无效（≥0）"); return; }
 
-        _velCycleEngine?.Dispose();
-        _velCycleEngine = new VelocityCycleEngine((v, ct) => _motor.SetVelocityAsync(v, ct), () => ActualVelocity);
-        _velCycleEngine.StatusChanged += msg => AppendLog(msg);
-        _velCycleEngine.Completed     += () => _dispatcher.Invoke(() => IsVelCycleRunning = false);
-        _velCycleEngine.Start(rpm, fwdMs, revMs, stopMs, loops);
-        IsVelCycleRunning = true;
+        if (!TryAcquireWrite("MotorControl.VelocityCycle", out var cycleLease))
+            return;
+
+        ReleaseVelCycleLease();
+        _velCycleLease = cycleLease;
+
+        try
+        {
+            _velCycleEngine?.Dispose();
+            _velCycleEngine = new VelocityCycleEngine((v, ct) => _motor.SetVelocityAsync(v, ct), () => ActualVelocity);
+            _velCycleEngine.StatusChanged += msg => AppendLog(msg);
+            _velCycleEngine.Completed += () => _dispatcher.Invoke(() =>
+            {
+                IsVelCycleRunning = false;
+                ReleaseVelCycleLease();
+            });
+            _velCycleEngine.Start(rpm, fwdMs, revMs, stopMs, loops);
+            IsVelCycleRunning = true;
+        }
+        catch
+        {
+            ReleaseVelCycleLease();
+            throw;
+        }
     }
 
     [RelayCommand]
@@ -294,7 +380,19 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         IsVelCycleRunning = false;
         if (_motor is not null)
             await _motor.StopAsync();
+        ReleaseVelCycleLease();
         AppendLog("正反转循环已停止");
+    }
+
+    public async Task StopAllCyclesAsync()
+    {
+        if (IsVelCycleRunning)
+            await StopVelCycleAsync();
+        if (_cycleEngine?.IsRunning == true)
+        {
+            _cycleEngine.Stop();
+            ReleasePositionCycleLease();
+        }
     }
 
     // ── 回零模式命令 ─────────────────────────────────────────
@@ -303,6 +401,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task HomingBlockingAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.HomingBlocking", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         AppendLog("堵转回零启动，等待完成（最多 30s）...");
         bool ok = await _motor.HomingBlockingAsync();
         AppendLog(ok ? "堵转回零完成，原点已设定" : "堵转回零失败或超时");
@@ -312,6 +414,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task HomingSetCurrentAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.HomingSetCurrent", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         AppendLog("记录当前位置为原点...");
         bool ok = await _motor.HomingSetCurrentAsync();
         AppendLog(ok ? "当前位置已设为原点（0x6064=0）" : "设置原点失败");
@@ -323,6 +429,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private void StartPositionCycle()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (IsCycleRunning) { AppendLog("位置往复已在运行中"); return; }
         if (!int.TryParse(PositionA,           out int posA))  { AppendLog("位置 A 无效"); return; }
         if (!int.TryParse(PositionB,           out int posB))  { AppendLog("位置 B 无效"); return; }
         if (!int.TryParse(PositionWindow,      out int win))   { AppendLog("到位误差无效"); return; }
@@ -331,21 +438,39 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         if (!int.TryParse(CycleAccelMs,        out int accel) || accel < 0){ AppendLog("加速时间无效（≥0，0=不修改）"); return; }
         if (!int.TryParse(CycleDecelMs,        out int decel) || decel < 0){ AppendLog("减速时间无效（≥0，0=不修改）"); return; }
 
-        _cycleEngine?.Dispose();
-        _cycleEngine = new PositionCycleEngine(
-            (pos, ct) => _motor.SetPositionAsync(pos, ct),
-            (rpm, ct) => _motor.SetProfileVelocityAsync(rpm, ct),
-            (ms,  ct) => _motor.SetProfileAccelAsync(ms, ct),
-            (ms,  ct) => _motor.SetProfileDecelAsync(ms, ct),
-            () => UserPosition,
-            () => ActualVelocity);
+        if (!TryAcquireWrite("MotorControl.PositionCycle", out var cycleLease))
+            return;
 
-        _cycleEngine.StatusChanged += msg => AppendLog(msg);
-        _cycleEngine.Completed     += () => _dispatcher.Invoke(() => IsCycleRunning = false);
-        _cycleEngine.Start(posA, posB, win, loops, vel, accel, decel);
-        IsCycleRunning = true;
-        AppendLog($"往复运动启动 A={posA} B={posB} 误差={win} 循环={(loops == 0 ? "∞" : loops)} " +
-                  $"速度={(vel > 0 ? vel + "rpm" : "不变")} 加速={(accel > 0 ? accel + "ms" : "不变")} 减速={(decel > 0 ? decel + "ms" : "不变")}");
+        ReleasePositionCycleLease();
+        _positionCycleLease = cycleLease;
+
+        try
+        {
+            _cycleEngine?.Dispose();
+            _cycleEngine = new PositionCycleEngine(
+                (pos, ct) => _motor.SetPositionAsync(pos, ct),
+                (rpm, ct) => _motor.SetProfileVelocityAsync(rpm, ct),
+                (ms,  ct) => _motor.SetProfileAccelAsync(ms, ct),
+                (ms,  ct) => _motor.SetProfileDecelAsync(ms, ct),
+                () => UserPosition,
+                () => ActualVelocity);
+
+            _cycleEngine.StatusChanged += msg => AppendLog(msg);
+            _cycleEngine.Completed += () => _dispatcher.Invoke(() =>
+            {
+                IsCycleRunning = false;
+                ReleasePositionCycleLease();
+            });
+            _cycleEngine.Start(posA, posB, win, loops, vel, accel, decel);
+            IsCycleRunning = true;
+            AppendLog($"往复运动启动 A={posA} B={posB} 误差={win} 循环={(loops == 0 ? "∞" : loops)} " +
+                      $"速度={(vel > 0 ? vel + "rpm" : "不变")} 加速={(accel > 0 ? accel + "ms" : "不变")} 减速={(decel > 0 ? decel + "ms" : "不变")}");
+        }
+        catch
+        {
+            ReleasePositionCycleLease();
+            throw;
+        }
     }
 
     [RelayCommand]
@@ -353,6 +478,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     {
         _cycleEngine?.Stop();
         IsCycleRunning = false;
+        ReleasePositionCycleLease();
         AppendLog("往复运动已停止");
     }
 
@@ -362,6 +488,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task SetTorqueAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.SetTorque", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         if (!short.TryParse(TargetTorque, out short torque)) { AppendLog("转矩值无效（范围 -32768~32767）"); return; }
         bool ok = await _motor.SetTorqueAsync(torque);
         AppendLog(ok ? $"转矩指令已发送: {torque} (×0.1%)" : "转矩指令失败");
@@ -371,6 +501,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task SetTorqueParamsAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!TryAcquireWrite("MotorControl.SetTorqueParams", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         if (!int.TryParse(MaxSpeedRpm, out int maxRpm)) { AppendLog("最大速度无效"); return; }
         if (!int.TryParse(AccelMs,     out int accel))  { AppendLog("加减速时间无效"); return; }
         bool r1 = await _motor.SetTorqueMaxSpeedAsync(maxRpm);
@@ -439,6 +573,38 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         ActualModeText = "-"; UserPosition = 0;
     }
 
+    private bool TryAcquireWrite(string owner, out IDisposable lease)
+    {
+        lease = null!;
+        if (_broker.TryAcquire(_nodeId, NodeTaskKind.Write, owner, out var rawLease) && rawLease is not null)
+        {
+            lease = rawLease;
+            return true;
+        }
+
+        var busyOwner = _broker.GetOwner(_nodeId, NodeTaskKind.Write);
+        AppendLog(TaskLogger.FormatAcquireFailed(_nodeId, owner, NodeTaskKind.Write, busyOwner));
+        return false;
+    }
+
+    private void ReleaseVelCycleLease()
+    {
+        _velCycleLease?.Dispose();
+        _velCycleLease = null;
+    }
+
+    private void ReleasePositionCycleLease()
+    {
+        _positionCycleLease?.Dispose();
+        _positionCycleLease = null;
+    }
+
+    private void ReleaseCycleLeases()
+    {
+        ReleaseVelCycleLease();
+        ReleasePositionCycleLease();
+    }
+
     public event Action<string>? ExportLogRequested;
 
     [RelayCommand]
@@ -459,6 +625,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     {
         _cycleEngine?.Dispose();
         _velCycleEngine?.Dispose();
+        ReleaseCycleLeases();
         if (_motor is not null)
         {
             _motor.StateChanged -= OnStateChanged;

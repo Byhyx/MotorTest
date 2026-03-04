@@ -16,12 +16,13 @@
         <!-- ══ 上半：NMT 命令 + SDO 工具 ══ -->
         <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="210"/>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="6"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
             <!-- NMT 命令 -->
-            <GroupBox Grid.Column="0" Header="NMT 命令" Margin="0,0,6,0"
+            <GroupBox Grid.Column="0" Header="NMT 命令"
                       DataContext="{Binding CanOpenDiag}">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -40,13 +41,19 @@
                         <Button Content="Reset"    Command="{Binding SendNmtResetCommand}"
                                 Style="{StaticResource BtnWarning}" Margin="0,0,3,0"/>
                         <Button Content="Rst Comm" Command="{Binding SendNmtResetCommCommand}"
-                                Style="{StaticResource BtnGhost}" Width="78"/>
+                                Style="{StaticResource BtnGhost}" Margin="0,0,3,0"/>
                     </UniformGrid>
+                    <Separator Margin="0,8"/>
+                    <TextBlock Text="主控停止" Style="{StaticResource FieldLabel}" Margin="0,4,0,4"/>
+                    <Button Content="停止节点" Command="{Binding StopNodeCommand}"
+                            Style="{StaticResource BtnDanger}" Margin="0,0,0,4"/>
+                    <Button Content="全局急停" Command="{Binding StopAllCommand}"
+                            Style="{StaticResource BtnDanger}"/>
                 </StackPanel>
             </GroupBox>
 
             <!-- SDO 读写工具 -->
-            <GroupBox Grid.Column="1" Header="SDO 读写工具"
+            <GroupBox Grid.Column="2" Header="SDO 读写工具"
                       DataContext="{Binding CanOpenDiag}">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -86,7 +93,7 @@
         <!-- ══ 下半：左侧监控面板 + 右侧原始帧 ══ -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220"/>
+                <ColumnDefinition Width="280"/>
                 <ColumnDefinition Width="6"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -98,7 +105,7 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <GroupBox Grid.Row="0" Margin="0,0,-29,6" DataContext="{Binding CanOpenDiag}">
+                <GroupBox Grid.Row="0" Margin="0,0,0,6" DataContext="{Binding CanOpenDiag}">
                     <GroupBox.Header>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="心跳监控" VerticalAlignment="Center"/>
@@ -129,7 +136,7 @@
                     </StackPanel>
                 </GroupBox>
 
-                <GroupBox Grid.Row="1" Header="节点状态" DataContext="{Binding CanOpenDiag}" Margin="0,0,-29,6">
+                <GroupBox Grid.Row="1" Header="节点状态" DataContext="{Binding CanOpenDiag}" Margin="0,0,0,0">
                     <DataGrid ItemsSource="{Binding NodeStates}"
                               AutoGenerateColumns="False" IsReadOnly="True"
                               CanUserResizeRows="False" RowHeight="22"
@@ -156,10 +163,10 @@
                 </GroupBox>
             </Grid>
 
-            <GridSplitter Grid.Column="2" Width="6" HorizontalAlignment="Stretch" Margin="23,0,485,0"/>
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch"/>
 
             <!-- 右侧：原始帧监控 -->
-            <Grid Grid.Column="2" DataContext="{Binding RawFrameMonitor}" Margin="29,0,-29,0">
+            <Grid Grid.Column="2" DataContext="{Binding RawFrameMonitor}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="5*"/>

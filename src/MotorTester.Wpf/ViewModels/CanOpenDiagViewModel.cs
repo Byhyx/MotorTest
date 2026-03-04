@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
+using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -33,6 +34,7 @@ public partial class CanOpenDiagViewModel : ObservableObject
     private readonly ISdoClient    _sdo;
     private readonly INodeManager  _nodeManager;
     private readonly IUiDispatcher _dispatcher;
+    private readonly INodeWorkspaceManager _workspaceManager;
 
     // --- NMT ---
     [ObservableProperty] private string _nmtNodeId = "1";
@@ -40,6 +42,7 @@ public partial class CanOpenDiagViewModel : ObservableObject
 
     /// <summary>NMT 节点 ID 变化时广播（已解析为 byte，0 表示无效）</summary>
     public event Action<byte>? ActiveNodeIdChanged;
+    public event Action<byte>? NodeDiscovered;
 
     partial void OnNmtNodeIdChanged(string value)
     {
@@ -63,12 +66,18 @@ public partial class CanOpenDiagViewModel : ObservableObject
     [ObservableProperty] private string _sdoWriteData = "";
     [ObservableProperty] private string _sdoResult  = "";
 
-    public CanOpenDiagViewModel(INmtService nmt, ISdoClient sdo, INodeManager nodeManager, IUiDispatcher dispatcher)
+    public CanOpenDiagViewModel(
+        INmtService nmt,
+        ISdoClient sdo,
+        INodeManager nodeManager,
+        IUiDispatcher dispatcher,
+        INodeWorkspaceManager workspaceManager)
     {
         _nmt         = nmt;
         _sdo         = sdo;
         _nodeManager = nodeManager;
         _dispatcher  = dispatcher;
+        _workspaceManager = workspaceManager;
 
         _nmt.NodeStateChanged      += OnNodeStateChanged;
         _nodeManager.NodeTimeout   += nodeId => AppendMonitorLog($"[超时] 节点 0x{nodeId:X2}");
@@ -91,6 +100,21 @@ public partial class CanOpenDiagViewModel : ObservableObject
 
     [RelayCommand]
     private void SendNmtResetComm() => SendNmt(NmtCommand.ResetCommunication);
+
+    [RelayCommand]
+    private async Task StopNodeAsync()
+    {
+        if (!TryParseHexByte(NmtNodeId, out byte nodeId)) return;
+        await _workspaceManager.StopNodeAsync(nodeId);
+        AppendMonitorLog(TaskLogger.FormatMasterStop(nodeId));
+    }
+
+    [RelayCommand]
+    private async Task StopAllAsync()
+    {
+        await _workspaceManager.StopAllAsync();
+        AppendMonitorLog(TaskLogger.FormatGlobalStop());
+    }
 
     private void SendNmt(NmtCommand cmd)
     {
@@ -157,6 +181,7 @@ public partial class CanOpenDiagViewModel : ObservableObject
             {
                 item = new NodeStateItem { NodeId = nodeId };
                 NodeStates.Add(item);
+                NodeDiscovered?.Invoke(nodeId);
             }
             item.State = state;
         });

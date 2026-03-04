@@ -5,6 +5,7 @@ using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
 using MotorTester.Core.Settings;
 using MotorTester.Core.TestSequence;
+using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -15,9 +16,12 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher           _dispatcher;
     private readonly IModbusClient           _modbus;
     private readonly ModbusViewModel         _modbusVm;
+    private readonly INodeCommandBroker      _broker;
 
     private IMotorController?    _motor;
     private TestSequenceEngine?  _engine;
+    private IDisposable?         _testLease;
+    private byte                 _nodeId = 1;
 
     // ── 节点配置 ────────────────────────────────────────────
     [ObservableProperty] private string _nodeIdInput = "1";
@@ -76,18 +80,24 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool   _hasAlarm;
     [ObservableProperty] private string _alarmText = "";
 
+    // ── 电机状态 ─────────────────────────────────────────────
+    [ObservableProperty] private string _motorStateText  = "Unknown";
+    [ObservableProperty] private string _motorStateColor = "#888888";
+
     public TestSequenceViewModel(
         IMotorControllerFactory factory,
         ISettingsService settings,
         IUiDispatcher dispatcher,
         IModbusClient modbus,
-        ModbusViewModel modbusVm)
+        ModbusViewModel modbusVm,
+        INodeCommandBroker broker)
     {
         _factory    = factory;
         _settings   = settings;
         _dispatcher = dispatcher;
         _modbus     = modbus;
         _modbusVm   = modbusVm;
+        _broker     = broker;
 
         LoadSettings();
     }
@@ -128,6 +138,10 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private bool SetNode(byte nodeId)
     {
         if (nodeId == 0) return false;
+        _nodeId = nodeId;
+        ReleaseWriteLease();
+        if (_motor is not null)
+            _motor.StateChanged -= OnMotorStateChangedFromDevice;
         DisposeEngine();
         _motor = _factory.Create(nodeId);
         ActiveNodeId = $"节点 0x{nodeId:X2}";
@@ -163,6 +177,16 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _dispatcher.Invoke(() =>
         {
             MotorState = state;
+            (MotorStateText, MotorStateColor) = state switch
+            {
+                Cia402State.Fault              => ("Fault", "#E74C3C"),
+                Cia402State.SwitchOnDisabled   => ("Disabled", "#95A5A6"),
+                Cia402State.ReadyToSwitchOn    => ("Ready", "#F39C12"),
+                Cia402State.SwitchedOn         => ("SwitchedOn", "#3498DB"),
+                Cia402State.OperationEnabled   => ("Enabled", "#27AE60"),
+                Cia402State.QuickStopActive    => ("QuickStop", "#E67E22"),
+                _                              => ("Unknown", "#888888")
+            };
         });
     }
 
@@ -202,52 +226,65 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private void StartTest()
     {
         if (_motor is null) return;
+        if (!TryAcquireWrite("TestSequence.Run", out var writeLease))
+            return;
 
-        SaveSettings();
+        ReleaseWriteLease();
+        _testLease = writeLease;
 
-        var config = new TestConfig
+        try
         {
-            Mode              = SelectedMode,
-            VelocityRpm       = VelocityRpm,
-            ForwardMs         = ForwardMs,
-            ReverseMs         = ReverseMs,
-            VelStopMs         = VelStopMs,
-            PositionA         = PositionA,
-            PositionB         = PositionB,
-            PositionWindow    = PositionWindow,
-            ProfileVelocity   = ProfileVelocity,
-            AccelMs           = AccelMs,
-            DecelMs           = DecelMs,
-            TargetTorque      = TargetTorque,
-            TorqueMaxSpeed    = TorqueMaxSpeed,
-            TorqueRampMs      = TorqueRampMs,
-            StopTimeS         = StopTimeS,
-            LoopCount         = LoopCount,
-            CurrentThreshold  = CurrentThreshold,
-            TorqueThreshold   = TorqueThreshold,
-            TemperatureThreshold = TemperatureThreshold,
-            VoltageMinThreshold  = VoltageMinThreshold,
-            VoltageMaxThreshold  = VoltageMaxThreshold,
-            CollectionTimeS   = CollectionTimeS,
-            RecordFilePath    = IsRecordEnabled ? BuildRecordPath() : string.Empty,
-            ModbusEnabled     = _modbusVm.IsModbusEnabled && _modbusVm.LoadSteps.Count > 0,
-            ModbusSlaveId     = _modbusVm.SlaveId,
-            LoadSteps         = _modbusVm.IsModbusEnabled ? [.. _modbusVm.LoadSteps] : [],
-            ModbusRecordRegisters = _modbusVm.IsModbusEnabled ? _modbusVm.GetRecordRegisters() : [],
-        };
+            SaveSettings();
 
-        _engine = new TestSequenceEngine(_motor, _modbusVm.IsModbusEnabled ? _modbus : null);
-        _engine.StateChanged += OnEngineStateChanged;
-        _engine.ThresholdExceeded += OnThresholdExceeded;
-        _engine.Start(config);
+            var config = new TestConfig
+            {
+                Mode              = SelectedMode,
+                VelocityRpm       = VelocityRpm,
+                ForwardMs         = ForwardMs,
+                ReverseMs         = ReverseMs,
+                VelStopMs         = VelStopMs,
+                PositionA         = PositionA,
+                PositionB         = PositionB,
+                PositionWindow    = PositionWindow,
+                ProfileVelocity   = ProfileVelocity,
+                AccelMs           = AccelMs,
+                DecelMs           = DecelMs,
+                TargetTorque      = TargetTorque,
+                TorqueMaxSpeed    = TorqueMaxSpeed,
+                TorqueRampMs      = TorqueRampMs,
+                StopTimeS         = StopTimeS,
+                LoopCount         = LoopCount,
+                CurrentThreshold  = CurrentThreshold,
+                TorqueThreshold   = TorqueThreshold,
+                TemperatureThreshold = TemperatureThreshold,
+                VoltageMinThreshold  = VoltageMinThreshold,
+                VoltageMaxThreshold  = VoltageMaxThreshold,
+                CollectionTimeS   = CollectionTimeS,
+                RecordFilePath    = IsRecordEnabled ? BuildRecordPath() : string.Empty,
+                ModbusEnabled     = _modbusVm.IsModbusEnabled && _modbusVm.LoadSteps.Count > 0,
+                ModbusSlaveId     = _modbusVm.SlaveId,
+                LoadSteps         = _modbusVm.IsModbusEnabled ? [.. _modbusVm.LoadSteps] : [],
+                ModbusRecordRegisters = _modbusVm.IsModbusEnabled ? _modbusVm.GetRecordRegisters() : [],
+            };
 
-        IsRunning = true;
-        HasAlarm = false;
-        AlarmText = "";
-        StartTestCommand.NotifyCanExecuteChanged();
-        StopTestCommand.NotifyCanExecuteChanged();
-        ExportConfigCommand.NotifyCanExecuteChanged();
-        ImportConfigCommand.NotifyCanExecuteChanged();
+            _engine = new TestSequenceEngine(_motor, _modbusVm.IsModbusEnabled ? _modbus : null);
+            _engine.StateChanged += OnEngineStateChanged;
+            _engine.ThresholdExceeded += OnThresholdExceeded;
+            _engine.Start(config);
+
+            IsRunning = true;
+            HasAlarm = false;
+            AlarmText = "";
+            StartTestCommand.NotifyCanExecuteChanged();
+            StopTestCommand.NotifyCanExecuteChanged();
+            ExportConfigCommand.NotifyCanExecuteChanged();
+            ImportConfigCommand.NotifyCanExecuteChanged();
+        }
+        catch
+        {
+            ReleaseWriteLease();
+            throw;
+        }
     }
 
     private bool CanStart() => !IsRunning && _motor is not null;
@@ -255,10 +292,24 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanStop))]
     private void StopTest()
     {
-        _engine?.Stop();
+        if (_engine is null)
+        {
+            ReleaseWriteLease();
+            IsRunning = false;
+            return;
+        }
+
+        _engine.Stop();
     }
 
     private bool CanStop() => IsRunning;
+
+    public Task StopAsync()
+    {
+        if (IsRunning)
+            StopTest();
+        return Task.CompletedTask;
+    }
 
     // ── 引擎事件回调 ─────────────────────────────────────────
 
@@ -287,6 +338,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                     PhaseProgress = 0;
                     ProgressText  = "";
                     IsRunning    = false;
+                    ReleaseWriteLease();
                     StartTestCommand.NotifyCanExecuteChanged();
                     StopTestCommand.NotifyCanExecuteChanged();
                     ExportConfigCommand.NotifyCanExecuteChanged();
@@ -447,12 +499,34 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _engine.ThresholdExceeded -= OnThresholdExceeded;
         _engine.Dispose();
         _engine = null;
+        ReleaseWriteLease();
+    }
+
+    private bool TryAcquireWrite(string owner, out IDisposable lease)
+    {
+        lease = null!;
+        if (_broker.TryAcquire(_nodeId, NodeTaskKind.Write, owner, out var rawLease) && rawLease is not null)
+        {
+            lease = rawLease;
+            return true;
+        }
+
+        var busyOwner = _broker.GetOwner(_nodeId, NodeTaskKind.Write);
+        StateText = TaskLogger.FormatAcquireFailed(_nodeId, owner, NodeTaskKind.Write, busyOwner);
+        return false;
+    }
+
+    private void ReleaseWriteLease()
+    {
+        _testLease?.Dispose();
+        _testLease = null;
     }
 
     public void Dispose()
     {
         if (_motor is not null)
             _motor.StateChanged -= OnMotorStateChangedFromDevice;
+        ReleaseWriteLease();
         DisposeEngine();
     }
 }

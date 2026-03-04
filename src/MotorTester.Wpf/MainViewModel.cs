@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MotorTester.Wpf.ViewModels;
 
@@ -5,45 +6,40 @@ namespace MotorTester.Wpf;
 
 public partial class MainViewModel : ObservableObject
 {
-    public ConnectionViewModel      Connection      { get; }
+    private readonly INodeWorkspaceManager _workspaceManager;
+
+    public ConnectionViewModel Connection { get; }
     public RawFrameMonitorViewModel RawFrameMonitor { get; }
-    public CanOpenDiagViewModel     CanOpenDiag     { get; }
-    public MotorControlViewModel    MotorControl    { get; }
-    public ParameterViewModel       Parameter       { get; }
-    public TrendChartViewModel      TrendChart      { get; }
-    public TestSequenceViewModel    TestSequence    { get; }
-    public ModbusViewModel          Modbus          { get; }
-    public PowerCycleViewModel      PowerCycle      { get; }
+    public CanOpenDiagViewModel CanOpenDiag { get; }
+
+    public ObservableCollection<NodeWorkspaceViewModel> Workspaces => _workspaceManager.Workspaces;
+
+    [ObservableProperty] private NodeWorkspaceViewModel? _selectedWorkspace;
 
     public MainViewModel(
         ConnectionViewModel connection,
         RawFrameMonitorViewModel rawFrameMonitor,
         CanOpenDiagViewModel canOpenDiag,
-        MotorControlViewModel motorControl,
-        ParameterViewModel parameter,
-        TrendChartViewModel trendChart,
-        TestSequenceViewModel testSequence,
-        ModbusViewModel modbus,
-        PowerCycleViewModel powerCycle)
+        INodeWorkspaceManager workspaceManager)
     {
-        Connection      = connection;
+        Connection = connection;
         RawFrameMonitor = rawFrameMonitor;
-        CanOpenDiag     = canOpenDiag;
-        MotorControl    = motorControl;
-        Parameter       = parameter;
-        TrendChart      = trendChart;
-        TestSequence    = testSequence;
-        Modbus          = modbus;
-        PowerCycle      = powerCycle;
+        CanOpenDiag = canOpenDiag;
+        _workspaceManager = workspaceManager;
 
         CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
+        CanOpenDiag.NodeDiscovered += OnNodeDiscovered;
+
+        SelectedWorkspace = _workspaceManager.GetOrAdd(1);
+    }
+
+    private void OnNodeDiscovered(byte nodeId)
+    {
+        _workspaceManager.GetOrAdd(nodeId);
     }
 
     private void OnActiveNodeIdChanged(byte nodeId)
     {
-        MotorControl.SetNodeId(nodeId);
-        Parameter.SetNodeId(nodeId);
-        TrendChart.SetNodeId(nodeId);
-        TestSequence.SetNodeId(nodeId);
+        SelectedWorkspace = _workspaceManager.GetOrAdd(nodeId);
     }
 }

@@ -3,12 +3,13 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:MotorTester.Wpf.Views"
         xmlns:converters="clr-namespace:MotorTester.Wpf.Converters"
-        Title="电机测试软件" Height="700" Width="1100" MinHeight="560" MinWidth="860"
+        Title="电机测试软件" Height="760" Width="1200" MinHeight="620" MinWidth="960"
         Background="{StaticResource BgPage}"
         FontFamily="{StaticResource FontUI}">
     <Window.Resources>
         <converters:DropCountToColorConverter x:Key="DropCountToColorConverter"/>
     </Window.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -16,7 +17,6 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 顶部连接栏 -->
         <Border Grid.Row="0"
                 Background="{StaticResource BgTopBar}"
                 BorderBrush="{StaticResource BorderLight}"
@@ -24,32 +24,48 @@
             <views:ConnectionView DataContext="{Binding Connection}" Margin="8,0"/>
         </Border>
 
-        <!-- Tab 主内容区 -->
         <TabControl Grid.Row="1" Margin="0,0,0,24" Grid.RowSpan="2">
             <TabItem Header="源数据帧诊断">
-                <views:CanOpenDiagView DataContext="{Binding}" Loaded="CanOpenDiagView_Loaded"/>
+                <views:CanOpenDiagView DataContext="{Binding}"/>
             </TabItem>
-            <TabItem Header="电机控制">
-                <views:MotorControlView DataContext="{Binding MotorControl}"/>
-            </TabItem>
-            <TabItem Header="参数管理">
-                <views:ParameterView DataContext="{Binding Parameter}"/>
-            </TabItem>
-            <TabItem Header="趋势图表">
-                <views:TrendChartView DataContext="{Binding TrendChart}"/>
-            </TabItem>
-            <TabItem Header="耐久测试">
-                <views:TestSequenceView DataContext="{Binding TestSequence}"/>
-            </TabItem>
-            <TabItem Header="测功机设置">
-                <views:ModbusView DataContext="{Binding Modbus}"/>
-            </TabItem>
-            <TabItem Header="上下电测试">
-                <views:PowerCycleView DataContext="{Binding PowerCycle}"/>
+
+            <TabItem Header="节点工作区">
+                <TabControl ItemsSource="{Binding Workspaces}"
+                            SelectedItem="{Binding SelectedWorkspace, Mode=TwoWay}">
+                    <TabControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Header}"/>
+                        </DataTemplate>
+                    </TabControl.ItemTemplate>
+
+                    <TabControl.ContentTemplate>
+                        <DataTemplate>
+                            <TabControl>
+                                <TabItem Header="电机控制">
+                                    <views:MotorControlView DataContext="{Binding MotorControl}"/>
+                                </TabItem>
+                                <TabItem Header="参数管理">
+                                    <views:ParameterView DataContext="{Binding Parameter}"/>
+                                </TabItem>
+                                <TabItem Header="趋势图表">
+                                    <views:TrendChartView DataContext="{Binding TrendChart}"/>
+                                </TabItem>
+                                <TabItem Header="耐久测试">
+                                    <views:TestSequenceView DataContext="{Binding TestSequence}"/>
+                                </TabItem>
+                                <TabItem Header="测功机设置">
+                                    <views:ModbusView DataContext="{Binding Modbus}"/>
+                                </TabItem>
+                                <TabItem Header="上下电测试">
+                                    <views:PowerCycleView DataContext="{Binding PowerCycle}"/>
+                                </TabItem>
+                            </TabControl>
+                        </DataTemplate>
+                    </TabControl.ContentTemplate>
+                </TabControl>
             </TabItem>
         </TabControl>
 
-        <!-- 状态栏 -->
         <StatusBar Grid.Row="2">
             <StatusBar.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -57,7 +73,7 @@
                 </ItemsPanelTemplate>
             </StatusBar.ItemsPanel>
             <StatusBarItem DockPanel.Dock="Right" Padding="12,0">
-                <TextBlock Text="{Binding MotorControl.FirmwareVersion, Mode=OneWay}"
+                <TextBlock Text="{Binding SelectedWorkspace.MotorControl.FirmwareVersion, Mode=OneWay}"
                            Foreground="#A8B8CC"/>
             </StatusBarItem>
             <StatusBarItem Padding="12,0">

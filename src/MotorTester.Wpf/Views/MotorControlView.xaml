@@ -4,431 +4,444 @@
      xmlns:converters="clr-namespace:MotorTester.Wpf.Converters"
      xmlns:proto="clr-namespace:MotorTester.Core.Protocols;assembly=MotorTester.Core"
      Background="{StaticResource BgPage}">
-  <UserControl.Resources>
-      <converters:AlarmCodeToColorConverter x:Key="AlarmColorConverter"/>
-      <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
-      <converters:ModeToVisibilityConverter x:Key="ModeVisConverter"/>
-  </UserControl.Resources>
+    <UserControl.Resources>
+        <converters:AlarmCodeToColorConverter x:Key="AlarmColorConverter"/>
+        <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
+        <converters:ModeToVisibilityConverter x:Key="ModeVisConverter"/>
+    </UserControl.Resources>
 
-  <Grid Margin="8">
-      <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="*"/>
-          <RowDefinition Height="180"/>
-      </Grid.RowDefinitions>
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="180"/>
+        </Grid.RowDefinitions>
 
-      <!-- ══ 顶部工具栏 ══ -->
-      <Border Grid.Row="0" Background="{StaticResource BgCard}"
+        <!-- ══ 顶部工具栏 ══ -->
+        <Border Grid.Row="0" Background="{StaticResource BgCard}"
               BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
               CornerRadius="3" Padding="10,7" Margin="0,0,0,6">
-          <Grid>
-              <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="1"/>
-                  <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="1"/>
-                  <ColumnDefinition Width="*"/>
-              </Grid.ColumnDefinitions>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="1"/>
+                    <ColumnDefinition Width="202.667"/>
+                    <ColumnDefinition Width="73.333"/>
+                    <ColumnDefinition Width="1"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
 
-              <!-- 节点 + 状态 -->
-              <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                  <TextBlock Text="节点" Style="{StaticResource FieldLabel}"/>
-                  <TextBlock Text="{Binding ActiveNodeId}"
+                <!-- 节点 + 状态 -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="节点" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="{Binding ActiveNodeId}"
                              FontFamily="{StaticResource FontMono}" FontSize="14" FontWeight="Bold"
                              Foreground="{StaticResource AccentBlue}" Margin="0,0,12,0"
                              ToolTip="在「CANopen 诊断」Tab 的 NMT 命令中修改节点 ID"/>
-                  <Border CornerRadius="2" Padding="8,3">
-                      <Border.Background>
-                          <SolidColorBrush Color="{Binding StateColor}"/>
-                      </Border.Background>
-                      <TextBlock Text="{Binding StateText}"
+                    <Border CornerRadius="2" Padding="8,3">
+                        <Border.Background>
+                            <SolidColorBrush Color="{Binding StateColor}"/>
+                        </Border.Background>
+                        <TextBlock Text="{Binding StateText}"
                                  Foreground="White" FontWeight="Bold"
                                  FontFamily="{StaticResource FontMono}" FontSize="12"/>
-                  </Border>
-                  <TextBlock Text="{Binding StatusWordText}"
+                    </Border>
+                    <TextBlock Text="{Binding StatusWordText}"
                              FontFamily="{StaticResource FontMono}" FontSize="11"
                              Foreground="{StaticResource TextSecondary}" Margin="8,0,0,0"/>
-              </StackPanel>
+                </StackPanel>
 
-              <Rectangle Grid.Column="1" Width="1" Fill="{StaticResource BorderLight}" Margin="0,2"/>
+                <Rectangle Grid.Column="1" Width="1" Fill="{StaticResource BorderLight}" Margin="0,2,0,2"/>
 
-              <!-- 状态机按钮 -->
-              <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0">
-                  <Button Content="使能"   Command="{Binding EnableCommand}"
+                <!-- 状态机按钮 -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,12,0" Grid.ColumnSpan="2">
+                    <Button Content="使能"   Command="{Binding EnableCommand}"
                           Style="{StaticResource BtnSuccess}" Width="60" Margin="0,0,4,0"/>
-                  <Button Content="去使能" Command="{Binding DisableCommand}"
-                          Style="{StaticResource BtnWarning}" Width="60" Margin="0,0,4,0"/>
-                  <Button Content="快停"   Command="{Binding QuickStopCommand}"
-                          Style="{StaticResource BtnDanger}" Width="60" Margin="0,0,4,0"/>
-                  <Button Content="复位"   Command="{Binding FaultResetCommand}"
-                          Style="{StaticResource BtnSecondary}" Width="60"/>
-              </StackPanel>
+                    <Button Content="去使能" Command="{Binding DisableCommand}"
+                          Style="{StaticResource BtnWarning}" Width="62" Margin="0,0,4,0"/>
+                    <Button Content="快停"   Command="{Binding QuickStopCommand}"
+                          Style="{StaticResource BtnDanger}" Width="54" Margin="0,0,4,0"/>
+                    <Button Content="复位"   Command="{Binding FaultResetCommand}"
+                          Style="{StaticResource BtnSecondary}" Width="56"/>
+                </StackPanel>
 
-              <Rectangle Grid.Column="3" Width="1" Fill="{StaticResource BorderLight}" Margin="0,2"/>
+                <Rectangle Grid.Column="4" Width="1" Fill="{StaticResource BorderLight}" Margin="0,2,0,2"/>
 
-              <!-- 模式选择 + TPDO -->
-              <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
-                  <TextBlock Text="操作模式" Style="{StaticResource FieldLabel}"/>
-                  <ComboBox ItemsSource="{Binding AvailableModes}"
+                <!-- 模式选择 + TPDO -->
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="操作模式" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox ItemsSource="{Binding AvailableModes}"
                             SelectedIndex="{Binding SelectedModeIndex}"
-                            DisplayMemberPath="Value" Width="140" Margin="0,0,8,0"/>
-                  <Button Content="配置 TPDO" Command="{Binding ConfigureTpdoCommand}"
+                            DisplayMemberPath="Value" Width="185" Margin="0,0,8,0"/>
+                    <Button Content="配置 TPDO" Command="{Binding ConfigureTpdoCommand}"
                           Style="{StaticResource BtnSecondary}" Width="110"
                           ToolTip="每次连接新设备后执行一次，配置 4 路 TPDO 实时数据映射"/>
-              </StackPanel>
-          </Grid>
-      </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
 
-      <!-- ══ 中部：左控制 + 右监控 ══ -->
-      <Grid Grid.Row="1" Margin="0,0,0,6">
-          <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="320"/>
-              <ColumnDefinition Width="8"/>
-              <ColumnDefinition Width="*"/>
-          </Grid.ColumnDefinitions>
+        <!-- ══ 中部：左控制 + 右监控 ══ -->
+        <Grid Grid.Row="1" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="320"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-          <!-- 左：模式控制面板 -->
-          <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
-              <StackPanel>
+            <!-- 左：模式控制面板 -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
 
-                  <!-- ══ 速度模式 ══ -->
-                  <StackPanel Visibility="{Binding SelectedModeKey, Converter={StaticResource ModeVisConverter}, ConverterParameter=ProfileVelocity}">
-                      <GroupBox Header="速度控制">
-                          <StackPanel>
-                              <!-- 公共参数：速度 + 加减速 -->
-                              <Grid Margin="0,0,0,6">
-                                  <Grid.ColumnDefinitions>
-                                      <ColumnDefinition Width="*"/>
-                                      <ColumnDefinition Width="*"/>
-                                      <ColumnDefinition Width="56"/>
-                                  </Grid.ColumnDefinitions>
-                                  <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
-                                      <TextBlock Text="加速" Style="{StaticResource FieldLabel}" ToolTip="0x6083 ms"/>
-                                      <TextBox Text="{Binding VelAccelMs, UpdateSourceTrigger=PropertyChanged}" Width="68"/>
-                                      <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                  </StackPanel>
-                                  <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,4,0">
-                                      <TextBlock Text="减速" Style="{StaticResource FieldLabel}" ToolTip="0x6084 ms"/>
-                                      <TextBox Text="{Binding VelDecelMs, UpdateSourceTrigger=PropertyChanged}" Width="68"/>
-                                      <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                  </StackPanel>
-                                  <Button Grid.Column="2" Content="写入" Command="{Binding SetVelParamsCommand}" Style="{StaticResource BtnSecondary}"/>
-                              </Grid>
-                              <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                  <TextBlock Text="速度" Style="{StaticResource FieldLabel}" Width="36"/>
-                                  <TextBox Text="{Binding TargetVelocity, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
-                                  <TextBlock Text="rpm" Style="{StaticResource UnitSuffix}"/>
-                              </StackPanel>
+                    <!-- ══ 速度模式 ══ -->
+                    <StackPanel Visibility="{Binding SelectedModeKey, Converter={StaticResource ModeVisConverter}, ConverterParameter=ProfileVelocity}">
+                        <GroupBox Header="速度控制">
+                            <StackPanel>
+                                <!-- 公共参数：速度 + 加减速 -->
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="56"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
+                                        <TextBlock Text="加速" Style="{StaticResource FieldLabel}" ToolTip="0x6083 ms"/>
+                                        <TextBox Text="{Binding VelAccelMs, UpdateSourceTrigger=PropertyChanged}" Width="68"/>
+                                        <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,4,0">
+                                        <TextBlock Text="减速" Style="{StaticResource FieldLabel}" ToolTip="0x6084 ms"/>
+                                        <TextBox Text="{Binding VelDecelMs, UpdateSourceTrigger=PropertyChanged}" Width="68"/>
+                                        <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Content="写入" Command="{Binding SetVelParamsCommand}" Style="{StaticResource BtnSecondary}"/>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="速度" Style="{StaticResource FieldLabel}" Width="36"/>
+                                    <TextBox Text="{Binding TargetVelocity, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
+                                    <TextBlock Text="rpm" Style="{StaticResource UnitSuffix}"/>
+                                </StackPanel>
 
-                              <!-- 子模式选择 -->
-                              <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                  <RadioButton Content="直接控制" Margin="0,0,12,0"
+                                <!-- 子模式选择 -->
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <RadioButton Content="直接控制" Margin="0,0,12,0"
                                                IsChecked="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Direct, Mode=TwoWay}"/>
-                                  <RadioButton Content="JOG 点动" Margin="0,0,12,0"
+                                    <RadioButton Content="JOG 点动" Margin="0,0,12,0"
                                                IsChecked="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Jog, Mode=TwoWay}"/>
-                                  <RadioButton Content="正反转循环"
+                                    <RadioButton Content="正反转循环"
                                                IsChecked="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Cycle, Mode=TwoWay}"/>
-                              </StackPanel>
+                                </StackPanel>
 
-                              <!-- 直接控制 -->
-                              <UniformGrid Rows="1" Columns="3"
+                                <!-- 直接控制 -->
+                                <UniformGrid Rows="1" Columns="3"
                                            Visibility="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Direct}">
-                                  <Button Content="▶ 正转" Command="{Binding RunCommand}" Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"/>
-                                  <Button Content="◀ 反转" Command="{Binding RunReverseCommand}" Style="{StaticResource BtnWarning}" Margin="0,0,4,0"/>
-                                  <Button Content="■ 停止" Command="{Binding StopCommand}" Style="{StaticResource BtnDanger}"/>
-                              </UniformGrid>
+                                    <Button Content="▶ 正转" Command="{Binding RunCommand}" Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"/>
+                                    <Button Content="◀ 反转" Command="{Binding RunReverseCommand}" Style="{StaticResource BtnWarning}" Margin="0,0,4,0"/>
+                                    <Button Content="■ 停止" Command="{Binding StopCommand}" Style="{StaticResource BtnDanger}"/>
+                                </UniformGrid>
 
-                              <!-- JOG 点动 -->
-                              <UniformGrid Rows="1" Columns="2"
+                                <!-- JOG 点动 -->
+                                <UniformGrid Rows="1" Columns="2"
                                            Visibility="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Jog}">
-                                  <Button Content="▶ 正转" Margin="0,0,4,0" Style="{StaticResource BtnSuccess}"
+                                    <Button Content="▶ 正转" Margin="0,0,4,0" Style="{StaticResource BtnSuccess}"
                                           PreviewMouseLeftButtonDown="JogForward_MouseDown"
                                           PreviewMouseLeftButtonUp="JogForward_MouseUp"
                                           MouseLeave="Jog_MouseLeave" ToolTip="按住正转，松开停止"/>
-                                  <Button Content="◀ 反转" Style="{StaticResource BtnWarning}"
+                                    <Button Content="◀ 反转" Style="{StaticResource BtnWarning}"
                                           PreviewMouseLeftButtonDown="JogReverse_MouseDown"
                                           PreviewMouseLeftButtonUp="JogReverse_MouseUp"
                                           MouseLeave="Jog_MouseLeave" ToolTip="按住反转，松开停止"/>
-                              </UniformGrid>
+                                </UniformGrid>
 
-                              <!-- 正反转循环 -->
-                              <StackPanel Visibility="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Cycle}">
-                                  <Grid Margin="0,0,0,4">
-                                      <Grid.ColumnDefinitions>
-                                          <ColumnDefinition Width="*"/>
-                                          <ColumnDefinition Width="*"/>
-                                          <ColumnDefinition Width="*"/>
-                                          <ColumnDefinition Width="*"/>
-                                      </Grid.ColumnDefinitions>
-                                      <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,2,0">
-                                          <TextBlock Text="正转" Style="{StaticResource FieldLabel}" Width="28"/>
-                                          <TextBox Text="{Binding VelCycleForwardMs, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
-                                          <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                      </StackPanel>
-                                      <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,2,0">
-                                          <TextBlock Text="反转" Style="{StaticResource FieldLabel}" Width="28"/>
-                                          <TextBox Text="{Binding VelCycleReverseMs, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
-                                          <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                      </StackPanel>
-                                      <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,2,0">
-                                          <TextBlock Text="停止" Style="{StaticResource FieldLabel}" Width="28"/>
-                                          <TextBox Text="{Binding VelCycleStopMs, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
-                                          <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                      </StackPanel>
-                                      <StackPanel Grid.Column="3" Orientation="Horizontal">
-                                          <TextBlock Text="循环" Style="{StaticResource FieldLabel}" Width="28" ToolTip="0=无限"/>
-                                          <TextBox Text="{Binding VelCycleLoops, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
-                                      </StackPanel>
-                                  </Grid>
-                                  <UniformGrid Rows="1" Columns="2">
-                                      <Button Content="▶ 启动" Command="{Binding StartVelCycleCommand}" Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"
+                                <!-- 正反转循环 -->
+                                <StackPanel Visibility="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Cycle}">
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,2,0">
+                                            <TextBlock Text="正转" Style="{StaticResource FieldLabel}" Width="28"/>
+                                            <TextBox Text="{Binding VelCycleForwardMs, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
+                                            <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,2,0">
+                                            <TextBlock Text="反转" Style="{StaticResource FieldLabel}" Width="28"/>
+                                            <TextBox Text="{Binding VelCycleReverseMs, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
+                                            <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,2,0">
+                                            <TextBlock Text="停止" Style="{StaticResource FieldLabel}" Width="28"/>
+                                            <TextBox Text="{Binding VelCycleStopMs, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
+                                            <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                            <TextBlock Text="循环" Style="{StaticResource FieldLabel}" Width="28" ToolTip="0=无限"/>
+                                            <TextBox Text="{Binding VelCycleLoops, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <UniformGrid Rows="1" Columns="2">
+                                        <Button Content="▶ 启动" Command="{Binding StartVelCycleCommand}" Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"
                                               IsEnabled="{Binding IsVelCycleRunning, Converter={StaticResource InverseBoolConverter}}"/>
-                                      <Button Content="■ 停止" Command="{Binding StopVelCycleCommand}" Style="{StaticResource BtnDanger}"
+                                        <Button Content="■ 停止" Command="{Binding StopVelCycleCommand}" Style="{StaticResource BtnDanger}"
                                               IsEnabled="{Binding IsVelCycleRunning}"/>
-                                  </UniformGrid>
-                              </StackPanel>
-                          </StackPanel>
-                      </GroupBox>
-                  </StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
 
-                  <!-- ══ 位置模式 ══ -->
-                  <StackPanel Visibility="{Binding SelectedModeKey, Converter={StaticResource ModeVisConverter}, ConverterParameter=ProfilePosition}">
-                      <GroupBox Header="位置往复模式">
-                          <StackPanel>
-                              <Grid Margin="0,0,0,4">
-                                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                  <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
-                                      <TextBlock Text="位置A" Style="{StaticResource FieldLabel}" Width="60"/>
-                                      <TextBox Text="{Binding PositionA, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
-                                  </StackPanel>
-                                  <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                      <TextBlock Text="位置B" Style="{StaticResource FieldLabel}" Width="60"/>
-                                      <TextBox Text="{Binding PositionB, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
-                                  </StackPanel>
-                              </Grid>
-                              <Grid Margin="0,0,0,4">
-                                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                  <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
-                                      <TextBlock Text="误差" Style="{StaticResource FieldLabel}" Width="40" ToolTip="到位判断误差带 counts"/>
-                                      <TextBox Text="{Binding PositionWindow, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
-                                  </StackPanel>
-                                  <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                      <TextBlock Text="循环" Style="{StaticResource FieldLabel}" Width="40" ToolTip="0=无限"/>
-                                      <TextBox Text="{Binding LoopCount, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
-                                  </StackPanel>
-                              </Grid>
-                              <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                  <TextBlock Text="速度" Style="{StaticResource FieldLabel}" Width="40" ToolTip="0x6081；0=不修改"/>
-                                  <TextBox Text="{Binding CycleProfileVelocity, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
-                                  <TextBlock Text="rpm" Style="{StaticResource UnitSuffix}"/>
-                              </StackPanel>
-                              <Grid Margin="0,0,0,4">
-                                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                  <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
-                                      <TextBlock Text="加速" Style="{StaticResource FieldLabel}" Width="40" ToolTip="0x6083 ms；0=不修改"/>
-                                      <TextBox Text="{Binding CycleAccelMs, UpdateSourceTrigger=PropertyChanged}" Width="56"/>
-                                      <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                  </StackPanel>
-                                  <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                      <TextBlock Text="减速" Style="{StaticResource FieldLabel}" Width="40" ToolTip="0x6084 ms；0=不修改"/>
-                                      <TextBox Text="{Binding CycleDecelMs, UpdateSourceTrigger=PropertyChanged}" Width="56"/>
-                                      <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                  </StackPanel>
-                              </Grid>
-                              <UniformGrid Rows="1" Columns="2">
-                                  <Button Content="▶ 启动往复" Command="{Binding StartPositionCycleCommand}" Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"/>
-                                  <Button Content="■ 停止往复" Command="{Binding StopPositionCycleCommand}" Style="{StaticResource BtnDanger}"/>
-                              </UniformGrid>
-                              <TextBlock Text="单位: counts / rpm / ms；0 = 不修改驱动器当前设定" Style="{StaticResource HintText}" Margin="0,6,0,0"/>
-                          </StackPanel>
-                      </GroupBox>
-                  </StackPanel>
+                    <!-- ══ 位置模式 ══ -->
+                    <StackPanel Visibility="{Binding SelectedModeKey, Converter={StaticResource ModeVisConverter}, ConverterParameter=ProfilePosition}">
+                        <GroupBox Header="位置往复模式">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
+                                        <TextBlock Text="位置A" Style="{StaticResource FieldLabel}" Width="60"/>
+                                        <TextBox Text="{Binding PositionA, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBlock Text="位置B" Style="{StaticResource FieldLabel}" Width="60"/>
+                                        <TextBox Text="{Binding PositionB, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
+                                        <TextBlock Text="误差" Style="{StaticResource FieldLabel}" Width="40" ToolTip="到位判断误差带 counts"/>
+                                        <TextBox Text="{Binding PositionWindow, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBlock Text="循环" Style="{StaticResource FieldLabel}" Width="40" ToolTip="0=无限"/>
+                                        <TextBox Text="{Binding LoopCount, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <TextBlock Text="速度" Style="{StaticResource FieldLabel}" Width="40" ToolTip="0x6081；0=不修改"/>
+                                    <TextBox Text="{Binding CycleProfileVelocity, UpdateSourceTrigger=PropertyChanged}" Width="72"/>
+                                    <TextBlock Text="rpm" Style="{StaticResource UnitSuffix}"/>
+                                </StackPanel>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
+                                        <TextBlock Text="加速" Style="{StaticResource FieldLabel}" Width="40" ToolTip="0x6083 ms；0=不修改"/>
+                                        <TextBox Text="{Binding CycleAccelMs, UpdateSourceTrigger=PropertyChanged}" Width="56"/>
+                                        <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBlock Text="减速" Style="{StaticResource FieldLabel}" Width="40" ToolTip="0x6084 ms；0=不修改"/>
+                                        <TextBox Text="{Binding CycleDecelMs, UpdateSourceTrigger=PropertyChanged}" Width="56"/>
+                                        <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <UniformGrid Rows="1" Columns="2">
+                                    <Button Content="▶ 启动往复" Command="{Binding StartPositionCycleCommand}" Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"/>
+                                    <Button Content="■ 停止往复" Command="{Binding StopPositionCycleCommand}" Style="{StaticResource BtnDanger}"/>
+                                </UniformGrid>
+                                <TextBlock Text="单位: counts / rpm / ms；0 = 不修改驱动器当前设定" Style="{StaticResource HintText}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
 
-                  <!-- ══ 回零模式 ══ -->
-                  <StackPanel Visibility="{Binding SelectedModeKey, Converter={StaticResource ModeVisConverter}, ConverterParameter=Homing}">
-                      <GroupBox Header="回零模式">
-                          <StackPanel>
-                              <TextBlock Text="堵转回零：驱动器低速运行至堵转，自动设定原点（最多等待 30s）" Style="{StaticResource HintText}" Margin="0,0,0,6"/>
-                              <Button Content="堵转回零" Command="{Binding HomingBlockingCommand}" Style="{StaticResource BtnWarning}" Padding="0,5" Margin="0,0,0,10" ToolTip="0x6098=0x1F，轮询状态字 bit15"/>
-                              <TextBlock Text="记录当前位置：将当前位置设为原点（0x6064=0），立即完成" Style="{StaticResource HintText}" Margin="0,0,0,6"/>
-                              <Button Content="记录当前位置为原点" Command="{Binding HomingSetCurrentCommand}" Style="{StaticResource BtnSuccess}" Padding="0,5" ToolTip="0x6098=0x23"/>
-                          </StackPanel>
-                      </GroupBox>
-                  </StackPanel>
+                    <!-- ══ 回零模式 ══ -->
+                    <StackPanel Visibility="{Binding SelectedModeKey, Converter={StaticResource ModeVisConverter}, ConverterParameter=Homing}">
+                        <GroupBox Header="回零模式">
+                            <StackPanel>
+                                <TextBlock Text="堵转回零：驱动器低速运行至堵转，自动设定原点（最多等待 30s）" Style="{StaticResource HintText}" Margin="0,0,0,6"/>
+                                <Button Content="堵转回零" Command="{Binding HomingBlockingCommand}" Style="{StaticResource BtnWarning}" Padding="0,5" Margin="0,0,0,10" ToolTip="0x6098=0x1F，轮询状态字 bit15"/>
+                                <TextBlock Text="记录当前位置：将当前位置设为原点（0x6064=0），立即完成" Style="{StaticResource HintText}" Margin="0,0,0,6"/>
+                                <Button Content="记录当前位置为原点" Command="{Binding HomingSetCurrentCommand}" Style="{StaticResource BtnSuccess}" Padding="0,5" ToolTip="0x6098=0x23"/>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
 
-                  <!-- ══ 转矩模式 ══ -->
-                  <StackPanel Visibility="{Binding SelectedModeKey, Converter={StaticResource ModeVisConverter}, ConverterParameter=ProfileTorque}">
-                      <GroupBox Header="力矩控制">
-                          <StackPanel>
-                              <Grid Margin="0,0,0,4">
-                                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                  <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
-                                      <TextBlock Text="目标转矩" Style="{StaticResource FieldLabel}" Width="56"/>
-                                      <TextBox Text="{Binding TargetTorque, UpdateSourceTrigger=PropertyChanged}" Width="60" ToolTip="x0.1% 额定转矩，范围 -32768~32767"/>
-                                  </StackPanel>
-                                  <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                      <TextBlock Text="最大速度" Style="{StaticResource FieldLabel}" Width="56"/>
-                                      <TextBox Text="{Binding MaxSpeedRpm, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
-                                  </StackPanel>
-                              </Grid>
-                              <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                  <TextBlock Text="加减速时间" Style="{StaticResource FieldLabel}" Width="68"/>
-                                  <TextBox Text="{Binding AccelMs, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
-                                  <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                              </StackPanel>
-                              <UniformGrid Rows="1" Columns="2">
-                                  <Button Content="写入参数" Command="{Binding SetTorqueParamsCommand}" Style="{StaticResource BtnSecondary}" Margin="0,0,4,0"/>
-                                  <Button Content="发送转矩" Command="{Binding SetTorqueCommand}" Style="{StaticResource BtnPrimary}"/>
-                              </UniformGrid>
-                          </StackPanel>
-                      </GroupBox>
-                  </StackPanel>
+                    <!-- ══ 转矩模式 ══ -->
+                    <StackPanel Visibility="{Binding SelectedModeKey, Converter={StaticResource ModeVisConverter}, ConverterParameter=ProfileTorque}">
+                        <GroupBox Header="力矩控制">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,4,0">
+                                        <TextBlock Text="目标转矩" Style="{StaticResource FieldLabel}" Width="56"/>
+                                        <TextBox Text="{Binding TargetTorque, UpdateSourceTrigger=PropertyChanged}" Width="60" ToolTip="x0.1% 额定转矩，范围 -32768~32767"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBlock Text="最大速度" Style="{StaticResource FieldLabel}" Width="56"/>
+                                        <TextBox Text="{Binding MaxSpeedRpm, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock Text="加减速时间" Style="{StaticResource FieldLabel}" Width="68"/>
+                                    <TextBox Text="{Binding AccelMs, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
+                                    <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                </StackPanel>
+                                <UniformGrid Rows="1" Columns="2">
+                                    <Button Content="写入参数" Command="{Binding SetTorqueParamsCommand}" Style="{StaticResource BtnSecondary}" Margin="0,0,4,0"/>
+                                    <Button Content="发送转矩" Command="{Binding SetTorqueCommand}" Style="{StaticResource BtnPrimary}"/>
+                                </UniformGrid>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
 
-              </StackPanel>
-          </ScrollViewer>
+                </StackPanel>
+            </ScrollViewer>
 
-          <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch"/>
+            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch"/>
 
-          <!-- 右：实时监控（填满右侧） -->
-          <Border Grid.Column="2" Background="{StaticResource BgCard}"
+            <!-- 右：实时监控（填满右侧） -->
+            <Border Grid.Column="2" Background="{StaticResource BgCard}"
                   BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="3" Padding="12,10">
-              <Grid>
-                  <Grid.RowDefinitions>
-                      <RowDefinition Height="Auto"/>
-                      <RowDefinition Height="*"/>
-                  </Grid.RowDefinitions>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-                  <TextBlock Grid.Row="0" Text="实时监控" FontWeight="SemiBold"
+                    <TextBlock Grid.Row="0" Text="实时监控" FontWeight="SemiBold"
                              Foreground="{StaticResource TextSecondary}" FontSize="11" Margin="0,0,0,8"/>
 
-                  <!-- 4行×3列，均匀填满 -->
-                  <UniformGrid Grid.Row="1" Rows="4" Columns="3">
+                    <!-- 4行×3列，均匀填满 -->
+                    <UniformGrid Grid.Row="1" Rows="4" Columns="3">
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="实际速度" Style="{StaticResource LabelText}"/>
-                              <StackPanel Orientation="Horizontal">
-                                  <TextBlock Text="{Binding ActualVelocity}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueBlue}"/>
-                                  <TextBlock Text=" rpm" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
-                              </StackPanel>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="实际速度" Style="{StaticResource LabelText}"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding ActualVelocity}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueBlue}"/>
+                                    <TextBlock Text=" rpm" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="绝对位置" Style="{StaticResource LabelText}"/>
-                              <StackPanel Orientation="Horizontal">
-                                  <TextBlock Text="{Binding AbsolutePosition}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueGreen}"/>
-                                  <TextBlock Text=" cnt" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
-                              </StackPanel>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="绝对位置" Style="{StaticResource LabelText}"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding AbsolutePosition}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueGreen}"/>
+                                    <TextBlock Text=" cnt" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="电机转矩" Style="{StaticResource LabelText}"/>
-                              <TextBlock Text="{Binding ActualTorque}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValuePurple}"/>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="电机转矩" Style="{StaticResource LabelText}"/>
+                                <TextBlock Text="{Binding ActualTorque}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValuePurple}"/>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="实际电流" Style="{StaticResource LabelText}"/>
-                              <StackPanel Orientation="Horizontal">
-                                  <TextBlock Text="{Binding ActualCurrentText}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueOrange}"/>
-                                  <TextBlock Text=" A" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
-                              </StackPanel>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="实际电流" Style="{StaticResource LabelText}"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding ActualCurrentText}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueOrange}"/>
+                                    <TextBlock Text=" A" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="母线电压" Style="{StaticResource LabelText}"/>
-                              <TextBlock Text="{Binding BusVoltage}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueBlue}"/>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="母线电压" Style="{StaticResource LabelText}"/>
+                                <TextBlock Text="{Binding BusVoltage}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueBlue}"/>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="报警码" Style="{StaticResource LabelText}"/>
-                              <TextBlock Text="{Binding AlarmCodeText}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold"
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="报警码" Style="{StaticResource LabelText}"/>
+                                <TextBlock Text="{Binding AlarmCodeText}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold"
                                          Foreground="{Binding AlarmCodeText, Converter={StaticResource AlarmColorConverter}}"/>
-                          </StackPanel>
-                      </Border>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="线圈温度" Style="{StaticResource LabelText}"/>
-                              <StackPanel Orientation="Horizontal">
-                                  <TextBlock Text="{Binding CoilTemperature}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueRed}"/>
-                                  <TextBlock Text=" °C" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
-                              </StackPanel>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="线圈温度" Style="{StaticResource LabelText}"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding CoilTemperature}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueRed}"/>
+                                    <TextBlock Text=" °C" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="模块温度" Style="{StaticResource LabelText}"/>
-                              <StackPanel Orientation="Horizontal">
-                                  <TextBlock Text="{Binding ModuleTemperature}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueOrange}"/>
-                                  <TextBlock Text=" °C" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
-                              </StackPanel>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="模块温度" Style="{StaticResource LabelText}"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding ModuleTemperature}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueOrange}"/>
+                                    <TextBlock Text=" °C" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="第二编码器" Style="{StaticResource LabelText}"/>
-                              <StackPanel Orientation="Horizontal">
-                                  <TextBlock Text="{Binding Encoder2Position}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueGreen}"/>
-                                  <TextBlock Text=" cnt" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
-                              </StackPanel>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="第二编码器" Style="{StaticResource LabelText}"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Encoder2Position}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueGreen}"/>
+                                    <TextBlock Text=" cnt" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="状态字" Style="{StaticResource LabelText}"/>
-                              <TextBlock Text="{Binding StatusWordText}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueBlue}"/>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="状态字" Style="{StaticResource LabelText}"/>
+                                <TextBlock Text="{Binding StatusWordText}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueBlue}"/>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="模式显示" Style="{StaticResource LabelText}"/>
-                              <TextBlock Text="{Binding ActualModeText}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValuePurple}"/>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="模式显示" Style="{StaticResource LabelText}"/>
+                                <TextBlock Text="{Binding ActualModeText}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValuePurple}"/>
+                            </StackPanel>
+                        </Border>
 
-                      <Border Padding="8,6" Margin="4">
-                          <StackPanel>
-                              <TextBlock Text="用户位置" Style="{StaticResource LabelText}"/>
-                              <StackPanel Orientation="Horizontal">
-                                  <TextBlock Text="{Binding UserPosition}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueGreen}"/>
-                                  <TextBlock Text=" cnt" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
-                              </StackPanel>
-                          </StackPanel>
-                      </Border>
+                        <Border Padding="8,6" Margin="4">
+                            <StackPanel>
+                                <TextBlock Text="用户位置" Style="{StaticResource LabelText}"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding UserPosition}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource ValueGreen}"/>
+                                    <TextBlock Text=" cnt" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
-                  </UniformGrid>
-              </Grid>
-          </Border>
-      </Grid>
+                    </UniformGrid>
+                </Grid>
+            </Border>
+        </Grid>
 
-      <!-- ══ 底部：操作日志（全宽） ══ -->
-      <GroupBox Grid.Row="2">
-          <GroupBox.Header>
-              <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="操作日志" VerticalAlignment="Center"/>
-                  <Button Content="导出" Command="{Binding ExportLogCommand}"
+        <!-- ══ 底部：操作日志（全宽） ══ -->
+        <GroupBox Grid.Row="2">
+            <GroupBox.Header>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="操作日志" VerticalAlignment="Center"/>
+                    <Button Content="导出" Command="{Binding ExportLogCommand}"
                           Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Padding="8,2"/>
-              </StackPanel>
-          </GroupBox.Header>
-          <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True"
+                </StackPanel>
+            </GroupBox.Header>
+            <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True"
                    FontFamily="{StaticResource FontMono}" FontSize="11"
                    VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"
                    Background="{StaticResource BgInputDisabled}" BorderThickness="0"/>
-      </GroupBox>
+        </GroupBox>
 
-  </Grid>
+    </Grid>
 </UserControl>

@@ -5,6 +5,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.PowerCycle;
+using MotorTester.Core.Protocols;
+using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -28,8 +30,12 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     private readonly ICanOpenRouter          _router;
     private readonly IModbusClient           _modbus;
     private readonly IUiDispatcher           _dispatcher;
+    private readonly INodeCommandBroker      _broker;
 
     private PowerCycleEngine? _engine;
+    private IDisposable? _runLease;
+    private IMotorController? _motor;
+    private byte _nodeId = 1;
 
     // ── Modbus 连接配置 ──────────────────────────────────────────────────────
     [ObservableProperty] private string _portName   = "COM2";
@@ -66,6 +72,10 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int    _completedLoops;
     [ObservableProperty] private string _log            = "";
 
+    // ── 电机状态 ─────────────────────────────────────────────────────────────
+    [ObservableProperty] private string _motorStateText  = "Unknown";
+    [ObservableProperty] private string _motorStateColor = "#888888";
+
     // ── TPDO 字段勾选列表 ────────────────────────────────────────────────────
     public ObservableCollection<TpdoFieldItem> TpdoFields { get; } = [];
 
@@ -73,12 +83,14 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         IMotorControllerFactory motorFactory,
         ICanOpenRouter router,
         IModbusClient modbus,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        INodeCommandBroker broker)
     {
         _motorFactory = motorFactory;
         _router       = router;
         _modbus       = modbus;
         _dispatcher   = dispatcher;
+        _broker       = broker;
 
         _modbus.StatusChanged += OnModbusStatusChanged;
 
@@ -129,6 +141,11 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanSendRaw))]
     private async Task SendPowerOffAsync()
     {
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        if (!TryAcquireWrite(nodeId, "PowerCycle.ManualPowerOff", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         var bytes = ParseHexBytes(PowerOffHex);
         if (bytes is null || bytes.Length == 0) { AppendLog("断电指令格式错误"); return; }
         try { await _modbus.SendRawAsync(bytes); AppendLog($"手动断电指令已发送: {PowerOffHex}"); }
@@ -138,6 +155,11 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanSendRaw))]
     private async Task SendPowerOnAsync()
     {
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        if (!TryAcquireWrite(nodeId, "PowerCycle.ManualPowerOn", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         var bytes = ParseHexBytes(PowerOnHex);
         if (bytes is null || bytes.Length == 0) { AppendLog("上电指令格式错误"); return; }
         try { await _modbus.SendRawAsync(bytes); AppendLog($"手动上电指令已发送: {PowerOnHex}"); }
@@ -209,20 +231,34 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
                                    : "",
         };
 
-        _engine?.Dispose();
-        _engine = new PowerCycleEngine(_motorFactory, _router, _modbus);
-        _engine.StateChanged += OnEngineStateChanged;
-        _engine.LogMessage   += OnEngineLog;
-        _engine.Completed    += OnEngineCompleted;
-        _engine.Start(config);
+        if (!TryAcquireWrite(nodeId, "PowerCycle.Run", out var runLease))
+            return;
 
-        IsRunning = true;
-        StartCommand.NotifyCanExecuteChanged();
-        StopCommand.NotifyCanExecuteChanged();
-        ConnectCommand.NotifyCanExecuteChanged();
-        DisconnectCommand.NotifyCanExecuteChanged();
-        SendPowerOffCommand.NotifyCanExecuteChanged();
-        SendPowerOnCommand.NotifyCanExecuteChanged();
+        ReleaseRunLease();
+        _runLease = runLease;
+
+        try
+        {
+            _engine?.Dispose();
+            _engine = new PowerCycleEngine(_motorFactory, _router, _modbus);
+            _engine.StateChanged += OnEngineStateChanged;
+            _engine.LogMessage   += OnEngineLog;
+            _engine.Completed    += OnEngineCompleted;
+            _engine.Start(config);
+
+            IsRunning = true;
+            StartCommand.NotifyCanExecuteChanged();
+            StopCommand.NotifyCanExecuteChanged();
+            ConnectCommand.NotifyCanExecuteChanged();
+            DisconnectCommand.NotifyCanExecuteChanged();
+            SendPowerOffCommand.NotifyCanExecuteChanged();
+            SendPowerOnCommand.NotifyCanExecuteChanged();
+        }
+        catch
+        {
+            ReleaseRunLease();
+            throw;
+        }
     }
 
     private bool CanStart() => !IsRunning;
@@ -230,10 +266,89 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanStop))]
     private void Stop()
     {
-        _engine?.Stop();
+        if (_engine is null)
+        {
+            ReleaseRunLease();
+            IsRunning = false;
+            return;
+        }
+
+        _engine.Stop();
     }
 
     private bool CanStop() => IsRunning;
+
+    public Task StopAsync()
+    {
+        if (IsRunning)
+            Stop();
+        return Task.CompletedTask;
+    }
+
+    // ── 电机控制命令 ─────────────────────────────────────────────────────────
+
+    [RelayCommand]
+    private async Task EnableAsync()
+    {
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        EnsureMotor(nodeId);
+        if (_motor is null) return;
+        AppendLog(await _motor.EnableAsync() ? "使能成功" : "使能失败");
+    }
+
+    [RelayCommand]
+    private async Task DisableAsync()
+    {
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        EnsureMotor(nodeId);
+        if (_motor is null) return;
+        AppendLog(await _motor.DisableAsync() ? "去使能成功" : "去使能失败");
+    }
+
+    [RelayCommand]
+    private async Task QuickStopAsync()
+    {
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        EnsureMotor(nodeId);
+        if (_motor is null) return;
+        AppendLog(await _motor.QuickStopAsync() ? "快速停止已发送" : "快速停止失败");
+    }
+
+    [RelayCommand]
+    private async Task FaultResetAsync()
+    {
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        EnsureMotor(nodeId);
+        if (_motor is null) return;
+        AppendLog(await _motor.FaultResetAsync() ? "复位成功" : "复位失败");
+    }
+
+    private void EnsureMotor(byte nodeId)
+    {
+        if (_motor is not null && _nodeId == nodeId) return;
+        if (_motor is not null)
+            _motor.StateChanged -= OnMotorStateChanged;
+        _nodeId = nodeId;
+        _motor = _motorFactory.Create(nodeId);
+        _motor.StateChanged += OnMotorStateChanged;
+    }
+
+    private void OnMotorStateChanged(Cia402State state)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            (MotorStateText, MotorStateColor) = state switch
+            {
+                Cia402State.Fault              => ("Fault", "#E74C3C"),
+                Cia402State.SwitchOnDisabled   => ("Disabled", "#95A5A6"),
+                Cia402State.ReadyToSwitchOn    => ("Ready", "#F39C12"),
+                Cia402State.SwitchedOn         => ("SwitchedOn", "#3498DB"),
+                Cia402State.OperationEnabled   => ("Enabled", "#27AE60"),
+                Cia402State.QuickStopActive    => ("QuickStop", "#E67E22"),
+                _                              => ("Unknown", "#888888")
+            };
+        });
+    }
 
     // ── 引擎事件 ─────────────────────────────────────────────────────────────
 
@@ -257,6 +372,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         _dispatcher.Invoke(() =>
         {
             IsRunning = false;
+            ReleaseRunLease();
             StateText = _engine?.State == PowerCycleState.Completed
                 ? $"完成，共 {CompletedLoops} 次循环"
                 : "已停止";
@@ -322,6 +438,26 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         return Path.Combine(dir, $"powercycle_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
     }
 
+    private bool TryAcquireWrite(byte nodeId, string owner, out IDisposable lease)
+    {
+        lease = null!;
+        if (_broker.TryAcquire(nodeId, NodeTaskKind.Write, owner, out var rawLease) && rawLease is not null)
+        {
+            lease = rawLease;
+            return true;
+        }
+
+        var busyOwner = _broker.GetOwner(nodeId, NodeTaskKind.Write);
+        AppendLog(TaskLogger.FormatAcquireFailed(nodeId, owner, NodeTaskKind.Write, busyOwner));
+        return false;
+    }
+
+    private void ReleaseRunLease()
+    {
+        _runLease?.Dispose();
+        _runLease = null;
+    }
+
     private void AppendLog(string msg)
     {
         var lines = Log.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
@@ -333,6 +469,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _modbus.StatusChanged -= OnModbusStatusChanged;
+        ReleaseRunLease();
         _engine?.Dispose();
     }
 }

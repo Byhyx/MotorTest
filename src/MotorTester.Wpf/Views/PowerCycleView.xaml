@@ -281,44 +281,69 @@
                     BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                     CornerRadius="4" Padding="16,12" Margin="0,0,0,8">
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                        <TextBlock Text="当前状态" Foreground="{StaticResource TextSecondary}"
-                                   FontSize="{StaticResource FontSizeSmall}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="{Binding StateText}" FontSize="14" FontWeight="SemiBold"
-                                   Foreground="{StaticResource AccentBlue}" HorizontalAlignment="Center"
-                                   Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
-                    </StackPanel>
+                    <!-- 第一行：状态信息 -->
+                    <UniformGrid Grid.Row="0" Columns="3">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="当前状态" Foreground="{StaticResource TextSecondary}"
+                                       FontSize="{StaticResource FontSizeSmall}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding StateText}" FontSize="14" FontWeight="SemiBold"
+                                       Foreground="{StaticResource AccentBlue}" HorizontalAlignment="Center"
+                                       Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                        </StackPanel>
 
-                    <StackPanel Grid.Column="1" HorizontalAlignment="Center">
-                        <TextBlock Text="已完成循环" Foreground="{StaticResource TextSecondary}"
-                                   FontSize="{StaticResource FontSizeSmall}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="{Binding CompletedLoops}" FontSize="22" FontWeight="Bold"
-                                   Foreground="{StaticResource ColorSuccess}" HorizontalAlignment="Center"
-                                   Margin="0,4,0,0"/>
-                    </StackPanel>
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="已完成循环" Foreground="{StaticResource TextSecondary}"
+                                       FontSize="{StaticResource FontSizeSmall}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding CompletedLoops}" FontSize="22" FontWeight="Bold"
+                                       Foreground="{StaticResource ColorSuccess}" HorizontalAlignment="Center"
+                                       Margin="0,4,0,0"/>
+                        </StackPanel>
 
-                    <StackPanel Grid.Column="2" HorizontalAlignment="Center">
-                        <TextBlock Text="Modbus" Foreground="{StaticResource TextSecondary}"
-                                   FontSize="{StaticResource FontSizeSmall}" HorizontalAlignment="Center"/>
-                        <Ellipse Width="14" Height="14" HorizontalAlignment="Center" Margin="0,6,0,0">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Fill" Value="{StaticResource ColorDanger}"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsConnected}" Value="True">
-                                            <Setter Property="Fill" Value="{StaticResource ColorSuccess}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                    </StackPanel>
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="Modbus" Foreground="{StaticResource TextSecondary}"
+                                       FontSize="{StaticResource FontSizeSmall}" HorizontalAlignment="Center"/>
+                            <Ellipse Width="14" Height="14" HorizontalAlignment="Center" Margin="0,6,0,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource ColorDanger}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource ColorSuccess}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                        </StackPanel>
+                    </UniformGrid>
+
+                    <!-- 第二行：电机控制 -->
+                    <UniformGrid Grid.Row="2" Columns="5">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="状态" Foreground="{StaticResource TextSecondary}"
+                                       FontSize="{StaticResource FontSizeSmall}" HorizontalAlignment="Center"/>
+                            <Border Background="{Binding MotorStateColor}" CornerRadius="3"
+                                    Padding="8,3" Margin="0,4,0,0">
+                                <TextBlock Text="{Binding MotorStateText}" Foreground="White"
+                                           FontWeight="SemiBold" FontSize="11" HorizontalAlignment="Center"/>
+                            </Border>
+                        </StackPanel>
+
+                        <Button Content="使能" Style="{StaticResource BtnSuccess}"
+                                Command="{Binding EnableCommand}" Padding="8,4" Margin="4,0"/>
+                        <Button Content="去使能" Style="{StaticResource BtnWarning}"
+                                Command="{Binding DisableCommand}" Padding="8,4" Margin="4,0"/>
+                        <Button Content="快速停机" Style="{StaticResource BtnDanger}"
+                                Command="{Binding QuickStopCommand}" Padding="8,4" Margin="4,0"/>
+                        <Button Content="复位" Style="{StaticResource BtnSecondary}"
+                                Command="{Binding FaultResetCommand}" Padding="8,4" Margin="4,0"/>
+                    </UniformGrid>
                 </Grid>
             </Border>
 

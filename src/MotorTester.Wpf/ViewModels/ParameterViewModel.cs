@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Parameters;
+using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -76,6 +77,7 @@ public partial class ParameterViewModel : ObservableObject
 {
     private readonly ParameterService _service;
     private readonly IUiDispatcher    _dispatcher;
+    private readonly INodeCommandBroker _broker;
 
     [ObservableProperty] private string _nodeIdInput = "1";
     [ObservableProperty] private string _statusText  = "就绪";
@@ -89,10 +91,14 @@ public partial class ParameterViewModel : ObservableObject
 
     public ObservableCollection<ParameterItem> Items { get; } = [];
 
-    public ParameterViewModel(ParameterService service, IUiDispatcher dispatcher)
+    public ParameterViewModel(
+        ParameterService service,
+        IUiDispatcher dispatcher,
+        INodeCommandBroker broker)
     {
         _service    = service;
         _dispatcher = dispatcher;
+        _broker     = broker;
         LoadDefinitions(ParameterRegistry.Current);
     }
 
@@ -129,6 +135,10 @@ public partial class ParameterViewModel : ObservableObject
     private async Task ReadAllAsync()
     {
         if (IsBusy) return;
+        if (!TryAcquire(NodeTaskKind.Read, "Parameter.ReadAll", out var readLease))
+            return;
+
+        using var _ = readLease;
         IsBusy = true;
         _cts = new CancellationTokenSource();
         ProgressMax = Items.Count;
@@ -192,6 +202,10 @@ public partial class ParameterViewModel : ObservableObject
     public async Task WriteItemAsync(ParameterItem item, string newValue)
     {
         if (!item.CanWrite) return;
+        if (!TryAcquire(NodeTaskKind.Write, "Parameter.WriteItem", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         if (!long.TryParse(newValue, out long v) && !TryParseHex(newValue, out v))
         {
             StatusText = $"值无效: {newValue}";
@@ -243,6 +257,10 @@ public partial class ParameterViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveFlashAsync()
     {
+        if (!TryAcquire(NodeTaskKind.Write, "Parameter.SaveFlash", out var writeLease))
+            return;
+
+        using var _ = writeLease;
         StatusText = "正在保存参数到 FLASH...";
         try
         {
@@ -281,6 +299,20 @@ public partial class ParameterViewModel : ObservableObject
         value = 0;
         if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             return long.TryParse(s[2..], System.Globalization.NumberStyles.HexNumber, null, out value);
+        return false;
+    }
+
+    private bool TryAcquire(NodeTaskKind kind, string owner, out IDisposable lease)
+    {
+        lease = null!;
+        if (_broker.TryAcquire(_nodeId, kind, owner, out var rawLease) && rawLease is not null)
+        {
+            lease = rawLease;
+            return true;
+        }
+
+        var busyOwner = _broker.GetOwner(_nodeId, kind);
+        StatusText = TaskLogger.FormatAcquireFailed(_nodeId, owner, kind, busyOwner);
         return false;
     }
 }

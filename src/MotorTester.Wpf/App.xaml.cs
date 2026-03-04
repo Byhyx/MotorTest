@@ -7,8 +7,8 @@ using MotorTester.Core.Parameters;
 using MotorTester.Core.Settings;
 using MotorTester.Infrastructure;
 using MotorTester.Infrastructure.CanOpen;
-using MotorTester.Infrastructure.Modbus;
 using MotorTester.Infrastructure.Zlg;
+using MotorTester.Wpf.Concurrency;
 using MotorTester.Wpf.ViewModels;
 
 namespace MotorTester.Wpf;
@@ -33,24 +33,18 @@ public partial class App : Application
         sc.AddSingleton<INodeManager, NodeManager>();
         sc.AddSingleton<IUiDispatcher, WpfDispatcher>();
         sc.AddSingleton<IMotorControllerFactory, MotorControllerFactory>();
-        sc.AddSingleton<IModbusClient, ModbusRtuClient>();
-        // PowerCycleViewModel 使用独立的 Modbus 实例，避免与测功机设置共用串口
-        sc.AddSingleton<PowerCycleViewModel>(sp => new PowerCycleViewModel(
-            sp.GetRequiredService<IMotorControllerFactory>(),
-            sp.GetRequiredService<ICanOpenRouter>(),
-            new ModbusRtuClient(),
-            sp.GetRequiredService<IUiDispatcher>()));
+
+        sc.AddSingleton<INodeExecutionPolicy, NodeExecutionPolicy>();
+        sc.AddSingleton<INodeCommandBroker, NodeCommandBroker>();
+
+        sc.AddSingleton<ParameterService>();
+        sc.AddSingleton<MileageRepository>(_ =>
+            new MileageRepository(Path.Combine(AppContext.BaseDirectory, "kilometer.csv")));
+
         sc.AddSingleton<ConnectionViewModel>();
         sc.AddSingleton<RawFrameMonitorViewModel>();
         sc.AddSingleton<CanOpenDiagViewModel>();
-        sc.AddSingleton<MotorControlViewModel>();
-        sc.AddSingleton<ParameterService>();
-        sc.AddSingleton<ParameterViewModel>();
-        sc.AddSingleton<MileageRepository>(sp =>
-            new MileageRepository(Path.Combine(AppContext.BaseDirectory, "kilometer.csv")));
-        sc.AddSingleton<TrendChartViewModel>();
-        sc.AddSingleton<ModbusViewModel>();
-        sc.AddSingleton<TestSequenceViewModel>();
+        sc.AddSingleton<INodeWorkspaceManager, NodeWorkspaceManager>();
         sc.AddSingleton<MainViewModel>();
         sc.AddTransient<MainWindow>();
 
@@ -83,7 +77,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _services.GetRequiredService<TrendChartViewModel>().SaveMileage();
+        _services.GetRequiredService<INodeWorkspaceManager>().SaveAllMileage();
         _services.GetRequiredService<ICanBus>().Close();
         _services.Dispose();
         base.OnExit(e);

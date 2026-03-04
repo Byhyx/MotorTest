@@ -11,12 +11,10 @@ public partial class MainWindow : Window
         DataContext = vm;
         nodeManager.NodeTimeout += nodeId =>
             Dispatcher.Invoke(() =>
-                MessageBox.Show($"节点 0x{nodeId:X2} 心跳超时，电机可能已断线。", "节点断线",
-                    MessageBoxButton.OK, MessageBoxImage.Warning));
-    }
-
-    private void CanOpenDiagView_Loaded(object sender, RoutedEventArgs e)
-    {
-
+                MessageBox.Show(
+                    $"节点 0x{nodeId:X2} 心跳超时，设备可能已离线。",
+                    "节点离线",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning));
     }
 }

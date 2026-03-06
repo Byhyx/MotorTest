@@ -263,8 +263,24 @@
                     <StackPanel Visibility="{Binding SelectedModeKey, Converter={StaticResource ModeVisConverter}, ConverterParameter=Homing}">
                         <GroupBox Header="回零模式">
                             <StackPanel>
-                                <TextBlock Text="堵转回零：驱动器低速运行至堵转，自动设定原点（最多等待 30s）" Style="{StaticResource HintText}" Margin="0,0,0,6"/>
-                                <Button Content="堵转回零" Command="{Binding HomingBlockingCommand}" Style="{StaticResource BtnWarning}" Padding="0,5" Margin="0,0,0,10" ToolTip="0x6098=0x1F，轮询状态字 bit15"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock Text="0x2034" Style="{StaticResource FieldLabel}" Width="52"/>
+                                    <TextBox Text="{Binding HomingParam2034, UpdateSourceTrigger=PropertyChanged}" Width="85"/>
+                                    <Button Content="写入" Command="{Binding SetHomingParam2034Command}" Style="{StaticResource BtnSecondary}" Width="56" Margin="4,0,0,0"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock Text="超时(s)" Style="{StaticResource FieldLabel}" Width="52"/>
+                                    <TextBox Text="{Binding HomingTimeout, UpdateSourceTrigger=PropertyChanged}" Width="85"/>
+                                </StackPanel>
+                                <TextBlock Text="堵转回零：驱动器低速运行至堵转，自动设定原点" Style="{StaticResource HintText}" Margin="0,0,0,6"/>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Content="堵转回零" Command="{Binding HomingBlockingCommand}" Style="{StaticResource BtnWarning}" Padding="0,5" Margin="0,0,4,0" ToolTip="0x6098=0x1F，轮询状态字 bit15" IsEnabled="{Binding IsHomingBlocking, Converter={StaticResource InverseBoolConverter}}"/>
+                                    <Button Grid.Column="1" Content="停止" Command="{Binding StopHomingBlockingCommand}" Style="{StaticResource BtnDanger}" Padding="0,5" Margin="4,0,0,0" IsEnabled="{Binding IsHomingBlocking}"/>
+                                </Grid>
                                 <TextBlock Text="记录当前位置：将当前位置设为原点（0x6064=0），立即完成" Style="{StaticResource HintText}" Margin="0,0,0,6"/>
                                 <Button Content="记录当前位置为原点" Command="{Binding HomingSetCurrentCommand}" Style="{StaticResource BtnSuccess}" Padding="0,5" ToolTip="0x6098=0x23"/>
                             </StackPanel>

@@ -90,6 +90,7 @@ public class PowerCycleRecorder
         }
 
         _writer.WriteLine(string.Join(",", row));
+        _writer.Flush();
     }
 
     public void Flush() => _writer.Flush();

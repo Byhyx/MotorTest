@@ -34,13 +34,13 @@ public class ParameterService
 
     /// <summary>批量读取所有参数，通过 progress 回调报告进度。
     /// 每个参数独立容错：读取失败标记 null，不阻塞后续参数。</summary>
-    public async Task<Dictionary<ushort, long?>> ReadAllAsync(
+    public async Task<Dictionary<(ushort Index, byte SubIndex), long?>> ReadAllAsync(
         byte nodeId,
         IReadOnlyList<ParameterDefinition> parameters,
         IProgress<ParameterProgress>? progress = null,
         CancellationToken ct = default)
     {
-        var result = new Dictionary<ushort, long?>();
+        var result = new Dictionary<(ushort, byte), long?>();
         for (int i = 0; i < parameters.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -48,7 +48,7 @@ public class ParameterService
             progress?.Report(new ParameterProgress(i + 1, parameters.Count, param.Name));
             try
             {
-                result[param.Index] = await ReadAsync(nodeId, param, ct);
+                result[(param.Index, param.SubIndex)] = await ReadAsync(nodeId, param, ct);
             }
             catch (OperationCanceledException)
             {
@@ -56,7 +56,7 @@ public class ParameterService
             }
             catch
             {
-                result[param.Index] = null; // 其他异常：标记失败，继续下一个
+                result[(param.Index, param.SubIndex)] = null; // 其他异常：标记失败，继续下一个
             }
         }
         return result;

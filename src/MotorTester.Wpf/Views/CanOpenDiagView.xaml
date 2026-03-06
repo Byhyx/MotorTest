@@ -69,7 +69,7 @@
 
         <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch"/>
 
-        <!-- ══ 上半：NMT 命令 + SDO 工具 ══ -->
+        <!-- ══ 上半：NMT 命令 + 节点状态 + SDO 工具 ══ -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="300"/>
@@ -77,39 +77,69 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- NMT 命令 -->
-            <GroupBox Grid.Column="0" Header="NMT 命令"
+            <!-- 左侧：NMT 命令 + 节点状态 -->
+            <GroupBox Grid.Column="0" Header="NMT 命令与节点状态"
                       DataContext="{Binding CanOpenDiag}">
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                        <TextBlock Text="节点 ID" Style="{StaticResource FieldLabel}" Width="52"/>
-                        <TextBox Text="{Binding NmtNodeId, UpdateSourceTrigger=PropertyChanged}"
-                                 Width="48" FontFamily="{StaticResource FontMono}"/>
-                        <TextBlock Text="0=广播" Style="{StaticResource LabelText}" Margin="6,0,0,0"/>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 节点状态列表 -->
+                    <DataGrid Grid.Row="0" ItemsSource="{Binding NodeStates}"
+                              SelectedItem="{Binding SelectedNode}"
+                              AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserResizeRows="False" RowHeight="22"
+                              FontFamily="{StaticResource FontMono}" FontSize="12"
+                              HeadersVisibility="Column"
+                              MouseDoubleClick="NodeStates_MouseDoubleClick"
+                              Margin="0,0,0,8">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="节点" Width="50">
+                                <DataGridTextColumn.Binding>
+                                    <Binding Path="NodeId" StringFormat="0x{0:X2}"/>
+                                </DataGridTextColumn.Binding>
+                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="NMT状态" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding StateText}"
+                                                   Foreground="{Binding StateColor}"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" Margin="4,0"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <!-- NMT 按钮 -->
+                    <StackPanel Grid.Row="1">
+                        <UniformGrid Rows="2" Columns="3" Margin="0,0,0,8">
+                            <Button Content="启动"    Command="{Binding SendNmtStartCommand}"
+                                    Style="{StaticResource BtnSuccess}" Margin="0,0,3,3"/>
+                            <Button Content="停止"     Command="{Binding SendNmtStopCommand}"
+                                    Style="{StaticResource BtnDanger}" Margin="0,0,3,3"/>
+                            <Button Content="预操作"   Command="{Binding SendNmtPreOpCommand}"
+                                    Style="{StaticResource BtnSecondary}" Margin="0,0,0,3"/>
+                            <Button Content="复位"    Command="{Binding SendNmtResetCommand}"
+                                    Style="{StaticResource BtnWarning}" Margin="0,0,3,0"/>
+                            <Button Content="复位通信" Command="{Binding SendNmtResetCommCommand}"
+                                    Style="{StaticResource BtnGhost}" Margin="0,0,3,0"/>
+                            <Button Content="全部激活" Command="{Binding ActivateAllMotorsCommand}"
+                                    Style="{StaticResource BtnPrimary}" Margin="0,0,0,0"/>
+                        </UniformGrid>
+                        <Separator Margin="0,0,0,8"/>
+                        <TextBlock Text="主控停止" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                        <UniformGrid Rows="1" Columns="2">
+                            <Button Content="停止节点" Command="{Binding StopNodeCommand}"
+                                    Style="{StaticResource BtnDanger}" Margin="0,0,4,0"/>
+                            <Button Content="全局急停" Command="{Binding StopAllCommand}"
+                                    Style="{StaticResource BtnDanger}"/>
+                        </UniformGrid>
                     </StackPanel>
-                    <UniformGrid Rows="2" Columns="3">
-                        <Button Content="启动"    Command="{Binding SendNmtStartCommand}"
-                                Style="{StaticResource BtnSuccess}" Margin="0,0,3,3"/>
-                        <Button Content="停止"     Command="{Binding SendNmtStopCommand}"
-                                Style="{StaticResource BtnDanger}" Margin="0,0,3,3"/>
-                        <Button Content="预操作"   Command="{Binding SendNmtPreOpCommand}"
-                                Style="{StaticResource BtnSecondary}" Margin="0,0,0,3"/>
-                        <Button Content="复位"    Command="{Binding SendNmtResetCommand}"
-                                Style="{StaticResource BtnWarning}" Margin="0,0,3,0"/>
-                        <Button Content="复位通信" Command="{Binding SendNmtResetCommCommand}"
-                                Style="{StaticResource BtnGhost}" Margin="0,0,3,0"/>
-                        <Button Content="激活电机" Command="{Binding SendActivateMotorCommand}"
-                                Style="{StaticResource BtnPrimary}" Margin="0,0,0,0"/>
-                    </UniformGrid>
-                    <Separator Margin="0,8"/>
-                    <TextBlock Text="主控停止" Style="{StaticResource FieldLabel}" Margin="0,4,0,4"/>
-                    <UniformGrid Rows="1" Columns="2">
-                        <Button Content="停止节点" Command="{Binding StopNodeCommand}"
-                                Style="{StaticResource BtnDanger}" Margin="0,0,4,0"/>
-                        <Button Content="全局急停" Command="{Binding StopAllCommand}"
-                                Style="{StaticResource BtnDanger}"/>
-                    </UniformGrid>
-                </StackPanel>
+                </Grid>
             </GroupBox>
 
             <!-- SDO 读写工具 -->
@@ -158,14 +188,9 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- 左侧：心跳监控 + 节点状态 -->
+            <!-- 左侧：心跳监控 -->
             <Grid Grid.Column="0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <GroupBox Grid.Row="0" Margin="0,0,0,6" DataContext="{Binding CanOpenDiag}">
+                <GroupBox Grid.Row="0" Margin="0,0,0,0" DataContext="{Binding CanOpenDiag}">
                     <GroupBox.Header>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="心跳监控" VerticalAlignment="Center"/>
@@ -195,32 +220,6 @@
                                  Background="{StaticResource BgInputDisabled}" BorderThickness="0"/>
                     </StackPanel>
                 </GroupBox>
-
-                <GroupBox Grid.Row="1" Header="节点状态" DataContext="{Binding CanOpenDiag}" Margin="0,0,0,0">
-                    <DataGrid ItemsSource="{Binding NodeStates}"
-                              AutoGenerateColumns="False" IsReadOnly="True"
-                              CanUserResizeRows="False" RowHeight="22"
-                              FontFamily="{StaticResource FontMono}" FontSize="12"
-                              HeadersVisibility="Column">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="节点" Width="50">
-                                <DataGridTextColumn.Binding>
-                                    <Binding Path="NodeId" StringFormat="0x{0:X2}"/>
-                                </DataGridTextColumn.Binding>
-                            </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="NMT状态" Width="*">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding StateText}"
-                                                   Foreground="{Binding StateColor}"
-                                                   FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" Margin="4,0"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </GroupBox>
             </Grid>
 
             <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch"/>
@@ -237,32 +236,43 @@
                 <Border Grid.Row="0" Background="{StaticResource BgCard}"
                         BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                         CornerRadius="3" Padding="10,5" Margin="0,0,30,4">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="原始帧监控" FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimary}" Margin="0,0,12,0"/>
-                        <Button Content="开始" Command="{Binding StartCaptureCommand}"
-                                Style="{StaticResource BtnSuccess}" Width="52" Margin="0,0,4,0"
-                                IsEnabled="{Binding IsCapturing, Converter={StaticResource InverseBoolConverter}}"/>
-                        <Button Content="停止" Command="{Binding StopCaptureCommand}"
-                                Style="{StaticResource BtnDanger}" Width="52" Margin="0,0,12,0"
-                                IsEnabled="{Binding IsCapturing}"/>
-                        <TextBlock Text="Rx " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                        <TextBlock Text="{Binding RxCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
-                        <TextBlock Text="Tx " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                        <TextBlock Text="{Binding TxCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
-                        <TextBlock Text="Err " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                        <TextBlock Text="{Binding TxErrorCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
-                        <TextBlock Text="Drop " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                        <TextBlock Text="{Binding RxDrop}" FontFamily="{StaticResource FontMono}"
-                                   Foreground="{Binding RxDrop, Converter={StaticResource DropCountToColorConverter}}"
-                                   Margin="0,0,12,0"/>
-                        <Button Content="清空" Command="{Binding ClearFramesCommand}"
-                                Style="{StaticResource BtnGhost}" Width="52" Margin="0,0,8,0"/>
-                        <CheckBox Content="保存" IsChecked="{Binding IsSavingToFile}" VerticalAlignment="Center"/>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock Text="原始帧监控" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimary}" Margin="0,0,12,0"/>
+                            <Button Content="开始" Command="{Binding StartCaptureCommand}"
+                                    Style="{StaticResource BtnSuccess}" Width="52" Margin="0,0,4,0"
+                                    IsEnabled="{Binding IsCapturing, Converter={StaticResource InverseBoolConverter}}"/>
+                            <Button Content="停止" Command="{Binding StopCaptureCommand}"
+                                    Style="{StaticResource BtnDanger}" Width="52" Margin="0,0,12,0"
+                                    IsEnabled="{Binding IsCapturing}"/>
+                            <TextBlock Text="Rx " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
+                            <TextBlock Text="{Binding RxCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
+                            <TextBlock Text="Tx " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
+                            <TextBlock Text="{Binding TxCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
+                            <TextBlock Text="Err " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
+                            <TextBlock Text="{Binding TxErrorCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
+                            <TextBlock Text="Drop " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
+                            <TextBlock Text="{Binding RxDrop}" FontFamily="{StaticResource FontMono}"
+                                       Foreground="{Binding RxDrop, Converter={StaticResource DropCountToColorConverter}}"
+                                       Margin="0,0,12,0"/>
+                            <Button Content="清空" Command="{Binding ClearFramesCommand}"
+                                    Style="{StaticResource BtnGhost}" Width="52" Margin="0,0,8,0"/>
+                            <CheckBox Content="滤波" IsChecked="{Binding FilterEnabled}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="ID" Style="{StaticResource FieldLabel}" Width="20"/>
+                            <TextBox Text="{Binding FilterIdStart, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="50" FontFamily="{StaticResource FontMono}" Margin="0,0,4,0"/>
+                            <TextBlock Text="-" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <TextBox Text="{Binding FilterIdEnd, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="50" FontFamily="{StaticResource FontMono}" Margin="0,0,12,0"/>
+                            <CheckBox Content="保存" IsChecked="{Binding IsSavingToFile}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <CheckBox Content="自动滚动" IsChecked="{Binding AutoScroll}" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
-                <DataGrid ItemsSource="{Binding Frames}"
+                <DataGrid x:Name="RawFrameDataGrid"
+                          ItemsSource="{Binding Frames}"
                           AutoGenerateColumns="False" IsReadOnly="True"
                           VirtualizingPanel.IsVirtualizing="True"
                           VirtualizingPanel.VirtualizationMode="Recycling"

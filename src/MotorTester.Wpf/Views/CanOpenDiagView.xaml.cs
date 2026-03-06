@@ -1,5 +1,7 @@
+using System.Collections.Specialized;
 using System.IO;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using MotorTester.Wpf.ViewModels;
@@ -18,7 +20,11 @@ public partial class CanOpenDiagView : UserControl
         _refreshTimer.Tick += (_, _) =>
         {
             if (DataContext is MainViewModel { RawFrameMonitor: var vm })
+            {
                 vm.Flush();
+                if (vm.AutoScroll && vm.Frames.Count > 0)
+                    RawFrameDataGrid.ScrollIntoView(vm.Frames[^1]);
+            }
         };
         _refreshTimer.Start();
 
@@ -76,5 +82,11 @@ public partial class CanOpenDiagView : UserControl
             RawFrameVm?.SetSaveFilePath(dlg.FileName);
         else
             RawFrameVm?.SetSaveFilePath(null);
+    }
+
+    private void NodeStates_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is DataGrid grid && grid.SelectedItem is NodeStateItem item)
+            DiagVm?.ActivateSingleMotorCommand.Execute(item.NodeId);
     }
 }

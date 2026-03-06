@@ -12,20 +12,12 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0"
-                Background="{StaticResource BgTopBar}"
-                BorderBrush="{StaticResource BorderLight}"
-                BorderThickness="0,0,0,1">
-            <views:ConnectionView DataContext="{Binding Connection}" Margin="8,0"/>
-        </Border>
-
-        <TabControl Grid.Row="1" Margin="0,0,0,24" Grid.RowSpan="2">
-            <TabItem Header="源数据帧诊断">
+        <TabControl Grid.Row="0" Margin="0,0,0,24" Grid.RowSpan="2">
+            <TabItem Header="节点控制区">
                 <views:CanOpenDiagView DataContext="{Binding}"/>
             </TabItem>
 
@@ -47,7 +39,7 @@
                                 <TabItem Header="参数管理">
                                     <views:ParameterView DataContext="{Binding Parameter}"/>
                                 </TabItem>
-                                <TabItem Header="趋势图表">
+                                <TabItem Header="数据采集">
                                     <views:TrendChartView DataContext="{Binding TrendChart}"/>
                                 </TabItem>
                                 <TabItem Header="耐久测试">
@@ -66,7 +58,7 @@
             </TabItem>
         </TabControl>
 
-        <StatusBar Grid.Row="2">
+        <StatusBar Grid.Row="1">
             <StatusBar.ItemsPanel>
                 <ItemsPanelTemplate>
                     <DockPanel LastChildFill="False"/>
@@ -90,7 +82,9 @@
                     <TextBlock Text="{Binding RawFrameMonitor.TxErrorCount, Mode=OneWay}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
                     <TextBlock Text="Drop " Foreground="#6B8CAE"/>
                     <TextBlock Text="{Binding RawFrameMonitor.RxDrop, Mode=OneWay}"
-                               Foreground="{Binding RawFrameMonitor.RxDrop, Converter={StaticResource DropCountToColorConverter}}"/>
+                               Foreground="{Binding RawFrameMonitor.RxDrop, Converter={StaticResource DropCountToColorConverter}}" Margin="0,0,10,0"/>
+                    <TextBlock Text="负载 " Foreground="#6B8CAE"/>
+                    <TextBlock Text="{Binding RawFrameMonitor.BusLoad, StringFormat={}{0:F1}%}" Foreground="#A8B8CC"/>
                 </StackPanel>
             </StatusBarItem>
         </StatusBar>

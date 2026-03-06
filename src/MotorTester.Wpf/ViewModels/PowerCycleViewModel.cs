@@ -31,6 +31,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     private readonly IModbusClient           _modbus;
     private readonly IUiDispatcher           _dispatcher;
     private readonly INodeCommandBroker      _broker;
+    private readonly ICanBus                 _canBus;
 
     private PowerCycleEngine? _engine;
     private IDisposable? _runLease;
@@ -84,13 +85,15 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         ICanOpenRouter router,
         IModbusClient modbus,
         IUiDispatcher dispatcher,
-        INodeCommandBroker broker)
+        INodeCommandBroker broker,
+        ICanBus canBus)
     {
         _motorFactory = motorFactory;
         _router       = router;
         _modbus       = modbus;
         _dispatcher   = dispatcher;
         _broker       = broker;
+        _canBus       = canBus;
 
         _modbus.StatusChanged += OnModbusStatusChanged;
 
@@ -240,7 +243,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         try
         {
             _engine?.Dispose();
-            _engine = new PowerCycleEngine(_motorFactory, _router, _modbus);
+            _engine = new PowerCycleEngine(_motorFactory, _router, _modbus, _canBus);
             _engine.StateChanged += OnEngineStateChanged;
             _engine.LogMessage   += OnEngineLog;
             _engine.Completed    += OnEngineCompleted;

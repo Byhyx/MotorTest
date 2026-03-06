@@ -97,6 +97,44 @@ public sealed class MotorController : IMotorController, IDisposable
         _ => []
     };
 
+    public async Task<bool> ClearPdoConfigAsync(CancellationToken ct = default)
+    {
+        _nmt.SendCommand(NmtCommand.EnterPreOperational, _nodeId);
+        await Task.Delay(100, ct);
+
+        // 清除 4 路 TPDO
+        for (byte tpdo = 1; tpdo <= 4; tpdo++)
+        {
+            ushort commIdx = (ushort)(0x1800 - 1 + tpdo);
+            ushort mappingIdx = (ushort)(0x1A00 - 1 + tpdo);
+            uint cobId = (uint)((tpdo switch { 1 => 0x180, 2 => 0x280, 3 => 0x380, _ => 0x480 }) + _nodeId);
+            // 1. 禁用 TPDO
+            if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct)) return false;
+            // 2. 清除映射
+            if (!await WriteU8(mappingIdx, 0x00, 0, ct)) return false;
+            // 3. 启用 TPDO（保持禁用状态）
+            if (!await WriteU32(commIdx, 0x01, 0x80000000u, ct)) return false;
+        }
+
+        // 清除 4 路 RPDO
+        for (byte rpdo = 1; rpdo <= 4; rpdo++)
+        {
+            ushort commIdx = (ushort)(0x1400 - 1 + rpdo);
+            ushort mappingIdx = (ushort)(0x1600 - 1 + rpdo);
+            uint cobId = (uint)((rpdo switch { 1 => 0x200, 2 => 0x300, 3 => 0x400, _ => 0x500 }) + _nodeId);
+            // 1. 禁用 RPDO
+            if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct)) return false;
+            // 2. 清除映射
+            if (!await WriteU8(mappingIdx, 0x00, 0, ct)) return false;
+            // 3. 启用 RPDO（保持禁用状态）
+            if (!await WriteU32(commIdx, 0x01, 0x80000000u, ct)) return false;
+        }
+
+        _nmt.SendCommand(NmtCommand.StartRemoteNode, _nodeId);
+        await Task.Delay(100, ct);
+        return true;
+    }
+
     // ── 状态机迁移 ──────────────────────────────────────────────────────────
 
     public async Task<bool> EnableAsync(CancellationToken ct = default)
@@ -156,12 +194,8 @@ public sealed class MotorController : IMotorController, IDisposable
     public async Task<bool> SetProfileDecelAsync(int ms, CancellationToken ct = default)
         => await WriteI32(0x6084, 0x00, ms, ct);
 
-    public async Task<bool> SetTorqueAsync(short torque01Pct, CancellationToken ct = default)
-    {
-        var r = await _sdo.WriteAsync(_nodeId, new OdAddress(0x6071, 0x00),
-            BitConverter.GetBytes(torque01Pct), ct);
-        return r.Success;
-    }
+    public async Task<bool> SetTorqueAsync(int torque01Pct, CancellationToken ct = default)
+        => await WriteI32(0x6071, 0x00, torque01Pct, ct);
 
     public async Task<bool> SetTorqueMaxSpeedAsync(int rpm, CancellationToken ct = default)
         => await WriteI32(0x201A, 0x00, rpm, ct);
@@ -175,7 +209,7 @@ public sealed class MotorController : IMotorController, IDisposable
     public async Task<bool> SetVelocityDecelAsync(int ms, CancellationToken ct = default)
         => await WriteI32(0x6084, 0x00, ms, ct);
 
-    public async Task<bool> HomingBlockingAsync(CancellationToken ct = default)
+    public async Task<bool> HomingBlockingAsync(int timeoutSeconds, CancellationToken ct = default)
     {
         // 1. 写回零方式：堵转回零 0x1F
         if (!await WriteU8(0x6098, 0x00, 0x1F, ct)) return false;
@@ -188,15 +222,16 @@ public sealed class MotorController : IMotorController, IDisposable
         if (!await WriteControlWord(0x000F, ct)) return false;
         // 4. 触发回零 bit4=1
         if (!await WriteControlWord(0x001F, ct)) return false;
-        // 5. 轮询状态字 bit15=1 表示回零完成（最多等 30s）
-        for (int i = 0; i < 1500; i++)
+        // 5. 轮询状态字，bit15=1表示原点定位成功
+        int maxIterations = timeoutSeconds * 50; // 每次延迟20ms
+        for (int i = 0; i < maxIterations; i++)
         {
             await Task.Delay(20, ct);
             var r = await _sdo.ReadAsync(_nodeId, AddrStatusWord, ct);
             if (!r.Success || r.Data is null || r.Data.Length < 2) continue;
             ushort sw = BitConverter.ToUInt16(r.Data, 0);
             UpdateState(sw);
-            if ((sw & 0x8000) != 0) return true;  // bit15 = Homing completed
+            if ((sw & 0x8000) != 0) return true;  // bit15=1 原点定位成功
         }
         return false;
     }
@@ -215,6 +250,8 @@ public sealed class MotorController : IMotorController, IDisposable
         // 4. 触发回零 bit4=1，执行后当前位置立即归零
         return await WriteControlWord(0x001F, ct);
     }
+    public async Task<bool> SetHomingParam2034Async(int value, CancellationToken ct = default)
+        => await WriteI32(0x2034, 0x00, value, ct);
 
     public async Task<string> ReadFirmwareVersionAsync(CancellationToken ct = default)
     {

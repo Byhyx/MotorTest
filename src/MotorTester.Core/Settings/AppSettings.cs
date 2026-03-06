@@ -42,7 +42,7 @@ public class TestSequenceSettings
     public int DecelMs { get; set; } = 200;
 
     // 力矩模式参数
-    public short TargetTorque { get; set; } = 500;
+    public int TargetTorque { get; set; } = 500;
     public int TorqueMaxSpeed { get; set; } = 1000;
     public int TorqueRampMs { get; set; } = 200;
 
@@ -59,6 +59,11 @@ public class TestSequenceSettings
 
     // 采集参数
     public int CollectionTimeS { get; set; } = 60;
+
+    // 带载序列参数
+    public bool ModbusEnabled { get; set; } = false;
+    public byte ModbusSlaveId { get; set; } = 1;
+    public List<ushort> ModbusRecordRegisters { get; set; } = [];
 }
 
 public class UiSettings
@@ -68,6 +73,35 @@ public class UiSettings
     public int ChartSampleIntervalMs { get; set; } = 50;
 }
 
+public class PowerCycleSettings
+{
+    // Modbus 连接
+    public string ModbusPortName { get; set; } = "COM2";
+    public int ModbusBaudRate { get; set; } = 9600;
+    public string ModbusParity { get; set; } = "None";
+    public int ModbusDataBits { get; set; } = 8;
+    public float ModbusStopBits { get; set; } = 1;
+    public int ModbusTimeoutMs { get; set; } = 1000;
+
+    // 断电/上电指令（十六进制字符串，空格分隔）
+    public string PowerOffCommand { get; set; } = "01 06 00 00 00 00 89 CA";
+    public string PowerOnCommand { get; set; } = "01 06 00 00 00 01 48 0A";
+
+    // 测试参数
+    public int PowerOffDelayS { get; set; } = 5;
+    public int LoopCount { get; set; } = 10;
+
+    // 速度模式参数
+    public int VelocityRpm { get; set; } = 100;
+    public int VelocityAccelMs { get; set; } = 200;
+    public int VelocityDecelMs { get; set; } = 200;
+    public int RunDurationMs { get; set; } = 3000;
+
+    // 延时参数
+    public int AfterEnableDelayMs { get; set; } = 500;
+    public int AfterDisableDelayMs { get; set; } = 500;
+}
+
 public class AppSettings
 {
     public ConnectionSettings Connection { get; set; } = new();
@@ -75,4 +109,5 @@ public class AppSettings
     public MileageSettings Mileage { get; set; } = new();
     public TestSequenceSettings TestSequence { get; set; } = new();
     public UiSettings Ui { get; set; } = new();
+    public PowerCycleSettings PowerCycle { get; set; } = new();
 }

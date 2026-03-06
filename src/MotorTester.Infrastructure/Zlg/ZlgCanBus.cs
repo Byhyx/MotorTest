@@ -42,6 +42,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
     private CancellationTokenSource? _cts;
 
     public event Action<CanFrame>? FrameReceived;
+    public event Action<CanFrame>? FrameSent;
     public event Action<CanBusStatus>? StatusChanged;
 
     public async Task OpenAsync(CanBusConfig config)
@@ -181,7 +182,11 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
 
             uint result = ZlgNative.VCI_Transmit(DeviceType, _devIndex, _channel, &obj, 1);
             if (result == 1)
+            {
                 Interlocked.Increment(ref _txCount);
+                try { FrameSent?.Invoke(frame); }
+                catch { /* 订阅者异常不影响发送 */ }
+            }
             else
             {
                 Interlocked.Increment(ref _txErrorCount);

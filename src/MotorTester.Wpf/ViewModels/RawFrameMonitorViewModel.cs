@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
+using MotorTester.Core.Settings;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -12,6 +13,7 @@ public partial class RawFrameMonitorViewModel : ObservableObject
     private const int MaxDisplayCount = 2000;
 
     private readonly ICanBus _canBus;
+    private readonly ISettingsService _settings;
     private readonly Queue<FrameItem> _pendingFrames = new();
     private readonly object _pendingLock = new();
 
@@ -19,11 +21,20 @@ public partial class RawFrameMonitorViewModel : ObservableObject
     [ObservableProperty] private long _txCount;
     [ObservableProperty] private long _txErrorCount;
     [ObservableProperty] private long _rxDrop;
+    [ObservableProperty] private double _busLoad;
+
+    private long _lastRxCount;
+    private long _lastTxCount;
+    private DateTime _lastCalcTime = DateTime.Now;
     [ObservableProperty] private string _sendId = "601";
     [ObservableProperty] private string _sendData = "40 60 60 00 00 00 00 00";
     [ObservableProperty] private bool _isCapturing = false;
     [ObservableProperty] private bool _isSavingToFile = false;
     [ObservableProperty] private string _saveFilePath = "";
+    [ObservableProperty] private bool _autoScroll = true;
+    [ObservableProperty] private bool _filterEnabled = false;
+    [ObservableProperty] private string _filterIdStart = "000";
+    [ObservableProperty] private string _filterIdEnd = "7FF";
 
     private StreamWriter? _csvWriter;
 
@@ -31,20 +42,45 @@ public partial class RawFrameMonitorViewModel : ObservableObject
 
     public event Action? SaveFileDialogRequested;
 
-    public RawFrameMonitorViewModel(ICanBus canBus)
+    public RawFrameMonitorViewModel(ICanBus canBus, ISettingsService settings)
     {
         _canBus = canBus;
+        _settings = settings;
         _canBus.FrameReceived += OnFrameReceived;
+        _canBus.FrameSent += OnFrameSent;
     }
 
     private void OnFrameReceived(CanFrame frame)
     {
         if (!IsCapturing) return;
+        if (FilterEnabled && !IsFrameInRange(frame.Id)) return;
         var item = new FrameItem(DateTime.Now, "RX", frame.Id, frame.Data);
         lock (_pendingLock)
             _pendingFrames.Enqueue(item);
         if (IsSavingToFile && _csvWriter != null)
             WriteToCsv(item);
+    }
+
+    private void OnFrameSent(CanFrame frame)
+    {
+        if (!IsCapturing) return;
+        if (FilterEnabled && !IsFrameInRange(frame.Id)) return;
+        var item = new FrameItem(DateTime.Now, "TX", frame.Id, frame.Data);
+        lock (_pendingLock)
+            _pendingFrames.Enqueue(item);
+        if (IsSavingToFile && _csvWriter != null)
+            WriteToCsv(item);
+    }
+
+    private bool IsFrameInRange(uint id)
+    {
+        try
+        {
+            uint start = Convert.ToUInt32(FilterIdStart.Trim(), 16);
+            uint end = Convert.ToUInt32(FilterIdEnd.Trim(), 16);
+            return id >= start && id <= end;
+        }
+        catch { return true; }
     }
 
     /// <summary>
@@ -73,6 +109,26 @@ public partial class RawFrameMonitorViewModel : ObservableObject
         TxCount      = stats.TxCount;
         TxErrorCount = stats.TxErrorCount;
         RxDrop       = stats.RxDropCount;
+
+        var now = DateTime.Now;
+        var elapsed = (now - _lastCalcTime).TotalSeconds;
+        if (elapsed >= 1.0)
+        {
+            long totalFrames = (stats.RxCount - _lastRxCount) + (stats.TxCount - _lastTxCount);
+            long totalBits = totalFrames * 130; // 每帧约130位（1起始+11标识符+1RTR+6控制+64数据+15CRC+2ACK+7结束+帧间隔）
+            int baudRate = _settings.Current.Connection.BaudRate switch
+            {
+                "Baud125K" => 125000,
+                "Baud250K" => 250000,
+                "Baud500K" => 500000,
+                "Baud1000K" => 1000000,
+                _ => 500000
+            };
+            BusLoad = (totalBits / elapsed / baudRate) * 100.0;
+            _lastRxCount = stats.RxCount;
+            _lastTxCount = stats.TxCount;
+            _lastCalcTime = now;
+        }
     }
 
     [RelayCommand]

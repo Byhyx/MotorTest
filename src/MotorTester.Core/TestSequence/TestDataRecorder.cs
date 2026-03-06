@@ -48,7 +48,7 @@ public sealed class TestDataRecorder : IDisposable
     }
 
     public void Record(int loop, string phase, MotorRealtimeData data, double elapsedTimeS,
-        int? velocityCmd = null, int? positionCmd = null, short? torqueCmd = null,
+        int? velocityCmd = null, int? positionCmd = null, int? torqueCmd = null,
         int loadStep = 0, string loadDesc = "", ushort[]? modbusValues = null)
     {
         if (_writer is null) return;
@@ -78,7 +78,7 @@ public sealed class TestDataRecorder : IDisposable
             $"{data.CoilTemperature},{data.ModuleTemperature}," +
             $"{data.AlarmCode},{elapsedTimeS:F1},{loadStep},{loadDesc}{modbusColumns}"));
 
-        if (_recordIndex % 10 == 0)
+        if (_recordIndex % 5 == 0)
             _writer.Flush();
     }
 

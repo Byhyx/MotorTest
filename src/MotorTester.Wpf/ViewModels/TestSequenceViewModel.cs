@@ -45,7 +45,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _decelMs = 200;
 
     // ── 力矩模式参数 ────────────────────────────────────────
-    [ObservableProperty] private short _targetTorque = 500;
+    [ObservableProperty] private int _targetTorque = 500;
     [ObservableProperty] private int _torqueMaxSpeed = 1000;
     [ObservableProperty] private int _torqueRampMs = 200;
 

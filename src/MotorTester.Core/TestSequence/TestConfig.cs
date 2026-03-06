@@ -47,7 +47,7 @@ public class TestConfig
 
     // ── 力矩模式参数 ────────────────────────────────────────
     /// <summary>目标转矩 (×0.1% 额定转矩)</summary>
-    public short TargetTorque { get; set; } = 500;
+    public int TargetTorque { get; set; } = 500;
     /// <summary>力矩模式最大速度限制 (rpm)</summary>
     public int TorqueMaxSpeed { get; set; } = 1000;
     /// <summary>转矩斜坡时间 (ms)</summary>

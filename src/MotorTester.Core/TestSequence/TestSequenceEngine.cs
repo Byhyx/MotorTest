@@ -26,6 +26,7 @@ public sealed class TestSequenceEngine : IDisposable
 
     private CancellationTokenSource _cts = new();
     private Task _task = Task.CompletedTask;
+    private int _startFlag; // 0=空闲, 1=运行中
 
     private VelocityCycleEngine? _velocityEngine;
     private PositionCycleEngine? _positionEngine;
@@ -33,7 +34,7 @@ public sealed class TestSequenceEngine : IDisposable
     private DateTime _runStartTime;
     private int? _currentVelocityCmd;
     private int? _currentPositionCmd;
-    private short? _currentTorqueCmd;
+    private int? _currentTorqueCmd;
 
     // 当前负载步骤信息（供记录器使用）
     private int    _currentLoadStep;
@@ -73,7 +74,7 @@ public sealed class TestSequenceEngine : IDisposable
 
     public void Start(TestConfig config)
     {
-        if (State != TestSequenceState.Idle) return;
+        if (Interlocked.CompareExchange(ref _startFlag, 1, 0) != 0) return;
 
         _cts = new CancellationTokenSource();
         CompletedLoops = 0;
@@ -164,6 +165,7 @@ public sealed class TestSequenceEngine : IDisposable
             _positionEngine = null;
             _recorder.Close();
             SetState(TestSequenceState.Idle, 0);
+            Interlocked.Exchange(ref _startFlag, 0);
         }
     }
 

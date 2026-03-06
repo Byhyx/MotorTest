@@ -17,12 +17,14 @@ public class PowerCycleEngine : IDisposable
     private readonly IMotorControllerFactory _motorFactory;
     private readonly ICanOpenRouter          _router;
     private readonly IModbusClient           _modbus;
+    private readonly ICanBus                 _canBus;
 
     private PowerCycleConfig?        _config;
     private IMotorController?        _motor;
     private CancellationTokenSource? _cts;
     private MotorRealtimeData?       _latestData;
     private bool                     _tpdoReceived;
+    private int                      _startFlag; // 0=空闲, 1=运行中
 
     // 内存快照：(使能后, 下使能后)
     private readonly List<MotorRealtimeData> _enableSnapshots  = [];
@@ -36,20 +38,22 @@ public class PowerCycleEngine : IDisposable
     public event Action<string>? LogMessage;
     public event Action<string, Dictionary<string, (double Max, double Min)>>? Completed;
 
-    public PowerCycleEngine(IMotorControllerFactory motorFactory, ICanOpenRouter router, IModbusClient modbus)
+    public PowerCycleEngine(IMotorControllerFactory motorFactory, ICanOpenRouter router, IModbusClient modbus, ICanBus canBus)
     {
         _motorFactory = motorFactory;
         _router       = router;
         _modbus       = modbus;
+        _canBus       = canBus;
     }
 
     public void Start(PowerCycleConfig config)
     {
-        if (State != PowerCycleState.Idle) return;
+        if (Interlocked.CompareExchange(ref _startFlag, 1, 0) != 0) return;
         _config        = config;
         CompletedLoops = 0;
         _enableSnapshots.Clear();
         _disableSnapshots.Clear();
+        State          = PowerCycleState.Idle;
         _cts           = new CancellationTokenSource();
         _ = Task.Run(() => RunLoopAsync(_cts.Token));
     }
@@ -71,9 +75,27 @@ public class PowerCycleEngine : IDisposable
             {
                 ct.ThrowIfCancellationRequested();
 
-                // 1. 等待心跳 0x7F (PreOperational)
-                SetState(PowerCycleState.WaitingHeartbeat, $"第 {loop + 1} 次 — 等待节点 0x{cfg.NodeId:X2} 心跳(0x7F)...");
-                await WaitHeartbeatAsync(cfg.NodeId, ct);
+                // 1. 等待心跳并检查是否需要激活
+                SetState(PowerCycleState.WaitingHeartbeat, $"第 {loop + 1} 次 — 等待节点 0x{cfg.NodeId:X2} 心跳...");
+                using var hbCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                hbCts.CancelAfter(TimeSpan.FromSeconds(30));
+                var heartbeatData = await WaitHeartbeatAsync(cfg.NodeId, hbCts.Token);
+
+                // 如果心跳数据全为0，发送激活指令并等待0x7F
+                if (IsAllZero(heartbeatData))
+                {
+                    Log("检测到心跳全0，发送激活指令...");
+                    _canBus.Send(new CanFrame(cfg.NodeId, new byte[] { 0x10, 0x10 }));
+                    await Task.Delay(200, ct);
+                    using var activeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    activeCts.CancelAfter(TimeSpan.FromSeconds(30));
+                    await WaitHeartbeat7FAsync(cfg.NodeId, activeCts.Token);
+                    Log("激活成功，心跳 0x7F");
+                }
+                else
+                {
+                    Log("检测到心跳 0x7F");
+                }
 
                 // 2. 配置 TPDO
                 SetState(PowerCycleState.ConfiguringTpdo, "配置 TPDO...");
@@ -91,7 +113,9 @@ public class PowerCycleEngine : IDisposable
 
                 // 3. 等待第一次 TPDO 数据
                 SetState(PowerCycleState.WaitingTpdoData, "等待 TPDO 数据...");
-                await WaitTpdoDataAsync(ct);
+                using var tpdoCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                tpdoCts.CancelAfter(TimeSpan.FromSeconds(30));
+                await WaitTpdoDataAsync(tpdoCts.Token);
 
                 // 4. 使能
                 SetState(PowerCycleState.EnablingMotor, "使能电机...");
@@ -99,7 +123,9 @@ public class PowerCycleEngine : IDisposable
 
                 // 5. 等待状态字为 OperationEnabled
                 SetState(PowerCycleState.WaitingEnableConfirm, "等待使能确认...");
-                await WaitMotorStateAsync(Cia402State.OperationEnabled, ct);
+                using var enCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                enCts.CancelAfter(TimeSpan.FromSeconds(30));
+                await WaitMotorStateAsync(Cia402State.OperationEnabled, enCts.Token);
                 Log("使能成功");
 
                 // 6. 使能后延时
@@ -129,7 +155,9 @@ public class PowerCycleEngine : IDisposable
 
                 // 10. 等待状态字为非使能（SwitchOnDisabled 或 ReadyToSwitchOn）
                 SetState(PowerCycleState.WaitingDisableConfirm, "等待下使能确认...");
-                await WaitMotorDisabledAsync(ct);
+                using var disCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                disCts.CancelAfter(TimeSpan.FromSeconds(30));
+                await WaitMotorDisabledAsync(disCts.Token);
                 Log("下使能成功");
 
                 // 11. 下使能后延时
@@ -150,8 +178,18 @@ public class PowerCycleEngine : IDisposable
                 // 13. 断电
                 SetState(PowerCycleState.PoweringOff, "发送断电指令...");
                 if (cfg.PowerOffCommand.Length > 0)
-                    await _modbus.SendRawAsync(cfg.PowerOffCommand, ct);
-                Log("断电指令已发送");
+                {
+                    try
+                    {
+                        await _modbus.SendRawAsync(cfg.PowerOffCommand, ct);
+                        Log("断电指令已发送并确认");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"断电指令发送失败: {ex.Message}");
+                        throw;
+                    }
+                }
 
                 // 14. 断电等待
                 SetState(PowerCycleState.WaitingPowerOff, $"断电等待 {cfg.PowerOffDelayS} 秒...");
@@ -163,13 +201,22 @@ public class PowerCycleEngine : IDisposable
                 // 15. 上电
                 SetState(PowerCycleState.PoweringOn, "发送上电指令...");
                 if (cfg.PowerOnCommand.Length > 0)
-                    await _modbus.SendRawAsync(cfg.PowerOnCommand, ct);
-                Log("上电指令已发送");
+                {
+                    try
+                    {
+                        await _modbus.SendRawAsync(cfg.PowerOnCommand, ct);
+                        Log("上电指令已发送并确认");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"上电指令发送失败: {ex.Message}");
+                        throw;
+                    }
+                }
             }
 
             SetState(PowerCycleState.Completed, $"测试完成，共 {CompletedLoops} 次循环");
             recorder?.Dispose();
-            recorder = null;
             var diffs = cfg.CompareFields.Count > 0
                 ? CalcDiff(cfg.CompareFields)
                 : [];
@@ -191,24 +238,59 @@ public class PowerCycleEngine : IDisposable
         {
             recorder?.Dispose();
             CleanupMotor();
+            Interlocked.Exchange(ref _startFlag, 0);
         }
     }
 
     // ── 等待心跳 0x7F ────────────────────────────────────────────────────────
 
-    private Task WaitHeartbeatAsync(byte nodeId, CancellationToken ct)
+    private async Task<byte[]> WaitHeartbeatAsync(byte nodeId, CancellationToken ct)
+    {
+        var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        uint cobId = (uint)(0x700 + nodeId);
+        IDisposable? sub = null;
+        try
+        {
+            sub = _router.Subscribe(cobId, frame =>
+            {
+                if (frame.Data.Length > 0)
+                    tcs.TrySetResult(frame.Data);
+            });
+            using var _ = ct.Register(() => tcs.TrySetCanceled(ct));
+            return await tcs.Task;
+        }
+        finally
+        {
+            sub?.Dispose();
+        }
+    }
+
+    private async Task WaitHeartbeat7FAsync(byte nodeId, CancellationToken ct)
     {
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         uint cobId = (uint)(0x700 + nodeId);
         IDisposable? sub = null;
-        sub = _router.Subscribe(cobId, frame =>
+        try
         {
-            if (frame.Data.Length < 1 || frame.Data[0] != 0x7F) return;
+            sub = _router.Subscribe(cobId, frame =>
+            {
+                if (frame.Data.Length > 0 && frame.Data[0] == 0x7F)
+                    tcs.TrySetResult();
+            });
+            using var _ = ct.Register(() => tcs.TrySetCanceled(ct));
+            await tcs.Task;
+        }
+        finally
+        {
             sub?.Dispose();
-            tcs.TrySetResult();
-        });
-        ct.Register(() => { sub?.Dispose(); tcs.TrySetCanceled(ct); });
-        return tcs.Task;
+        }
+    }
+
+    private static bool IsAllZero(byte[] data)
+    {
+        foreach (var b in data)
+            if (b != 0) return false;
+        return true;
     }
 
     // ── 等待 TPDO 数据 ────────────────────────────────────────────────────────
@@ -219,10 +301,17 @@ public class PowerCycleEngine : IDisposable
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _ = Task.Run(async () =>
         {
-            while (!ct.IsCancellationRequested && !_tpdoReceived)
-                await Task.Delay(50, ct);
-            if (ct.IsCancellationRequested) tcs.TrySetCanceled(ct);
-            else tcs.TrySetResult();
+            try
+            {
+                while (!ct.IsCancellationRequested && !_tpdoReceived)
+                    await Task.Delay(50, ct);
+                if (ct.IsCancellationRequested) tcs.TrySetCanceled(ct);
+                else tcs.TrySetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                tcs.TrySetCanceled(ct);
+            }
         }, ct);
         return tcs.Task;
     }

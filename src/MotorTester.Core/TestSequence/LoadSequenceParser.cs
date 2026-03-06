@@ -20,7 +20,7 @@ public static class LoadSequenceParser
             if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith('#') || trimmed.StartsWith("Step"))
                 continue;
 
-            var parts = trimmed.Split(',');
+            var parts = ParseCsvLine(trimmed);
             if (parts.Length < 4)
                 throw new FormatException($"格式错误（需要至少4列）：{line}");
 
@@ -45,5 +45,33 @@ public static class LoadSequenceParser
         if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             return ushort.Parse(s[2..], NumberStyles.HexNumber);
         return ushort.Parse(s);
+    }
+
+    /// <summary>解析 CSV 行，支持带引号的字段</summary>
+    private static string[] ParseCsvLine(string line)
+    {
+        var fields = new List<string>();
+        var current = new System.Text.StringBuilder();
+        bool inQuotes = false;
+
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (c == '"')
+            {
+                inQuotes = !inQuotes;
+            }
+            else if (c == ',' && !inQuotes)
+            {
+                fields.Add(current.ToString());
+                current.Clear();
+            }
+            else
+            {
+                current.Append(c);
+            }
+        }
+        fields.Add(current.ToString());
+        return fields.ToArray();
     }
 }

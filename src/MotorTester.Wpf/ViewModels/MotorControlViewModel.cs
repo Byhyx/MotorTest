@@ -64,6 +64,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
                     return;
 
                 using var _ = writeLease;
+                await _motor.DisableAsync();
                 bool ok = await _motor.SetModeAsync(item.Key);
                 AppendLog(ok ? $"模式已切换: {item.Value}" : $"模式切换失败: {item.Value}");
             }
@@ -103,6 +104,12 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool   _isCycleRunning;
     private PositionCycleEngine? _cycleEngine;
     private IDisposable? _positionCycleLease;
+
+    // ── 控制输入：回零模式 ───────────────────────────────────
+    [ObservableProperty] private string _homingParam2034 = "0";
+    [ObservableProperty] private string _homingTimeout = "30";
+    [ObservableProperty] private bool _isHomingBlocking;
+    private CancellationTokenSource? _homingCts;
 
     // ── 控制输入：力矩模式 ───────────────────────────────────
     [ObservableProperty] private string _targetTorque = "500";
@@ -395,19 +402,65 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         }
     }
 
+    [RelayCommand]
+    private async Task SetHomingParam2034Async()
+    {
+        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!int.TryParse(HomingParam2034, out int value)) { AppendLog("0x2034 参数格式错误"); return; }
+        if (!TryAcquireWrite("MotorControl.SetHomingParam2034", out var writeLease))
+            return;
+
+        using var _ = writeLease;
+        bool ok = await _motor.SetHomingParam2034Async(value);
+        AppendLog(ok ? $"0x2034 已写入: {value}" : "0x2034 写入失败");
+    }
+
     // ── 回零模式命令 ─────────────────────────────────────────
 
     [RelayCommand]
     private async Task HomingBlockingAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (!int.TryParse(HomingTimeout, out int timeout) || timeout <= 0) { AppendLog("超时时间无效"); return; }
         if (!TryAcquireWrite("MotorControl.HomingBlocking", out var writeLease))
             return;
 
-        using var _ = writeLease;
-        AppendLog("堵转回零启动，等待完成（最多 30s）...");
-        bool ok = await _motor.HomingBlockingAsync();
-        AppendLog(ok ? "堵转回零完成，原点已设定" : "堵转回零失败或超时");
+        _homingCts?.Cancel();
+        _homingCts = new CancellationTokenSource();
+        IsHomingBlocking = true;
+
+        try
+        {
+            using var _ = writeLease;
+            AppendLog($"堵转回零启动，等待完成（最多 {timeout}s）...");
+            bool ok = await _motor.HomingBlockingAsync(timeout, _homingCts.Token);
+            if (!ok)
+            {
+                await _motor.DisableAsync();
+                AppendLog("堵转回零失败或超时，已去使能");
+            }
+            else
+            {
+                AppendLog("堵转回零完成，原点已设定");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            AppendLog("堵转回零已中止");
+        }
+        finally
+        {
+            IsHomingBlocking = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task StopHomingBlockingAsync()
+    {
+        if (_motor is null) return;
+        AppendLog("正在中止堵转回零...");
+        await _motor.DisableAsync();
+        _homingCts?.Cancel();
     }
 
     [RelayCommand]
@@ -492,8 +545,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             return;
 
         using var _ = writeLease;
-        if (!short.TryParse(TargetTorque, out short torque)) { AppendLog("转矩值无效（范围 -32768~32767）"); return; }
+        if (!int.TryParse(TargetTorque, out int torque)) { AppendLog("转矩值无效"); return; }
         bool ok = await _motor.SetTorqueAsync(torque);
+        if (ok && _motor.State != Cia402State.OperationEnabled)
+            await _motor.EnableAsync();
         AppendLog(ok ? $"转矩指令已发送: {torque} (×0.1%)" : "转矩指令失败");
     }
 

@@ -45,20 +45,20 @@ public partial class CanOpenDiagViewModel : ObservableObject
     private readonly ICanBus _canBus;
 
     // --- NMT ---
-    [ObservableProperty] private string _nmtNodeId = "1";
+    [ObservableProperty] private NodeStateItem? _selectedNode;
     public ObservableCollection<NodeStateItem> NodeStates { get; } = [];
 
     /// <summary>NMT 节点 ID 变化时广播（已解析为 byte，0 表示无效）</summary>
     public event Action<byte>? ActiveNodeIdChanged;
     public event Action<byte>? NodeDiscovered;
 
-    partial void OnNmtNodeIdChanged(string value)
+    partial void OnSelectedNodeChanged(NodeStateItem? value)
     {
-        if (TryParseHexByte(value, out byte nodeId) && nodeId > 0)
+        if (value is not null)
         {
-            MonitorNodeId = value;
-            SdoNodeId     = value;
-            ActiveNodeIdChanged?.Invoke(nodeId);
+            MonitorNodeId = value.NodeId.ToString("X");
+            SdoNodeId     = value.NodeId.ToString("X");
+            ActiveNodeIdChanged?.Invoke(value.NodeId);
         }
     }
 
@@ -112,18 +112,28 @@ public partial class CanOpenDiagViewModel : ObservableObject
     private void SendNmtResetComm() => SendNmt(NmtCommand.ResetCommunication);
 
     [RelayCommand]
-    private void SendActivateMotor()
+    private void ActivateSingleMotor(byte nodeId)
     {
-        if (!TryParseHexByte(NmtNodeId, out byte nodeId)) return;
         _canBus.Send(new CanFrame(nodeId, new byte[] { 0x10, 0x10 }));
+        AppendMonitorLog($"[激活] 节点 0x{nodeId:X2}");
+    }
+
+    [RelayCommand]
+    private void ActivateAllMotors()
+    {
+        foreach (var node in NodeStates)
+        {
+            _canBus.Send(new CanFrame(node.NodeId, new byte[] { 0x10, 0x10 }));
+        }
+        AppendMonitorLog($"[全部激活] 已发送 {NodeStates.Count} 个节点");
     }
 
     [RelayCommand]
     private async Task StopNodeAsync()
     {
-        if (!TryParseHexByte(NmtNodeId, out byte nodeId)) return;
-        await _workspaceManager.StopNodeAsync(nodeId);
-        AppendMonitorLog(TaskLogger.FormatMasterStop(nodeId));
+        if (SelectedNode is null) return;
+        await _workspaceManager.StopNodeAsync(SelectedNode.NodeId);
+        AppendMonitorLog(TaskLogger.FormatMasterStop(SelectedNode.NodeId));
     }
 
     [RelayCommand]
@@ -135,8 +145,8 @@ public partial class CanOpenDiagViewModel : ObservableObject
 
     private void SendNmt(NmtCommand cmd)
     {
-        if (!TryParseHexByte(NmtNodeId, out byte nodeId)) return;
-        _nmt.SendCommand(cmd, nodeId);
+        if (SelectedNode is null) return;
+        _nmt.SendCommand(cmd, SelectedNode.NodeId);
     }
 
     public event Action<string>? ExportLogRequested;

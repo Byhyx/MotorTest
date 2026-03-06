@@ -78,6 +78,7 @@ public partial class ParameterViewModel : ObservableObject
     private readonly ParameterService _service;
     private readonly IUiDispatcher    _dispatcher;
     private readonly INodeCommandBroker _broker;
+    private readonly IMotorControllerFactory _factory;
 
     [ObservableProperty] private string _nodeIdInput = "1";
     [ObservableProperty] private string _statusText  = "就绪";
@@ -94,11 +95,13 @@ public partial class ParameterViewModel : ObservableObject
     public ParameterViewModel(
         ParameterService service,
         IUiDispatcher dispatcher,
-        INodeCommandBroker broker)
+        INodeCommandBroker broker,
+        IMotorControllerFactory factory)
     {
         _service    = service;
         _dispatcher = dispatcher;
         _broker     = broker;
+        _factory    = factory;
         LoadDefinitions(ParameterRegistry.Current);
     }
 
@@ -163,7 +166,8 @@ public partial class ParameterViewModel : ObservableObject
                 foreach (var item in Items)
                 {
                     if (!item.CanRead) continue;
-                    if (values.TryGetValue(item.Definition.Index, out var v) && v.HasValue)
+                    var key = (item.Definition.Index, item.Definition.SubIndex);
+                    if (values.TryGetValue(key, out var v) && v.HasValue)
                         item.SetReadValue(v.Value.ToString());
                     else
                     {
@@ -273,6 +277,26 @@ public partial class ParameterViewModel : ObservableObject
         catch (Exception ex)
         {
             StatusText = $"FLASH 保存出错: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ClearPdoAsync()
+    {
+        if (!TryAcquire(NodeTaskKind.Write, "Parameter.ClearPdo", out var writeLease))
+            return;
+
+        using var _ = writeLease;
+        StatusText = "正在清除 PDO 配置...";
+        try
+        {
+            var motor = _factory.Create(_nodeId);
+            bool ok = await motor.ClearPdoConfigAsync();
+            StatusText = ok ? "PDO 配置已清除" : "PDO 配置清除失败";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"PDO 配置清除出错: {ex.Message}";
         }
     }
 

@@ -19,6 +19,9 @@ public interface IMotorController
     /// <summary>启动时配置 4 路 TPDO 映射</summary>
     Task<bool> ConfigureTpdoAsync(CancellationToken ct = default);
 
+    /// <summary>清除 4 路 TPDO 和 4 路 RPDO 配置</summary>
+    Task<bool> ClearPdoConfigAsync(CancellationToken ct = default);
+
     Task<bool> EnableAsync(CancellationToken ct = default);
     Task<bool> DisableAsync(CancellationToken ct = default);
     Task<bool> FaultResetAsync(CancellationToken ct = default);
@@ -48,7 +51,7 @@ public interface IMotorController
     Task<bool> SetProfileDecelAsync(int ms, CancellationToken ct = default);
 
     /// <summary>设置目标转矩 (×0.1% 额定转矩)</summary>
-    Task<bool> SetTorqueAsync(short torque01Pct, CancellationToken ct = default);
+    Task<bool> SetTorqueAsync(int torque01Pct, CancellationToken ct = default);
 
     /// <summary>设置力矩模式最大速度限制 (rpm)，写 0x201A</summary>
     Task<bool> SetTorqueMaxSpeedAsync(int rpm, CancellationToken ct = default);
@@ -67,10 +70,11 @@ public interface IMotorController
     // ── 回零模式 ────────────────────────────────────────────
 
     /// <summary>堵转回零：0x6098=0x1F，触发后轮询 0x6041 bit15 完成</summary>
-    Task<bool> HomingBlockingAsync(CancellationToken ct = default);
+    Task<bool> HomingBlockingAsync(int timeoutSeconds, CancellationToken ct = default);
 
     /// <summary>记录当前位置为原点：0x6098=0x23，立即完成</summary>
     Task<bool> HomingSetCurrentAsync(CancellationToken ct = default);
+    Task<bool> SetHomingParam2034Async(int value, CancellationToken ct = default);
 
     // ── 设备信息 ────────────────────────────────────────────
 

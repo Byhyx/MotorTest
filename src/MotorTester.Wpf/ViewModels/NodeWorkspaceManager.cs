@@ -17,6 +17,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     private readonly ParameterService _parameterService;
     private readonly MileageRepository _mileageRepository;
     private readonly INodeCommandBroker _broker;
+    private readonly ICanBus _canBus;
 
     private readonly object _syncRoot = new();
 
@@ -29,7 +30,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         IUiDispatcher dispatcher,
         ParameterService parameterService,
         MileageRepository mileageRepository,
-        INodeCommandBroker broker)
+        INodeCommandBroker broker,
+        ICanBus canBus)
     {
         _factory = factory;
         _router = router;
@@ -38,6 +40,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         _parameterService = parameterService;
         _mileageRepository = mileageRepository;
         _broker = broker;
+        _canBus = canBus;
     }
 
     public NodeWorkspaceViewModel GetOrAdd(byte nodeId)
@@ -105,7 +108,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     private NodeWorkspaceViewModel Create(byte nodeId)
     {
         var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker);
-        var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker);
+        var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
 
         var modbusClient = new ModbusRtuClient();
@@ -122,7 +125,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _router,
             new ModbusRtuClient(),
             _dispatcher,
-            _broker);
+            _broker,
+            _canBus);
 
         motorControl.SetNodeId(nodeId);
         parameter.SetNodeId(nodeId);

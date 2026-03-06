@@ -18,6 +18,7 @@ public interface ICanBus
     void Close();
     void Send(CanFrame frame);
     event Action<CanFrame>? FrameReceived;
+    event Action<CanFrame>? FrameSent;
     event Action<CanBusStatus>? StatusChanged;
     CanBusStats GetStats();
 }

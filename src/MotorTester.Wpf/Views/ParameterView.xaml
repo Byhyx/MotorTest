@@ -41,7 +41,11 @@
                         Click="ImportEds_Click"/>
                 <Button Content="保存 FLASH" Command="{Binding SaveFlashCommand}"
                         Style="{StaticResource BtnWarning}"
-                        Width="88"
+                        Width="98" Margin="0,0,6,0"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
+                <Button Content="清除PDO配置" Command="{Binding ClearPdoCommand}"
+                        Style="{StaticResource BtnDanger}"
+                        Width="110"
                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
             </StackPanel>
         </Border>

@@ -18,6 +18,10 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     private readonly MileageRepository _mileageRepository;
     private readonly INodeCommandBroker _broker;
     private readonly ICanBus _canBus;
+    private readonly ITpdoConfigurator _tpdoConfig;
+    private readonly IRpdoConfigurator _rpdoConfig;
+    private readonly ISdoClient _sdo;
+    private readonly INmtService _nmt;
 
     private readonly object _syncRoot = new();
 
@@ -31,7 +35,11 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         ParameterService parameterService,
         MileageRepository mileageRepository,
         INodeCommandBroker broker,
-        ICanBus canBus)
+        ICanBus canBus,
+        ITpdoConfigurator tpdoConfig,
+        IRpdoConfigurator rpdoConfig,
+        ISdoClient sdo,
+        INmtService nmt)
     {
         _factory = factory;
         _router = router;
@@ -41,6 +49,10 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         _mileageRepository = mileageRepository;
         _broker = broker;
         _canBus = canBus;
+        _tpdoConfig = tpdoConfig;
+        _rpdoConfig = rpdoConfig;
+        _sdo = sdo;
+        _nmt = nmt;
     }
 
     public NodeWorkspaceViewModel GetOrAdd(byte nodeId)
@@ -108,7 +120,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     private NodeWorkspaceViewModel Create(byte nodeId)
     {
         var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker);
-        var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory);
+        var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
 
         var modbusClient = new ModbusRtuClient();

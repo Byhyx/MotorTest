@@ -1,0 +1,201 @@
+<Window x:Class="MotorTester.Wpf.Views.PdoConfigDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:converters="clr-namespace:MotorTester.Wpf.Converters"
+        Title="PDO配置" Height="700" Width="1100" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgPage}">
+    <Window.Resources>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisConverter"/>
+        <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
+    </Window.Resources>
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="380"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- 左侧：可映射对象列表 -->
+            <Border Grid.Column="0" Background="{StaticResource BgCard}"
+                    BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                    CornerRadius="3" Padding="8" Margin="0,0,6,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="可映射对象" FontWeight="SemiBold" Margin="0,0,0,8"/>
+
+                    <DataGrid Grid.Row="1"
+                              ItemsSource="{Binding MappableObjects}"
+                              SelectedItem="{Binding SelectedObject}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              SelectionMode="Single">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="地址" Binding="{Binding Address}" Width="90"/>
+                            <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="140"/>
+                            <DataGridTextColumn Header="类型" Binding="{Binding DataType}" Width="50"/>
+                            <DataGridTextColumn Header="映射" Binding="{Binding MappingType}" Width="60"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Border>
+
+            <!-- 右侧：PDO通道配置 -->
+            <Border Grid.Column="1" Background="{StaticResource BgCard}"
+                    BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                    CornerRadius="3" Padding="8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="PDO通道配置" FontWeight="SemiBold" Margin="0,0,16,0"/>
+                        <Button Content="添加到选中通道" Command="{Binding AddMappingCommand}"
+                                Style="{StaticResource BtnPrimary}" Width="120" Margin="0,0,6,0"/>
+                        <Button Content="读取当前配置" Command="{Binding ReadConfigCommand}"
+                                Style="{StaticResource BtnSecondary}" Width="110"/>
+                    </StackPanel>
+
+                    <TabControl Grid.Row="1">
+                        <TabItem Header="TPDO (发送)">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding TpdoChannels}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource BgPage}"
+                                                    BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                                                    CornerRadius="3" Padding="8" Margin="0,0,0,8">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="*"/>
+                                                    </Grid.RowDefinitions>
+
+                                                    <StackPanel Grid.Row="0" Orientation="Horizontal">
+                                                        <CheckBox Content="{Binding ChannelName}" IsChecked="{Binding IsEnabled}"
+                                                                  FontWeight="SemiBold" Margin="0,0,16,0"/>
+                                                        <RadioButton Content="同步" IsChecked="{Binding IsSyncMode}" GroupName="{Binding ChannelName}" Margin="0,0,8,0"/>
+                                                        <TextBlock Text="帧数:" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                        <TextBox Text="{Binding SyncFrames}" Width="40" Margin="0,0,16,0"
+                                                                 IsEnabled="{Binding IsSyncMode}"/>
+                                                        <RadioButton Content="异步" IsChecked="{Binding IsSyncMode, Converter={StaticResource InverseBoolConverter}}"
+                                                                     GroupName="{Binding ChannelName}" Margin="0,0,8,0"/>
+                                                        <TextBlock Text="间隔(ms):" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                        <TextBox Text="{Binding AsyncIntervalMs}" Width="50"
+                                                                 IsEnabled="{Binding IsSyncMode, Converter={StaticResource InverseBoolConverter}}"/>
+                                                    </StackPanel>
+
+                                                    <Button Grid.Row="1" Content="选择此通道" Margin="0,6,0,6"
+                                                            Command="{Binding DataContext.SelectChannelCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{StaticResource BtnSecondary}" Width="100" HorizontalAlignment="Left"/>
+
+                                                    <ListBox Grid.Row="2" ItemsSource="{Binding Mappings}" Height="80">
+                                                        <ListBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="{Binding Display}" Margin="0,0,8,0"/>
+                                                                    <Button Content="删除"
+                                                                            Command="{Binding DataContext.RemoveMappingCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}"
+                                                                            Style="{StaticResource BtnDanger}" Width="50" Height="20" Padding="2"/>
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ListBox.ItemTemplate>
+                                                    </ListBox>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </TabItem>
+
+                        <TabItem Header="RPDO (接收)">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding RpdoChannels}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource BgPage}"
+                                                    BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                                                    CornerRadius="3" Padding="8" Margin="0,0,0,8">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="*"/>
+                                                    </Grid.RowDefinitions>
+
+                                                    <StackPanel Grid.Row="0" Orientation="Horizontal">
+                                                        <CheckBox Content="{Binding ChannelName}" IsChecked="{Binding IsEnabled}"
+                                                                  FontWeight="SemiBold" Margin="0,0,16,0"/>
+                                                        <RadioButton Content="同步" IsChecked="{Binding IsSyncMode}" GroupName="{Binding ChannelName}" Margin="0,0,8,0"/>
+                                                        <TextBlock Text="帧数:" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                        <TextBox Text="{Binding SyncFrames}" Width="40" Margin="0,0,16,0"
+                                                                 IsEnabled="{Binding IsSyncMode}"/>
+                                                        <RadioButton Content="异步" IsChecked="{Binding IsSyncMode, Converter={StaticResource InverseBoolConverter}}"
+                                                                     GroupName="{Binding ChannelName}" Margin="0,0,8,0"/>
+                                                        <TextBlock Text="间隔(ms):" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                        <TextBox Text="{Binding AsyncIntervalMs}" Width="50"
+                                                                 IsEnabled="{Binding IsSyncMode, Converter={StaticResource InverseBoolConverter}}"/>
+                                                    </StackPanel>
+
+                                                    <Button Grid.Row="1" Content="选择此通道" Margin="0,6,0,6"
+                                                            Command="{Binding DataContext.SelectChannelCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{StaticResource BtnSecondary}" Width="100" HorizontalAlignment="Left"/>
+
+                                                    <ListBox Grid.Row="2" ItemsSource="{Binding Mappings}" Height="80">
+                                                        <ListBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="{Binding Display}" Margin="0,0,8,0"/>
+                                                                    <Button Content="删除"
+                                                                            Command="{Binding DataContext.RemoveMappingCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}"
+                                                                            Style="{StaticResource BtnDanger}" Width="50" Height="20" Padding="2"/>
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ListBox.ItemTemplate>
+                                                    </ListBox>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </TabItem>
+                    </TabControl>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 底部按钮栏 -->
+        <Border Grid.Row="1" Background="{StaticResource BgCard}"
+                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                CornerRadius="3" Padding="10,6" Margin="0,6,0,0">
+            <Grid>
+                <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center"
+                           Foreground="{StaticResource TextSecondary}"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="应用配置" Command="{Binding ApplyConfigCommand}"
+                            Style="{StaticResource BtnPrimary}" Width="90" Margin="0,0,6,0"/>
+                    <Button Content="关闭" Click="Close_Click"
+                            Style="{StaticResource BtnSecondary}" Width="70"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

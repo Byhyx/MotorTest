@@ -30,6 +30,8 @@ public partial class App : Application
             sp.GetRequiredService<ICanOpenRouter>()));
         sc.AddSingleton<ITpdoConfigurator>(sp => new TpdoConfigurator(
             sp.GetRequiredService<ISdoClient>()));
+        sc.AddSingleton<IRpdoConfigurator>(sp => new RpdoConfigurator(
+            sp.GetRequiredService<ISdoClient>()));
         sc.AddSingleton<INodeManager, NodeManager>();
         sc.AddSingleton<IUiDispatcher, WpfDispatcher>();
         sc.AddSingleton<IMotorControllerFactory, MotorControllerFactory>();

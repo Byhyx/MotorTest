@@ -26,6 +26,11 @@ public partial class ParameterView : UserControl
         if (dlg.ShowDialog() == true) Vm?.ImportEdsCommand.Execute(dlg.FileName);
     }
 
+    private void PdoConfig_Click(object sender, RoutedEventArgs e)
+    {
+        Vm?.OpenPdoConfigCommand.Execute(null);
+    }
+
     // ── 单元格编辑：Enter 确认写入，Escape 取消 ─────────────
 
     // true 表示本次 CellEditEnding 是由 Enter 键主动触发，不应被拦截

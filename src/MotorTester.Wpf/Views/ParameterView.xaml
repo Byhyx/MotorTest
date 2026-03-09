@@ -43,6 +43,10 @@
                         Style="{StaticResource BtnWarning}"
                         Width="98" Margin="0,0,6,0"
                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
+                <Button Content="PDO配置" Click="PdoConfig_Click"
+                        Style="{StaticResource BtnPrimary}"
+                        Width="80" Margin="0,0,6,0"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
                 <Button Content="清除PDO配置" Command="{Binding ClearPdoCommand}"
                         Style="{StaticResource BtnDanger}"
                         Width="110"

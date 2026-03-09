@@ -79,6 +79,10 @@ public partial class ParameterViewModel : ObservableObject
     private readonly IUiDispatcher    _dispatcher;
     private readonly INodeCommandBroker _broker;
     private readonly IMotorControllerFactory _factory;
+    private readonly ITpdoConfigurator _tpdoConfig;
+    private readonly IRpdoConfigurator _rpdoConfig;
+    private readonly ISdoClient _sdo;
+    private readonly INmtService _nmt;
 
     [ObservableProperty] private string _nodeIdInput = "1";
     [ObservableProperty] private string _statusText  = "就绪";
@@ -96,12 +100,20 @@ public partial class ParameterViewModel : ObservableObject
         ParameterService service,
         IUiDispatcher dispatcher,
         INodeCommandBroker broker,
-        IMotorControllerFactory factory)
+        IMotorControllerFactory factory,
+        ITpdoConfigurator tpdoConfig,
+        IRpdoConfigurator rpdoConfig,
+        ISdoClient sdo,
+        INmtService nmt)
     {
         _service    = service;
         _dispatcher = dispatcher;
         _broker     = broker;
         _factory    = factory;
+        _tpdoConfig = tpdoConfig;
+        _rpdoConfig = rpdoConfig;
+        _sdo        = sdo;
+        _nmt        = nmt;
         LoadDefinitions(ParameterRegistry.Current);
     }
 
@@ -316,6 +328,16 @@ public partial class ParameterViewModel : ObservableObject
         {
             StatusText = $"EDS 导入失败: {ex.Message}";
         }
+    }
+
+    // ── PDO 配置 ─────────────────────────────────────────────
+
+    [RelayCommand]
+    private void OpenPdoConfig()
+    {
+        var vm = new PdoConfigViewModel(_tpdoConfig, _rpdoConfig, _sdo, _nmt, _nodeId);
+        var dialog = new MotorTester.Wpf.Views.PdoConfigDialog { DataContext = vm, Owner = System.Windows.Application.Current.MainWindow };
+        dialog.ShowDialog();
     }
 
     private static bool TryParseHex(string s, out long value)

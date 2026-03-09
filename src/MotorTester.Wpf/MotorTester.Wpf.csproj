@@ -31,6 +31,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="parameters.csv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="pdo_mappable_objects.csv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

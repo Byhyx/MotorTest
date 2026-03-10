@@ -1,46 +1,72 @@
-# 电机测试软件重构开发计划
+# 电机测试软件开发计划
 
 **项目**：CANopen 电机测试软件（.NET 9.0 + WPF）
-**日期**：2026-02-24
+**最后更新**：2026-03-10
+**当前状态**：阶段十三已完成，核心功能全部实现
 
 ---
 
-## 项目结构规划
+## 项目架构
+
+## 项目架构
+
+### 分层设计
 
 ```
-MotorTester/
-├── MotorTester.sln
-├── src/
-│   ├── MotorTester.Core/
-│   │   ├── Abstractions/
-│   │   │   ├── ICanBus.cs              # 唯一对外 CAN 接口
-│   │   │   └── IMotorController.cs
-│   │   ├── Protocols/
-│   │   │   ├── CanFrame.cs             # 不可变帧模型（readonly struct）
-│   │   │   ├── Nmt/
-│   │   │   ├── Sdo/
-│   │   │   │   └── SdoSession.cs       # 每节点一个，含 SemaphoreSlim
-│   │   │   └── Pdo/
-│   │   ├── Models/
-│   │   └── Services/
-│   ├── MotorTester.Infrastructure/
-│   │   └── Zlg/
-│   │       ├── ZlgNative.cs            # 全部 P/Invoke，internal static
-│   │       ├── ZlgCanBus.cs            # ICanBus 实现，含收发 Channel
-│   │       └── ZlgStructs.cs           # VCI_CAN_OBJ 等 unsafe 结构体
-│   └── MotorTester.Wpf/
-│       ├── ViewModels/
-│       ├── Views/
-│       └── Converters/
-└── tests/
-    └── MotorTester.Core.Tests/
-        └── Fakes/
-            └── FakeCanBus.cs           # ICanBus Mock，无需真实硬件
+┌─────────────────────────────────────────┐
+│   MotorTester.Wpf (表示层)              │
+│   - ViewModels (MVVM)                   │
+│   - Views (XAML)                        │
+│   - Converters / Themes                 │
+└─────────────────┬───────────────────────┘
+                  │ 依赖
+┌─────────────────▼───────────────────────┐
+│   MotorTester.Core (业务层)             │
+│   - Abstractions (接口)                 │
+│   - Protocols (协议类型)                │
+│   - Settings / Parameters / Mileage    │
+│   - TestSequence / PowerCycle          │
+└─────────────────┬───────────────────────┘
+                  │ 依赖
+┌─────────────────▼───────────────────────┐
+│   MotorTester.Infrastructure (基础设施) │
+│   - CanOpen (协议实现)                  │
+│   - Zlg (硬件驱动)                      │
+│   - Modbus (RTU实现)                    │
+└─────────────────────────────────────────┘
 ```
+
+### 核心模式
+
+- **MVVM**：ViewModels 零 WPF 依赖，使用 CommunityToolkit.Mvvm
+- **依赖注入**：所有服务通过 ServiceCollection 管理
+- **事件驱动**：CAN 帧接收、状态变化、数据更新均通过事件
+- **并发控制**：NodeCommandBroker 实现写读分离仲裁
+- **配置驱动**：参数定义、PDO映射、负载序列由 CSV 驱动
 
 ---
 
-## 阶段一：基础框架 + CAN 通信层
+## 已完成阶段总览
+
+| 阶段 | 名称 | 核心内容 | 状态 |
+|------|------|----------|------|
+| 一 | 基础框架 + CAN通信 | ZlgCanBus三线程架构、原始帧监控 | ✅ |
+| 二 | CANopen协议层 | NMT/SDO/PDO服务、路由器 | ✅ |
+| 三 | CIA402电机控制 | 状态机、多模式运行、TPDO解析 | ✅ |
+| 四 | 参数管理 | 73参数CSV驱动、批量读写、EDS导入 | ✅ |
+| 五 | 趋势图表 | 9通道OxyPlot、里程统计、性能优化 | ✅ |
+| 六 | 多节点管理 | 节点工作区、并发仲裁、停止链路 | ✅ |
+| 七 | Modbus带载测试 | ModbusRTU实现、负载序列 | ✅ |
+| 八 | UI重设计 | IndustrialFlat主题、卡片化布局 | ✅ |
+| 九 | 集成测试 | 待完善 | ⏳ |
+| 十 | 上下电测试 | 电源控制、TPDO快照、差值计算 | ✅ |
+| 十一 | UI优化中文化 | 按钮中文化、CSV保存、布局优化 | ✅ |
+| 十二 | PDO配置功能 | TPDO/RPDO可视化配置、56对象 | ✅ |
+| 十三 | 配置管理优化 | appsettings统一管理、节点状态 | ✅ |
+
+---
+
+## 阶段一：基础框架 + CAN通信层 ✅
 
 ### 目标
 建立项目骨架，完成 ZLG 底层封装和收发队列架构，能收发原始 CAN 帧并在 UI 显示。

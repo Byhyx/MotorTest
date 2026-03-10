@@ -24,7 +24,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private byte                 _nodeId = 1;
 
     // ── 节点配置 ────────────────────────────────────────────
-    [ObservableProperty] private string _nodeIdInput = "1";
+    [ObservableProperty] private string _nodeIdInput = "";
     [ObservableProperty] private string _activeNodeId = "未选择";
 
     // ── 模式选择 ───────────────────────────────────────────
@@ -99,6 +99,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _modbusVm   = modbusVm;
         _broker     = broker;
 
+        NodeIdInput = _settings.Current.Protocol.DefaultNodeId.ToString();
         LoadSettings();
     }
 

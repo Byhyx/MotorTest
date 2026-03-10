@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
+using MotorTester.Core.Settings;
 using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
@@ -11,11 +12,13 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private readonly IMotorControllerFactory _factory;
     private readonly IUiDispatcher _dispatcher;
     private readonly INodeCommandBroker _broker;
+    private readonly INmtService _nmt;
     private IMotorController? _motor;
     private byte _nodeId = 1;
+    private bool _firmwareVersionRead;
 
     // ── 节点配置 ────────────────────────────────────────────
-    [ObservableProperty] private string _nodeIdInput  = "1";
+    [ObservableProperty] private string _nodeIdInput  = "";
     [ObservableProperty] private string _activeNodeId = "未连接";
 
     // ── CIA402 状态 ──────────────────────────────────────────
@@ -76,45 +79,45 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     }
 
     // ── 控制输入：速度模式（公共参数） ──────────────────────
-    [ObservableProperty] private string _targetVelocity  = "100";
-    [ObservableProperty] private string _velAccelMs      = "200";
-    [ObservableProperty] private string _velDecelMs      = "200";
+    [ObservableProperty] private string _targetVelocity  = "";
+    [ObservableProperty] private string _velAccelMs      = "";
+    [ObservableProperty] private string _velDecelMs      = "";
 
     // ── 速度子模式：Direct / Jog / Cycle ────────────────────
     public enum VelSubModeEnum { Direct, Jog, Cycle }
     [ObservableProperty] private VelSubModeEnum _velSubMode = VelSubModeEnum.Direct;
 
     // ── 控制输入：速度正反转循环 ─────────────────────────────
-    [ObservableProperty] private string _velCycleForwardMs = "2000";
-    [ObservableProperty] private string _velCycleReverseMs = "2000";
-    [ObservableProperty] private string _velCycleStopMs    = "500";
-    [ObservableProperty] private string _velCycleLoops     = "0";
+    [ObservableProperty] private string _velCycleForwardMs = "";
+    [ObservableProperty] private string _velCycleReverseMs = "";
+    [ObservableProperty] private string _velCycleStopMs    = "";
+    [ObservableProperty] private string _velCycleLoops     = "";
     [ObservableProperty] private bool   _isVelCycleRunning;
     private VelocityCycleEngine? _velCycleEngine;
     private IDisposable? _velCycleLease;
 
     // ── 控制输入：位置往复模式 ───────────────────────────────
-    [ObservableProperty] private string _positionA           = "10000";
-    [ObservableProperty] private string _positionB           = "-10000";
-    [ObservableProperty] private string _positionWindow      = "50";
-    [ObservableProperty] private string _loopCount           = "0";
-    [ObservableProperty] private string _cycleProfileVelocity = "500";
-    [ObservableProperty] private string _cycleAccelMs        = "200";
-    [ObservableProperty] private string _cycleDecelMs        = "200";
+    [ObservableProperty] private string _positionA           = "";
+    [ObservableProperty] private string _positionB           = "";
+    [ObservableProperty] private string _positionWindow      = "";
+    [ObservableProperty] private string _loopCount           = "";
+    [ObservableProperty] private string _cycleProfileVelocity = "";
+    [ObservableProperty] private string _cycleAccelMs        = "";
+    [ObservableProperty] private string _cycleDecelMs        = "";
     [ObservableProperty] private bool   _isCycleRunning;
     private PositionCycleEngine? _cycleEngine;
     private IDisposable? _positionCycleLease;
 
     // ── 控制输入：回零模式 ───────────────────────────────────
-    [ObservableProperty] private string _homingParam2034 = "0";
-    [ObservableProperty] private string _homingTimeout = "30";
+    [ObservableProperty] private string _homingParam2034 = "";
+    [ObservableProperty] private string _homingTimeout = "";
     [ObservableProperty] private bool _isHomingBlocking;
     private CancellationTokenSource? _homingCts;
 
     // ── 控制输入：力矩模式 ───────────────────────────────────
-    [ObservableProperty] private string _targetTorque = "500";
-    [ObservableProperty] private string _maxSpeedRpm  = "1000";
-    [ObservableProperty] private string _accelMs      = "200";
+    [ObservableProperty] private string _targetTorque = "";
+    [ObservableProperty] private string _maxSpeedRpm  = "";
+    [ObservableProperty] private string _accelMs      = "";
 
     // ── 操作日志 ────────────────────────────────────────────
     [ObservableProperty] private string _log = "";
@@ -130,11 +133,37 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     public MotorControlViewModel(
         IMotorControllerFactory factory,
         IUiDispatcher dispatcher,
-        INodeCommandBroker broker)
+        INodeCommandBroker broker,
+        ISettingsService settings,
+        INmtService nmt)
     {
         _factory    = factory;
         _dispatcher = dispatcher;
         _broker     = broker;
+        _nmt        = nmt;
+
+        var cfg = settings.Current;
+        NodeIdInput = cfg.Protocol.DefaultNodeId.ToString();
+        TargetVelocity = cfg.MotorControl.TargetVelocity.ToString();
+        VelAccelMs = cfg.MotorControl.VelAccelMs.ToString();
+        VelDecelMs = cfg.MotorControl.VelDecelMs.ToString();
+        VelCycleForwardMs = cfg.MotorControl.VelCycleForwardMs.ToString();
+        VelCycleReverseMs = cfg.MotorControl.VelCycleReverseMs.ToString();
+        VelCycleStopMs = cfg.MotorControl.VelCycleStopMs.ToString();
+        VelCycleLoops = cfg.MotorControl.VelCycleLoops.ToString();
+        PositionA = cfg.MotorControl.PositionA.ToString();
+        PositionB = cfg.MotorControl.PositionB.ToString();
+        PositionWindow = cfg.MotorControl.PositionWindow.ToString();
+        LoopCount = cfg.MotorControl.LoopCount.ToString();
+        CycleProfileVelocity = cfg.MotorControl.ProfileVelocity.ToString();
+        CycleAccelMs = cfg.MotorControl.CycleAccelMs.ToString();
+        CycleDecelMs = cfg.MotorControl.CycleDecelMs.ToString();
+        HomingParam2034 = cfg.MotorControl.HomingParam2034.ToString();
+        HomingTimeout = cfg.MotorControl.HomingTimeout.ToString();
+        TargetTorque = cfg.MotorControl.TargetTorque.ToString();
+        MaxSpeedRpm = cfg.MotorControl.MaxSpeedRpm.ToString();
+        AccelMs = cfg.MotorControl.TorqueAccelMs.ToString();
+
         ApplyNodeId();
     }
 
@@ -174,13 +203,12 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         _motor = _factory.Create(nodeId);
         _motor.StateChanged += OnStateChanged;
         _motor.DataUpdated  += OnDataUpdated;
+        _firmwareVersionRead = false;
+        _nmt.NodeStateChanged += OnNmtStateChanged;
 
         ResetDisplay();
         ActiveNodeId = $"节点 0x{nodeId:X2}";
         AppendLog($"已切换到节点 0x{nodeId:X2}，请点击「配置 TPDO」后再操作");
-
-        // 异步读取固件版本（一次性）
-        _ = ReadFirmwareVersionAsync(_motor);
     }
 
     // ── TPDO 配置 ────────────────────────────────────────────
@@ -588,6 +616,16 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             };
             AppendLog($"状态变化 → {state}");
         });
+    }
+
+    private void OnNmtStateChanged(byte nodeId, NmtState state)
+    {
+        if (nodeId != _nodeId || _firmwareVersionRead) return;
+        if (state == NmtState.PreOperational && _motor is not null)
+        {
+            _firmwareVersionRead = true;
+            _ = ReadFirmwareVersionAsync(_motor);
+        }
     }
 
     private void OnDataUpdated(MotorRealtimeData data)

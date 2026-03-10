@@ -29,8 +29,6 @@ public partial class MainViewModel : ObservableObject
 
         CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
         CanOpenDiag.NodeDiscovered += OnNodeDiscovered;
-
-        SelectedWorkspace = _workspaceManager.GetOrAdd(1);
     }
 
     private void OnNodeDiscovered(byte nodeId)

@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.PowerCycle;
 using MotorTester.Core.Protocols;
+using MotorTester.Core.Settings;
 using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
@@ -39,7 +40,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     private byte _nodeId = 1;
 
     // ── Modbus 连接配置 ──────────────────────────────────────────────────────
-    [ObservableProperty] private string _portName   = "COM2";
+    [ObservableProperty] private string _portName   = "";
     [ObservableProperty] private int    _baudRate   = 9600;
     [ObservableProperty] private bool   _isConnected;
     [ObservableProperty] private string _modbusStatus = "未连接";
@@ -48,11 +49,11 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     public ObservableCollection<string> AvailablePorts { get; } = [];
 
     // ── 指令输入 ─────────────────────────────────────────────────────────────
-    [ObservableProperty] private string _powerOffHex = "01 06 00 00 00 00 89 CA";
-    [ObservableProperty] private string _powerOnHex  = "01 06 00 00 00 01 48 0A";
+    [ObservableProperty] private string _powerOffHex = "";
+    [ObservableProperty] private string _powerOnHex  = "";
 
     // ── 测试参数 ─────────────────────────────────────────────────────────────
-    [ObservableProperty] private string _nodeIdInput        = "1";
+    [ObservableProperty] private string _nodeIdInput        = "";
     [ObservableProperty] private int    _powerOffDelayS     = 5;
     [ObservableProperty] private int    _loopCount          = 10;
     [ObservableProperty] private bool   _isRecordEnabled    = true;
@@ -86,7 +87,8 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         IModbusClient modbus,
         IUiDispatcher dispatcher,
         INodeCommandBroker broker,
-        ICanBus canBus)
+        ICanBus canBus,
+        ISettingsService settings)
     {
         _motorFactory = motorFactory;
         _router       = router;
@@ -94,6 +96,21 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         _dispatcher   = dispatcher;
         _broker       = broker;
         _canBus       = canBus;
+
+        var cfg = settings.Current.PowerCycle;
+        PortName = cfg.ModbusPortName;
+        BaudRate = cfg.ModbusBaudRate;
+        PowerOffHex = cfg.PowerOffCommand;
+        PowerOnHex = cfg.PowerOnCommand;
+        NodeIdInput = settings.Current.Protocol.DefaultNodeId.ToString();
+        PowerOffDelayS = cfg.PowerOffDelayS;
+        LoopCount = cfg.LoopCount;
+        VelocityRpm = cfg.VelocityRpm;
+        VelocityAccelMs = cfg.VelocityAccelMs;
+        VelocityDecelMs = cfg.VelocityDecelMs;
+        RunDurationMs = cfg.RunDurationMs;
+        AfterEnableDelayMs = cfg.AfterEnableDelayMs;
+        AfterDisableDelayMs = cfg.AfterDisableDelayMs;
 
         _modbus.StatusChanged += OnModbusStatusChanged;
 

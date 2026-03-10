@@ -11,6 +11,7 @@ public class FakeCanBus : ICanBus
     public CanBusStatus CurrentStatus { get; private set; } = CanBusStatus.Disconnected;
 
     public event Action<CanFrame>? FrameReceived;
+    public event Action<CanFrame>? FrameSent;
     public event Action<CanBusStatus>? StatusChanged;
 
     private long _rxCount;
@@ -33,6 +34,7 @@ public class FakeCanBus : ICanBus
     {
         SentFrames.Add(frame);
         Interlocked.Increment(ref _txCount);
+        FrameSent?.Invoke(frame);
     }
 
     // 测试辅助：模拟收到一帧

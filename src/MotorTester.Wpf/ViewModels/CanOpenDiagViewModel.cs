@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
+using MotorTester.Core.Settings;
 using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
@@ -43,6 +44,7 @@ public partial class CanOpenDiagViewModel : ObservableObject
     private readonly IUiDispatcher _dispatcher;
     private readonly INodeWorkspaceManager _workspaceManager;
     private readonly ICanBus _canBus;
+    private readonly ISettingsService _settings;
 
     // --- NMT ---
     [ObservableProperty] private NodeStateItem? _selectedNode;
@@ -63,14 +65,14 @@ public partial class CanOpenDiagViewModel : ObservableObject
     }
 
     // --- 心跳监控 ---
-    [ObservableProperty] private string _monitorNodeId  = "1";
-    [ObservableProperty] private string _monitorTimeout = "3000";
+    [ObservableProperty] private string _monitorNodeId  = "";
+    [ObservableProperty] private string _monitorTimeout = "";
     [ObservableProperty] private string _monitorLog     = "";
 
     // --- SDO ---
-    [ObservableProperty] private string _sdoNodeId  = "1";
-    [ObservableProperty] private string _sdoIndex   = "1000";
-    [ObservableProperty] private string _sdoSub     = "00";
+    [ObservableProperty] private string _sdoNodeId  = "";
+    [ObservableProperty] private string _sdoIndex   = "";
+    [ObservableProperty] private string _sdoSub     = "";
     [ObservableProperty] private string _sdoWriteData = "";
     [ObservableProperty] private string _sdoResult  = "";
 
@@ -80,7 +82,8 @@ public partial class CanOpenDiagViewModel : ObservableObject
         INodeManager nodeManager,
         IUiDispatcher dispatcher,
         INodeWorkspaceManager workspaceManager,
-        ICanBus canBus)
+        ICanBus canBus,
+        ISettingsService settings)
     {
         _nmt         = nmt;
         _sdo         = sdo;
@@ -88,10 +91,18 @@ public partial class CanOpenDiagViewModel : ObservableObject
         _dispatcher  = dispatcher;
         _workspaceManager = workspaceManager;
         _canBus = canBus;
+        _settings = settings;
+
+        var cfg = settings.Current.Protocol;
+        MonitorNodeId = cfg.DefaultNodeId.ToString("X");
+        MonitorTimeout = cfg.HeartbeatTimeoutMs.ToString();
+        SdoNodeId = cfg.DefaultNodeId.ToString("X");
+        SdoIndex = cfg.DefaultSdoIndex;
+        SdoSub = cfg.DefaultSdoSub;
 
         _nmt.NodeStateChanged      += OnNodeStateChanged;
-        _nodeManager.NodeTimeout   += nodeId => AppendMonitorLog($"[超时] 节点 0x{nodeId:X2}");
-        _nodeManager.NodeRecovered += nodeId => AppendMonitorLog($"[恢复] 节点 0x{nodeId:X2}");
+        _nodeManager.NodeTimeout   += OnNodeTimeout;
+        _nodeManager.NodeRecovered += OnNodeRecovered;
     }
 
     // ── NMT 命令 ──────────────────────────────────────────────
@@ -209,9 +220,26 @@ public partial class CanOpenDiagViewModel : ObservableObject
                 item = new NodeStateItem { NodeId = nodeId };
                 NodeStates.Add(item);
                 NodeDiscovered?.Invoke(nodeId);
+                int timeoutMs = _settings.Current.Protocol.HeartbeatTimeoutMs;
+                _nodeManager.StartMonitoring(nodeId, timeoutMs);
             }
             item.State = state;
+
+            bool isOnline = state is NmtState.Operational or NmtState.PreOperational or NmtState.Initializing;
+            _workspaceManager.SetNodeOnlineStatus(nodeId, isOnline);
         });
+    }
+
+    private void OnNodeTimeout(byte nodeId)
+    {
+        AppendMonitorLog($"[超时] 节点 0x{nodeId:X2}");
+        _workspaceManager.SetNodeOnlineStatus(nodeId, false);
+    }
+
+    private void OnNodeRecovered(byte nodeId)
+    {
+        AppendMonitorLog($"[恢复] 节点 0x{nodeId:X2}");
+        _workspaceManager.SetNodeOnlineStatus(nodeId, true);
     }
 
     private void AppendMonitorLog(string msg)

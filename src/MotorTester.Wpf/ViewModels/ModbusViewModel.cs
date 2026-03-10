@@ -3,6 +3,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Settings;
 using MotorTester.Core.TestSequence;
 
 namespace MotorTester.Wpf.ViewModels;
@@ -14,7 +15,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     // ── 连接配置 ────────────────────────────────────────────
     [ObservableProperty] private bool   _isModbusEnabled;  // 总开关，勾选后才能操作
-    [ObservableProperty] private string _portName    = "COM1";
+    [ObservableProperty] private string _portName    = "";
     [ObservableProperty] private int    _baudRate    = 9600;
     [ObservableProperty] private byte   _slaveId     = 1;
     [ObservableProperty] private bool   _isConnected;
@@ -23,11 +24,11 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
     public int[] BaudRates { get; } = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 
     // ── 手动读写 ────────────────────────────────────────────
-    [ObservableProperty] private string _readAddress  = "0x0100";
-    [ObservableProperty] private string _readCount    = "1";
+    [ObservableProperty] private string _readAddress  = "";
+    [ObservableProperty] private string _readCount    = "";
     [ObservableProperty] private string _readResult   = "";
-    [ObservableProperty] private string _writeAddress = "0x0100";
-    [ObservableProperty] private string _writeValue   = "0";
+    [ObservableProperty] private string _writeAddress = "";
+    [ObservableProperty] private string _writeValue   = "";
 
     // ── 负载序列 ────────────────────────────────────────────
     [ObservableProperty] private string _loadSequencePath = "";
@@ -38,10 +39,20 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
     // ── 记录寄存器（采集时同步读取写入 CSV）──────────────────
     [ObservableProperty] private string _recordRegistersInput = "";  // 逗号分隔，如 "0x0100,0x0101"
 
-    public ModbusViewModel(IModbusClient modbus, IUiDispatcher dispatcher)
+    public ModbusViewModel(IModbusClient modbus, IUiDispatcher dispatcher, ISettingsService settings)
     {
         _modbus     = modbus;
         _dispatcher = dispatcher;
+
+        var cfg = settings.Current.PowerCycle;
+        PortName = cfg.ModbusPortName;
+        BaudRate = cfg.ModbusBaudRate;
+        SlaveId = settings.Current.TestSequence.ModbusSlaveId;
+        ReadAddress = "0x0100";
+        ReadCount = "1";
+        WriteAddress = "0x0100";
+        WriteValue = "0";
+
         _modbus.StatusChanged += OnStatusChanged;
     }
 

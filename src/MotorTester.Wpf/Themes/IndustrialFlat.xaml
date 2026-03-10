@@ -2,52 +2,52 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ═══════════════════════════════════════════════
-         COLOR TOKENS
+         COLOR TOKENS - Medical Industrial 配色方案
     ═══════════════════════════════════════════════ -->
     <!-- Backgrounds -->
-    <SolidColorBrush x:Key="BgPage"       Color="#F0F2F5"/>
+    <SolidColorBrush x:Key="BgPage"       Color="#F8F9FA"/>
     <SolidColorBrush x:Key="BgCard"       Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="BgHeader"     Color="#FAFBFC"/>
-    <SolidColorBrush x:Key="BgInput"      Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="BgInputDisabled" Color="#F5F6F8"/>
-    <SolidColorBrush x:Key="BgHover"      Color="#EBF3FF"/>
-    <SolidColorBrush x:Key="BgSelected"   Color="#D6E8FF"/>
-    <SolidColorBrush x:Key="BgStatusBar"  Color="#1A2B45"/>
-    <SolidColorBrush x:Key="BgTopBar"     Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="BgHeader"     Color="#E8F0FE"/>
+    <SolidColorBrush x:Key="BgInput"      Color="#F1F3F4"/>
+    <SolidColorBrush x:Key="BgInputDisabled" Color="#E8EAED"/>
+    <SolidColorBrush x:Key="BgHover"      Color="#F1F3F4"/>
+    <SolidColorBrush x:Key="BgSelected"   Color="#E8F0FE"/>
+    <SolidColorBrush x:Key="BgStatusBar"  Color="#202124"/>
+    <SolidColorBrush x:Key="BgTopBar"     Color="#F8F9FA"/>
 
     <!-- Borders -->
-    <SolidColorBrush x:Key="BorderDefault"  Color="#D0D5DD"/>
+    <SolidColorBrush x:Key="BorderDefault"  Color="#DADCE0"/>
     <SolidColorBrush x:Key="BorderFocus"    Color="#0066CC"/>
-    <SolidColorBrush x:Key="BorderLight"    Color="#E8ECF0"/>
+    <SolidColorBrush x:Key="BorderLight"    Color="#E8EAED"/>
 
     <!-- Text -->
-    <SolidColorBrush x:Key="TextPrimary"    Color="#1A1A2E"/>
-    <SolidColorBrush x:Key="TextSecondary"  Color="#6B7280"/>
-    <SolidColorBrush x:Key="TextDisabled"   Color="#B0B7C3"/>
+    <SolidColorBrush x:Key="TextPrimary"    Color="#202124"/>
+    <SolidColorBrush x:Key="TextSecondary"  Color="#5F6368"/>
+    <SolidColorBrush x:Key="TextDisabled"   Color="#9AA0A6"/>
     <SolidColorBrush x:Key="TextOnDark"     Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="TextMono"       Color="#1A1A2E"/>
+    <SolidColorBrush x:Key="TextMono"       Color="#202124"/>
 
-    <!-- Brand / Accent -->
+    <!-- Brand / Accent - Medical Blue -->
     <SolidColorBrush x:Key="AccentBlue"     Color="#0066CC"/>
-    <SolidColorBrush x:Key="AccentBlueDark" Color="#004FA3"/>
-    <SolidColorBrush x:Key="AccentBlueLight" Color="#EBF3FF"/>
+    <SolidColorBrush x:Key="AccentBlueDark" Color="#004A99"/>
+    <SolidColorBrush x:Key="AccentBlueLight" Color="#E8F0FE"/>
 
-    <!-- Semantic -->
-    <SolidColorBrush x:Key="ColorSuccess"   Color="#00A550"/>
-    <SolidColorBrush x:Key="ColorSuccessBg" Color="#E6F7EF"/>
-    <SolidColorBrush x:Key="ColorDanger"    Color="#E53935"/>
-    <SolidColorBrush x:Key="ColorDangerBg"  Color="#FDECEA"/>
-    <SolidColorBrush x:Key="ColorWarning"   Color="#F59E0B"/>
-    <SolidColorBrush x:Key="ColorWarningBg" Color="#FEF3CD"/>
-    <SolidColorBrush x:Key="ColorInfo"      Color="#0288D1"/>
-    <SolidColorBrush x:Key="ColorInfoBg"    Color="#E1F5FE"/>
+    <!-- Semantic - Medical Palette -->
+    <SolidColorBrush x:Key="ColorSuccess"   Color="#2E7D32"/>
+    <SolidColorBrush x:Key="ColorSuccessBg" Color="#E8F5E9"/>
+    <SolidColorBrush x:Key="ColorDanger"    Color="#C62828"/>
+    <SolidColorBrush x:Key="ColorDangerBg"  Color="#FFEBEE"/>
+    <SolidColorBrush x:Key="ColorWarning"   Color="#F9A825"/>
+    <SolidColorBrush x:Key="ColorWarningBg" Color="#FFF9E6"/>
+    <SolidColorBrush x:Key="ColorInfo"      Color="#0277BD"/>
+    <SolidColorBrush x:Key="ColorInfoBg"    Color="#E3F2FD"/>
 
-    <!-- Data value colors -->
+    <!-- Data value colors - Professional Gradient -->
     <SolidColorBrush x:Key="ValueBlue"      Color="#0066CC"/>
-    <SolidColorBrush x:Key="ValueGreen"     Color="#00875A"/>
-    <SolidColorBrush x:Key="ValuePurple"    Color="#6B21A8"/>
-    <SolidColorBrush x:Key="ValueOrange"    Color="#C2410C"/>
-    <SolidColorBrush x:Key="ValueRed"       Color="#E53935"/>
+    <SolidColorBrush x:Key="ValueGreen"     Color="#2E7D32"/>
+    <SolidColorBrush x:Key="ValuePurple"    Color="#6A1B9A"/>
+    <SolidColorBrush x:Key="ValueOrange"    Color="#F9A825"/>
+    <SolidColorBrush x:Key="ValueRed"       Color="#C62828"/>
 
     <!-- Tab accent strip colors -->
     <SolidColorBrush x:Key="TabAccent0"     Color="#0066CC"/>
@@ -169,7 +169,7 @@
         </Setter>
     </Style>
 
-    <!-- Primary button: solid blue -->
+    <!-- Primary button: 医疗蓝 -->
     <Style x:Key="BtnPrimary" TargetType="Button" BasedOn="{StaticResource BtnBase}">
         <Setter Property="Background"  Value="{StaticResource AccentBlue}"/>
         <Setter Property="BorderBrush" Value="{StaticResource AccentBlue}"/>
@@ -177,14 +177,14 @@
         <Setter Property="FontWeight"  Value="SemiBold"/>
     </Style>
 
-    <!-- Secondary button: white with blue border -->
+    <!-- Secondary button: 器械灰 -->
     <Style x:Key="BtnSecondary" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="White"/>
-        <Setter Property="BorderBrush" Value="{StaticResource AccentBlue}"/>
-        <Setter Property="Foreground"  Value="{StaticResource AccentBlue}"/>
+        <Setter Property="Background"  Value="#F1F3F4"/>
+        <Setter Property="BorderBrush" Value="#DADCE0"/>
+        <Setter Property="Foreground"  Value="#5F6368"/>
     </Style>
 
-    <!-- Success button: green -->
+    <!-- Success button: 手术绿 -->
     <Style x:Key="BtnSuccess" TargetType="Button" BasedOn="{StaticResource BtnBase}">
         <Setter Property="Background"  Value="{StaticResource ColorSuccess}"/>
         <Setter Property="BorderBrush" Value="{StaticResource ColorSuccess}"/>
@@ -192,7 +192,7 @@
         <Setter Property="FontWeight"  Value="SemiBold"/>
     </Style>
 
-    <!-- Danger button: red -->
+    <!-- Danger button: 警示红 -->
     <Style x:Key="BtnDanger" TargetType="Button" BasedOn="{StaticResource BtnBase}">
         <Setter Property="Background"  Value="{StaticResource ColorDanger}"/>
         <Setter Property="BorderBrush" Value="{StaticResource ColorDanger}"/>
@@ -200,18 +200,19 @@
         <Setter Property="FontWeight"  Value="SemiBold"/>
     </Style>
 
-    <!-- Warning button: orange outline -->
+    <!-- Warning button: 化验黄 -->
     <Style x:Key="BtnWarning" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="{StaticResource ColorWarningBg}"/>
+        <Setter Property="Background"  Value="{StaticResource ColorWarning}"/>
         <Setter Property="BorderBrush" Value="{StaticResource ColorWarning}"/>
-        <Setter Property="Foreground"  Value="#92400E"/>
+        <Setter Property="Foreground"  Value="#202124"/>
+        <Setter Property="FontWeight"  Value="SemiBold"/>
     </Style>
 
-    <!-- Ghost button: no fill -->
+    <!-- Ghost button: 透明医疗蓝 -->
     <Style x:Key="BtnGhost" TargetType="Button" BasedOn="{StaticResource BtnBase}">
         <Setter Property="Background"  Value="Transparent"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderDefault}"/>
-        <Setter Property="Foreground"  Value="{StaticResource TextPrimary}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBlue}"/>
+        <Setter Property="Foreground"  Value="{StaticResource AccentBlue}"/>
     </Style>
 
     <!-- Default Button override -->

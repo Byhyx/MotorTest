@@ -94,6 +94,12 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         }
     }
 
+    public void SetNodeOnlineStatus(byte nodeId, bool isOnline)
+    {
+        if (TryGet(nodeId, out var workspace))
+            workspace.IsOnline = isOnline;
+    }
+
     public async Task StopNodeAsync(byte nodeId)
     {
         if (TryGet(nodeId, out var workspace))
@@ -119,12 +125,12 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
 
     private NodeWorkspaceViewModel Create(byte nodeId)
     {
-        var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker);
+        var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _settings, _nmt);
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
 
         var modbusClient = new ModbusRtuClient();
-        var modbusVm = new ModbusViewModel(modbusClient, _dispatcher);
+        var modbusVm = new ModbusViewModel(modbusClient, _dispatcher, _settings);
         var testSequence = new TestSequenceViewModel(
             _factory,
             _settings,
@@ -138,7 +144,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             new ModbusRtuClient(),
             _dispatcher,
             _broker,
-            _canBus);
+            _canBus,
+            _settings);
 
         motorControl.SetNodeId(nodeId);
         parameter.SetNodeId(nodeId);

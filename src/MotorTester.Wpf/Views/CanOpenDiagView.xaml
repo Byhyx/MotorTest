@@ -246,16 +246,6 @@
                             <Button Content="停止" Command="{Binding StopCaptureCommand}"
                                     Style="{StaticResource BtnDanger}" Width="52" Margin="0,0,12,0"
                                     IsEnabled="{Binding IsCapturing}"/>
-                            <TextBlock Text="Rx " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                            <TextBlock Text="{Binding RxCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
-                            <TextBlock Text="Tx " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                            <TextBlock Text="{Binding TxCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
-                            <TextBlock Text="Err " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                            <TextBlock Text="{Binding TxErrorCount}" FontFamily="{StaticResource FontMono}" Margin="0,0,10,0"/>
-                            <TextBlock Text="Drop " Foreground="{StaticResource TextSecondary}" Margin="0,0,2,0"/>
-                            <TextBlock Text="{Binding RxDrop}" FontFamily="{StaticResource FontMono}"
-                                       Foreground="{Binding RxDrop, Converter={StaticResource DropCountToColorConverter}}"
-                                       Margin="0,0,12,0"/>
                             <Button Content="清空" Command="{Binding ClearFramesCommand}"
                                     Style="{StaticResource BtnGhost}" Width="52" Margin="0,0,8,0"/>
                             <CheckBox Content="滤波" IsChecked="{Binding FilterEnabled}" VerticalAlignment="Center" Margin="0,0,8,0"/>

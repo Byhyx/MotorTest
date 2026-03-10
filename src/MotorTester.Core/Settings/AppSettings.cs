@@ -13,6 +13,9 @@ public class ProtocolSettings
 {
     public int SdoTimeoutMs { get; set; } = 5000;
     public int HeartbeatTimeoutMs { get; set; } = 3000;
+    public byte DefaultNodeId { get; set; } = 1;
+    public string DefaultSdoIndex { get; set; } = "1000";
+    public string DefaultSdoSub { get; set; } = "00";
 }
 
 public class MileageSettings
@@ -73,6 +76,29 @@ public class UiSettings
     public int ChartSampleIntervalMs { get; set; } = 50;
 }
 
+public class MotorControlSettings
+{
+    public int TargetVelocity { get; set; } = 100;
+    public int VelAccelMs { get; set; } = 200;
+    public int VelDecelMs { get; set; } = 200;
+    public int VelCycleForwardMs { get; set; } = 2000;
+    public int VelCycleReverseMs { get; set; } = 2000;
+    public int VelCycleStopMs { get; set; } = 500;
+    public int VelCycleLoops { get; set; } = 0;
+    public int PositionA { get; set; } = 10000;
+    public int PositionB { get; set; } = -10000;
+    public int PositionWindow { get; set; } = 50;
+    public int LoopCount { get; set; } = 0;
+    public int ProfileVelocity { get; set; } = 500;
+    public int CycleAccelMs { get; set; } = 200;
+    public int CycleDecelMs { get; set; } = 200;
+    public int HomingParam2034 { get; set; } = 0;
+    public int HomingTimeout { get; set; } = 30;
+    public int TargetTorque { get; set; } = 500;
+    public int MaxSpeedRpm { get; set; } = 1000;
+    public int TorqueAccelMs { get; set; } = 200;
+}
+
 public class PowerCycleSettings
 {
     // Modbus 连接
@@ -109,5 +135,6 @@ public class AppSettings
     public MileageSettings Mileage { get; set; } = new();
     public TestSequenceSettings TestSequence { get; set; } = new();
     public UiSettings Ui { get; set; } = new();
+    public MotorControlSettings MotorControl { get; set; } = new();
     public PowerCycleSettings PowerCycle { get; set; } = new();
 }

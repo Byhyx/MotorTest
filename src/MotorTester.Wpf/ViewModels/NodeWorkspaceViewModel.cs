@@ -7,6 +7,8 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
     public byte NodeId { get; }
     public string Header => $"节点 0x{NodeId:X2}";
 
+    [ObservableProperty] private bool _isOnline = true;
+
     public MotorControlViewModel MotorControl { get; }
     public ParameterViewModel Parameter { get; }
     public TrendChartViewModel TrendChart { get; }

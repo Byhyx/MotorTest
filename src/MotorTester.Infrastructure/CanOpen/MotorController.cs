@@ -27,11 +27,6 @@ public sealed class MotorController : IMotorController, IDisposable
     public event Action<Cia402State>? StateChanged;
     public event Action<MotorRealtimeData>? DataUpdated;
 
-    private static readonly OdAddress AddrControlWord = new(0x6040, 0x00);
-    private static readonly OdAddress AddrStatusWord  = new(0x6041, 0x00);
-    private static readonly OdAddress AddrOpMode      = new(0x6060, 0x00);
-    private static readonly OdAddress AddrTargetVel   = new(0x60FF, 0x00);
-
     public MotorController(byte nodeId, ISdoClient sdo, ICanOpenRouter router, INmtService nmt)
     {
         _nodeId = nodeId;
@@ -59,8 +54,8 @@ public sealed class MotorController : IMotorController, IDisposable
 
         for (byte tpdo = 1; tpdo <= 4; tpdo++)
         {
-            ushort commIdx    = (ushort)(0x1800 - 1 + tpdo);
-            ushort mappingIdx = (ushort)(0x1A00 - 1 + tpdo);
+            ushort commIdx    = Cia402ObjectDictionary.Pdo.TpdoCommBase(tpdo);
+            ushort mappingIdx = Cia402ObjectDictionary.Pdo.TpdoMappingBase(tpdo);
             uint   cobId      = (uint)((tpdo switch { 1 => 0x180, 2 => 0x280, 3 => 0x380, _ => 0x480 }) + _nodeId);
 
             // 禁用 TPDO
@@ -105,8 +100,8 @@ public sealed class MotorController : IMotorController, IDisposable
         // 清除 4 路 TPDO
         for (byte tpdo = 1; tpdo <= 4; tpdo++)
         {
-            ushort commIdx = (ushort)(0x1800 - 1 + tpdo);
-            ushort mappingIdx = (ushort)(0x1A00 - 1 + tpdo);
+            ushort commIdx = Cia402ObjectDictionary.Pdo.TpdoCommBase(tpdo);
+            ushort mappingIdx = Cia402ObjectDictionary.Pdo.TpdoMappingBase(tpdo);
             uint cobId = (uint)((tpdo switch { 1 => 0x180, 2 => 0x280, 3 => 0x380, _ => 0x480 }) + _nodeId);
             // 1. 禁用 TPDO
             if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct)) return false;
@@ -119,8 +114,8 @@ public sealed class MotorController : IMotorController, IDisposable
         // 清除 4 路 RPDO
         for (byte rpdo = 1; rpdo <= 4; rpdo++)
         {
-            ushort commIdx = (ushort)(0x1400 - 1 + rpdo);
-            ushort mappingIdx = (ushort)(0x1600 - 1 + rpdo);
+            ushort commIdx = Cia402ObjectDictionary.Pdo.RpdoCommBase(rpdo);
+            ushort mappingIdx = Cia402ObjectDictionary.Pdo.RpdoMappingBase(rpdo);
             uint cobId = (uint)((rpdo switch { 1 => 0x200, 2 => 0x300, 3 => 0x400, _ => 0x500 }) + _nodeId);
             // 1. 禁用 RPDO
             if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct)) return false;
@@ -161,13 +156,13 @@ public sealed class MotorController : IMotorController, IDisposable
 
     public async Task<bool> SetModeAsync(Cia402Mode mode, CancellationToken ct = default)
     {
-        var r = await _sdo.WriteAsync(_nodeId, AddrOpMode, [(byte)mode], ct);
+        var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.OperationMode, [(byte)mode], ct);
         return r.Success;
     }
 
     public async Task<bool> SetVelocityAsync(int rpm, CancellationToken ct = default)
     {
-        var r = await _sdo.WriteAsync(_nodeId, AddrTargetVel, BitConverter.GetBytes(rpm), ct);
+        var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.TargetVelocity, BitConverter.GetBytes(rpm), ct);
         if (!r.Success) return false;
         // 速度模式下必须保持控制字 0x000F（OperationEnabled），电机才会按目标速度运行
         return await WriteControlWord(0x000F, ct);
@@ -178,41 +173,41 @@ public sealed class MotorController : IMotorController, IDisposable
 
     public async Task<bool> SetPositionAsync(int targetPulse, CancellationToken ct = default)
     {
-        // 写目标位置 0x607A
-        if (!await WriteI32(0x607A, 0x00, targetPulse, ct)) return false;
+        // 写目标位置
+        if (!await WriteI32(Cia402ObjectDictionary.TargetPosition.Index, Cia402ObjectDictionary.TargetPosition.SubIndex, targetPulse, ct)) return false;
         // 控制字 bit4 触发新位置指令：先写 0x002F（bit4=0），再写 0x003F（bit4=1）
         if (!await WriteControlWord(0x002F, ct)) return false;
         return await WriteControlWord(0x003F, ct);
     }
 
     public async Task<bool> SetProfileVelocityAsync(int rpm, CancellationToken ct = default)
-        => await WriteI32(0x6081, 0x00, rpm, ct);
+        => await WriteI32(Cia402ObjectDictionary.ProfileVelocity.Index, Cia402ObjectDictionary.ProfileVelocity.SubIndex, rpm, ct);
 
     public async Task<bool> SetProfileAccelAsync(int ms, CancellationToken ct = default)
-        => await WriteI32(0x6083, 0x00, ms, ct);
+        => await WriteI32(Cia402ObjectDictionary.ProfileAcceleration.Index, Cia402ObjectDictionary.ProfileAcceleration.SubIndex, ms, ct);
 
     public async Task<bool> SetProfileDecelAsync(int ms, CancellationToken ct = default)
-        => await WriteI32(0x6084, 0x00, ms, ct);
+        => await WriteI32(Cia402ObjectDictionary.ProfileDeceleration.Index, Cia402ObjectDictionary.ProfileDeceleration.SubIndex, ms, ct);
 
     public async Task<bool> SetTorqueAsync(int torque01Pct, CancellationToken ct = default)
-        => await WriteI32(0x6071, 0x00, torque01Pct, ct);
+        => await WriteI32(Cia402ObjectDictionary.TargetTorque.Index, Cia402ObjectDictionary.TargetTorque.SubIndex, torque01Pct, ct);
 
     public async Task<bool> SetTorqueMaxSpeedAsync(int rpm, CancellationToken ct = default)
-        => await WriteI32(0x201A, 0x00, rpm, ct);
+        => await WriteI32(Cia402ObjectDictionary.Vendor.TorqueMaxSpeed.Index, Cia402ObjectDictionary.Vendor.TorqueMaxSpeed.SubIndex, rpm, ct);
 
     public async Task<bool> SetTorqueRampAsync(int ms, CancellationToken ct = default)
-        => await WriteI32(0x6087, 0x00, ms, ct);
+        => await WriteI32(Cia402ObjectDictionary.TorqueSlope.Index, Cia402ObjectDictionary.TorqueSlope.SubIndex, ms, ct);
 
     public async Task<bool> SetVelocityAccelAsync(int ms, CancellationToken ct = default)
-        => await WriteI32(0x6083, 0x00, ms, ct);
+        => await WriteI32(Cia402ObjectDictionary.ProfileAcceleration.Index, Cia402ObjectDictionary.ProfileAcceleration.SubIndex, ms, ct);
 
     public async Task<bool> SetVelocityDecelAsync(int ms, CancellationToken ct = default)
-        => await WriteI32(0x6084, 0x00, ms, ct);
+        => await WriteI32(Cia402ObjectDictionary.ProfileDeceleration.Index, Cia402ObjectDictionary.ProfileDeceleration.SubIndex, ms, ct);
 
     public async Task<bool> HomingBlockingAsync(int timeoutSeconds, CancellationToken ct = default)
     {
         // 1. 写回零方式：堵转回零 0x1F
-        if (!await WriteU8(0x6098, 0x00, 0x1F, ct)) return false;
+        if (!await WriteU8(Cia402ObjectDictionary.HomingMethod.Index, Cia402ObjectDictionary.HomingMethod.SubIndex, 0x1F, ct)) return false;
         // 2. 切换到回零模式
         if (!await SetModeAsync(Cia402Mode.Homing, ct)) return false;
         // 3. 使能状态机
@@ -227,7 +222,7 @@ public sealed class MotorController : IMotorController, IDisposable
         for (int i = 0; i < maxIterations; i++)
         {
             await Task.Delay(20, ct);
-            var r = await _sdo.ReadAsync(_nodeId, AddrStatusWord, ct);
+            var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.StatusWord, ct);
             if (!r.Success || r.Data is null || r.Data.Length < 2) continue;
             ushort sw = BitConverter.ToUInt16(r.Data, 0);
             UpdateState(sw);
@@ -239,7 +234,7 @@ public sealed class MotorController : IMotorController, IDisposable
     public async Task<bool> HomingSetCurrentAsync(CancellationToken ct = default)
     {
         // 1. 写回零方式：记录当前位置为原点 0x23
-        if (!await WriteU8(0x6098, 0x00, 0x23, ct)) return false;
+        if (!await WriteU8(Cia402ObjectDictionary.HomingMethod.Index, Cia402ObjectDictionary.HomingMethod.SubIndex, 0x23, ct)) return false;
         // 2. 切换到回零模式
         if (!await SetModeAsync(Cia402Mode.Homing, ct)) return false;
         // 3. 使能状态机
@@ -251,7 +246,7 @@ public sealed class MotorController : IMotorController, IDisposable
         return await WriteControlWord(0x001F, ct);
     }
     public async Task<bool> SetHomingParam2034Async(int value, CancellationToken ct = default)
-        => await WriteI32(0x2034, 0x00, value, ct);
+        => await WriteI32(Cia402ObjectDictionary.Vendor.HomingParam2034.Index, Cia402ObjectDictionary.Vendor.HomingParam2034.SubIndex, value, ct);
 
     public async Task<string> ReadFirmwareVersionAsync(CancellationToken ct = default)
     {
@@ -259,7 +254,7 @@ public sealed class MotorController : IMotorController, IDisposable
         for (int i = 0; i < 3; i++)
         {
             if (i > 0) await Task.Delay(500, ct);
-            var r = await _sdo.ReadAsync(_nodeId, new OdAddress(0x300B, 0x00), ct);
+            var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.Vendor.FirmwareVersion, ct);
             if (!r.Success || r.Data is null || r.Data.Length == 0) continue;
 
             // 按无符号整数解析，转十进制显示
@@ -276,14 +271,14 @@ public sealed class MotorController : IMotorController, IDisposable
     }
     private async Task<bool> WriteControlWord(ushort cw, CancellationToken ct)
     {
-        var r = await _sdo.WriteAsync(_nodeId, AddrControlWord, BitConverter.GetBytes(cw), ct);
+        var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.ControlWord, BitConverter.GetBytes(cw), ct);
         if (r.Success) await RefreshStatusWordAsync(ct);
         return r.Success;
     }
 
     private async Task RefreshStatusWordAsync(CancellationToken ct)
     {
-        var r = await _sdo.ReadAsync(_nodeId, AddrStatusWord, ct);
+        var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.StatusWord, ct);
         if (!r.Success || r.Data is null || r.Data.Length < 2) return;
         ushort sw = BitConverter.ToUInt16(r.Data, 0);
         UpdateState(sw);

@@ -1,7 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace MotorTester.Wpf.ViewModels;
-
+  
 public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
 {
     public byte NodeId { get; }

@@ -232,14 +232,20 @@ public partial class CanOpenDiagViewModel : ObservableObject
 
     private void OnNodeTimeout(byte nodeId)
     {
-        AppendMonitorLog($"[超时] 节点 0x{nodeId:X2}");
+        _dispatcher.Invoke(() =>
+        {
+            var item = NodeStates.FirstOrDefault(n => n.NodeId == nodeId);
+            if (item is not null)
+                item.State = NmtState.Stopped;
+        });
         _workspaceManager.SetNodeOnlineStatus(nodeId, false);
+        AppendMonitorLog($"[超时] 节点 0x{nodeId:X2}");
     }
 
     private void OnNodeRecovered(byte nodeId)
     {
-        AppendMonitorLog($"[恢复] 节点 0x{nodeId:X2}");
         _workspaceManager.SetNodeOnlineStatus(nodeId, true);
+        AppendMonitorLog($"[恢复] 节点 0x{nodeId:X2}");
     }
 
     private void AppendMonitorLog(string msg)

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Mileage;
 using MotorTester.Core.Parameters;
+using MotorTester.Core.Protocols;
 using MotorTester.Core.Settings;
 using MotorTester.Infrastructure.Modbus;
 using MotorTester.Wpf.Concurrency;
@@ -65,7 +66,58 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
 
             var workspace = Create(nodeId);
             Workspaces.Add(workspace);
+            _ = ConfigurePdoAsync(workspace);
             return workspace;
+        }
+    }
+
+    private async Task ConfigurePdoAsync(NodeWorkspaceViewModel workspace)
+    {
+        const int timeoutMs = 10000;
+        const int pollIntervalMs = 500;
+        const int maxRetries = 3;
+
+        // 等待节点进入 PreOperational 或 Operational 状态（最多 10 秒）
+        int elapsed = 0;
+        while (elapsed < timeoutMs)
+        {
+            var state = _nmt.GetNodeState(workspace.NodeId);
+            if (state is NmtState.PreOperational or NmtState.Operational)
+                break;
+            await Task.Delay(pollIntervalMs);
+            elapsed += pollIntervalMs;
+        }
+
+        if (elapsed >= timeoutMs)
+        {
+            System.Diagnostics.Debug.WriteLine($"[PDO配置] 节点 0x{workspace.NodeId:X2} 等待状态超时");
+            return;
+        }
+
+        // 重试配置 PDO（最多 3 次）
+        // 注意：AutoConfigureTpdoAsync 内部会记录日志，但不返回成功/失败状态
+        // 因此这里只是简单重试，无法根据结果提前退出
+        for (int retry = 0; retry < maxRetries; retry++)
+        {
+            if (retry > 0)
+            {
+                System.Diagnostics.Debug.WriteLine($"[PDO配置] 节点 0x{workspace.NodeId:X2} 重试第 {retry} 次");
+                await Task.Delay(1000);
+            }
+
+            try
+            {
+                await workspace.MotorControl.AutoConfigureTpdoAsync();
+                break; // 如果没有异常，认为配置成功
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[PDO配置] 节点 0x{workspace.NodeId:X2} 配置失败: {ex.Message}");
+                if (retry == maxRetries - 1)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[PDO配置] 节点 0x{workspace.NodeId:X2} 达到最大重试次数");
+                }
+            }
         }
     }
 

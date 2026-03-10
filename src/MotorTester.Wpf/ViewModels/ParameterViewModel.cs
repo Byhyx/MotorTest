@@ -280,10 +280,9 @@ public partial class ParameterViewModel : ObservableObject
         StatusText = "正在保存参数到 FLASH...";
         try
         {
-            // 0x1010:01 写入 0x73617665 ("save")
-            var addr = new MotorTester.Core.Protocols.OdAddress(0x1010, 0x01);
+            // 写入 0x73617665 ("save")
             var data = BitConverter.GetBytes(0x65766173u);
-            var r = await _service.Sdo.WriteAsync(_nodeId, addr, data);
+            var r = await _service.Sdo.WriteAsync(_nodeId, MotorTester.Core.Protocols.Cia402ObjectDictionary.Vendor.SaveParameters, data);
             StatusText = r.Success ? "FLASH 保存成功" : "FLASH 保存失败";
         }
         catch (Exception ex)

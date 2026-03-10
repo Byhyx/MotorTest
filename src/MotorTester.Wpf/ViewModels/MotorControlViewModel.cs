@@ -226,6 +226,19 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         AppendLog(ok ? "TPDO 配置完成，实时数据将自动更新" : "TPDO 配置失败，请检查节点状态");
     }
 
+    /// <summary>自动配置 TPDO（由 NodeWorkspaceManager 在创建工作区时调用）</summary>
+    public async Task AutoConfigureTpdoAsync()
+    {
+        if (_motor is null) return;
+        if (!TryAcquireWrite("MotorControl.AutoConfigureTpdo", out var writeLease))
+            return;
+
+        using var _ = writeLease;
+        AppendLog("自动配置 TPDO 映射...");
+        bool ok = await _motor.ConfigureTpdoAsync();
+        AppendLog(ok ? "TPDO 自动配置完成" : "TPDO 自动配置失败，请手动配置");
+    }
+
     // ── 状态机命令 ──────────────────────────────────────────
 
     [RelayCommand]

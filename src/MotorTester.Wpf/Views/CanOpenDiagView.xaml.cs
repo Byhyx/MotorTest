@@ -49,13 +49,19 @@ public partial class CanOpenDiagView : UserControl
         {
             vm2.SaveFileDialogRequested -= OnSaveFileDialogRequested;
             vm2.SaveFileDialogRequested += OnSaveFileDialogRequested;
+            vm2.FilterConfigRequested -= OnFilterConfigRequested;
+            vm2.FilterConfigRequested += OnFilterConfigRequested;
         }
     }
 
     private void UnsubscribeEvents()
     {
         if (DiagVm is { } vm) vm.ExportLogRequested -= OnExportLog;
-        if (RawFrameVm is { } vm2) vm2.SaveFileDialogRequested -= OnSaveFileDialogRequested;
+        if (RawFrameVm is { } vm2)
+        {
+            vm2.SaveFileDialogRequested -= OnSaveFileDialogRequested;
+            vm2.FilterConfigRequested -= OnFilterConfigRequested;
+        }
     }
 
     private static void OnExportLog(string text)
@@ -82,6 +88,14 @@ public partial class CanOpenDiagView : UserControl
             RawFrameVm?.SetSaveFilePath(dlg.FileName);
         else
             RawFrameVm?.SetSaveFilePath(null);
+    }
+
+    private void OnFilterConfigRequested()
+    {
+        if (RawFrameVm == null) return;
+        var vm = new FilterConfigViewModel(RawFrameVm.FilterRanges);
+        var window = new FilterConfigWindow(vm) { Owner = System.Windows.Window.GetWindow(this) };
+        window.ShowDialog();
     }
 
     private void NodeStates_MouseDoubleClick(object sender, MouseButtonEventArgs e)

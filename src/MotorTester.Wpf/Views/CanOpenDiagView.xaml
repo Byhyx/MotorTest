@@ -249,12 +249,7 @@
                             <Button Content="清空" Command="{Binding ClearFramesCommand}"
                                     Style="{StaticResource BtnGhost}" Width="52" Margin="0,0,8,0"/>
                             <CheckBox Content="滤波" IsChecked="{Binding FilterEnabled}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock Text="ID" Style="{StaticResource FieldLabel}" Width="20"/>
-                            <TextBox Text="{Binding FilterIdStart, UpdateSourceTrigger=PropertyChanged}"
-                                     Width="50" FontFamily="{StaticResource FontMono}" Margin="0,0,4,0"/>
-                            <TextBlock Text="-" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <TextBox Text="{Binding FilterIdEnd, UpdateSourceTrigger=PropertyChanged}"
-                                     Width="50" FontFamily="{StaticResource FontMono}" Margin="0,0,12,0"/>
+                            <Button Content="配置" Command="{Binding OpenFilterConfigCommand}" Style="{StaticResource BtnSecondary}" Width="52" Margin="0,0,12,0"/>
                             <CheckBox Content="保存" IsChecked="{Binding IsSavingToFile}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <CheckBox Content="自动滚动" IsChecked="{Binding AutoScroll}" VerticalAlignment="Center"/>
                         </StackPanel>

@@ -26,6 +26,7 @@ public interface IMotorController
     Task<bool> DisableAsync(CancellationToken ct = default);
     Task<bool> FaultResetAsync(CancellationToken ct = default);
     Task<bool> QuickStopAsync(CancellationToken ct = default);
+    Task<bool> WriteControlWordAsync(ushort controlWord, CancellationToken ct = default);
 
     // ── 运动控制 ────────────────────────────────────────────
 

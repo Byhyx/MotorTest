@@ -40,6 +40,7 @@ public enum Cia402Mode : sbyte
     ProfileVelocity  = 3,
     ProfileTorque    = 4,
     Homing           = 6,
+    Interpolated     = 7,
     CyclicSyncPos    = 8,
     CyclicSyncVel    = 9,
     CyclicSyncTorque = 10

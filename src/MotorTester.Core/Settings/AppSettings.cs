@@ -137,4 +137,5 @@ public class AppSettings
     public UiSettings Ui { get; set; } = new();
     public MotorControlSettings MotorControl { get; set; } = new();
     public PowerCycleSettings PowerCycle { get; set; } = new();
+    public MultiNodeLinkageConfig MultiNodeLinkage { get; set; } = new();
 }

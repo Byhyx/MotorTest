@@ -3,6 +3,7 @@ using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Mileage;
+using MotorTester.Core.MultiNode;
 using MotorTester.Core.Parameters;
 using MotorTester.Core.Settings;
 using MotorTester.Infrastructure;
@@ -39,6 +40,8 @@ public partial class App : Application
         sc.AddSingleton<INodeExecutionPolicy, NodeExecutionPolicy>();
         sc.AddSingleton<INodeCommandBroker, NodeCommandBroker>();
 
+        sc.AddSingleton<IMultiNodeCoordinator, MultiNodeCoordinator>();
+
         sc.AddSingleton<ParameterService>();
         sc.AddSingleton<MileageRepository>(_ =>
             new MileageRepository(Path.Combine(AppContext.BaseDirectory, "kilometer.csv")));
@@ -47,6 +50,7 @@ public partial class App : Application
         sc.AddSingleton<RawFrameMonitorViewModel>();
         sc.AddSingleton<CanOpenDiagViewModel>();
         sc.AddSingleton<INodeWorkspaceManager, NodeWorkspaceManager>();
+        sc.AddSingleton<MultiNodeLinkageViewModel>();
         sc.AddSingleton<MainViewModel>();
         sc.AddTransient<MainWindow>();
 

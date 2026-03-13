@@ -64,6 +64,10 @@
                     </TabControl.ContentTemplate>
                 </TabControl>
             </TabItem>
+
+            <TabItem Header="多节点联动">
+                <views:MultiNodeLinkageView DataContext="{Binding MultiNodeLinkage}"/>
+            </TabItem>
         </TabControl>
 
         <StatusBar Grid.Row="1">

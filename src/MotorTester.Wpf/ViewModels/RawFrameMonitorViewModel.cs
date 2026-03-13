@@ -36,11 +36,14 @@ public partial class RawFrameMonitorViewModel : ObservableObject
     [ObservableProperty] private string _filterIdStart = "000";
     [ObservableProperty] private string _filterIdEnd = "7FF";
 
+    public ObservableCollection<FilterRangeItem> FilterRanges { get; } = new();
+
     private StreamWriter? _csvWriter;
 
     public ObservableCollection<FrameItem> Frames { get; } = new();
 
     public event Action? SaveFileDialogRequested;
+    public event Action? FilterConfigRequested;
 
     public RawFrameMonitorViewModel(ICanBus canBus, ISettingsService settings)
     {
@@ -74,13 +77,17 @@ public partial class RawFrameMonitorViewModel : ObservableObject
 
     private bool IsFrameInRange(uint id)
     {
-        try
+        if (FilterRanges.Count == 0)
         {
-            uint start = Convert.ToUInt32(FilterIdStart.Trim(), 16);
-            uint end = Convert.ToUInt32(FilterIdEnd.Trim(), 16);
-            return id >= start && id <= end;
+            try
+            {
+                uint start = Convert.ToUInt32(FilterIdStart.Trim(), 16);
+                uint end = Convert.ToUInt32(FilterIdEnd.Trim(), 16);
+                return id >= start && id <= end;
+            }
+            catch { return true; }
         }
-        catch { return true; }
+        return FilterRanges.Any(r => r.IsInRange(id));
     }
 
     /// <summary>
@@ -166,6 +173,9 @@ public partial class RawFrameMonitorViewModel : ObservableObject
         Frames.Clear();
         lock (_pendingLock) _pendingFrames.Clear();
     }
+
+    [RelayCommand]
+    private void OpenFilterConfig() => FilterConfigRequested?.Invoke();
 
     public void SetSaveFilePath(string? path)
     {

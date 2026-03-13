@@ -11,6 +11,7 @@ public partial class MainViewModel : ObservableObject
     public ConnectionViewModel Connection { get; }
     public RawFrameMonitorViewModel RawFrameMonitor { get; }
     public CanOpenDiagViewModel CanOpenDiag { get; }
+    public MultiNodeLinkageViewModel MultiNodeLinkage { get; }
 
     public ObservableCollection<NodeWorkspaceViewModel> Workspaces => _workspaceManager.Workspaces;
 
@@ -20,12 +21,14 @@ public partial class MainViewModel : ObservableObject
         ConnectionViewModel connection,
         RawFrameMonitorViewModel rawFrameMonitor,
         CanOpenDiagViewModel canOpenDiag,
-        INodeWorkspaceManager workspaceManager)
+        INodeWorkspaceManager workspaceManager,
+        MultiNodeLinkageViewModel multiNodeLinkage)
     {
         Connection = connection;
         RawFrameMonitor = rawFrameMonitor;
         CanOpenDiag = canOpenDiag;
         _workspaceManager = workspaceManager;
+        MultiNodeLinkage = multiNodeLinkage;
 
         CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
         CanOpenDiag.NodeDiscovered += OnNodeDiscovered;

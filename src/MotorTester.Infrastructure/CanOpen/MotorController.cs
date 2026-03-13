@@ -154,6 +154,9 @@ public sealed class MotorController : IMotorController, IDisposable
 
     // ── 运动控制 ────────────────────────────────────────────────────────────
 
+    public Task<bool> WriteControlWordAsync(ushort controlWord, CancellationToken ct = default)
+        => WriteControlWord(controlWord, ct);
+
     public async Task<bool> SetModeAsync(Cia402Mode mode, CancellationToken ct = default)
     {
         var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.OperationMode, [(byte)mode], ct);
@@ -175,9 +178,9 @@ public sealed class MotorController : IMotorController, IDisposable
     {
         // 写目标位置
         if (!await WriteI32(Cia402ObjectDictionary.TargetPosition.Index, Cia402ObjectDictionary.TargetPosition.SubIndex, targetPulse, ct)) return false;
-        // 控制字 bit4 触发新位置指令：先写 0x002F（bit4=0），再写 0x003F（bit4=1）
-        if (!await WriteControlWord(0x002F, ct)) return false;
-        return await WriteControlWord(0x003F, ct);
+        // 控制字 bit4 触发新位置指令：先写 0x000F（bit4=0），再写 0x001F（bit4=1）
+        if (!await WriteControlWord(0x000F, ct)) return false;
+        return await WriteControlWord(0x001F, ct);
     }
 
     public async Task<bool> SetProfileVelocityAsync(int rpm, CancellationToken ct = default)

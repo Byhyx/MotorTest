@@ -19,13 +19,22 @@ public sealed class TpdoConfigurator : ITpdoConfigurator
         ushort commIdx    = (ushort)(CommParamBase    + tpdoNumber - 1);
         ushort mappingIdx = (ushort)(MappingParamBase + tpdoNumber - 1);
 
-        // 1. 禁用 TPDO：将 COB-ID 最高位置 1
+        // 1. 读取当前COB-ID，如果失败则使用默认值
+        uint cobId;
         var readResult = await _sdo.ReadAsync(nodeId, new OdAddress(commIdx, 0x01), ct);
-        if (!readResult.Success) return false;
+        if (readResult.Success && readResult.Data != null && readResult.Data.Length >= 4)
+        {
+            cobId = BitConverter.ToUInt32(readResult.Data, 0) & 0x7FFFFFFF; // 清除bit31
+        }
+        else
+        {
+            // 默认COB-ID: TPDO1=0x180, TPDO2=0x280, TPDO3=0x380, TPDO4=0x480
+            uint baseId = tpdoNumber switch { 1 => 0x180u, 2 => 0x280u, 3 => 0x380u, _ => 0x480u };
+            cobId = baseId + nodeId;
+        }
 
-        uint cobId = BitConverter.ToUInt32(readResult.Data!, 0);
-        cobId |= 0x80000000;
-        if (!await WriteU32(nodeId, new OdAddress(commIdx, 0x01), cobId, ct)) return false;
+        // 禁用 TPDO
+        if (!await WriteU32(nodeId, new OdAddress(commIdx, 0x01), cobId | 0x80000000, ct)) return false;
 
         // 2. 清空映射数量
         if (!await WriteU8(nodeId, new OdAddress(mappingIdx, 0x00), 0, ct)) return false;
@@ -50,8 +59,7 @@ public sealed class TpdoConfigurator : ITpdoConfigurator
             if (!await WriteU16(nodeId, new OdAddress(commIdx, 0x05), config.EventTimerMs, ct)) return false;
         }
 
-        // 7. 启用 TPDO：清除 COB-ID 最高位
-        cobId &= ~0x80000000u;
+        // 7. 启用 TPDO
         return await WriteU32(nodeId, new OdAddress(commIdx, 0x01), cobId, ct);
     }
 

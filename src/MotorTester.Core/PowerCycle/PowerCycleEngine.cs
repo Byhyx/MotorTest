@@ -156,6 +156,9 @@ public class PowerCycleEngine : IDisposable
                 {
                     SetState(PowerCycleState.RunningVelocity, "位置模式运行...");
                     await _motor.SetModeAsync(Cia402Mode.ProfilePosition, ct);
+                    await _motor.SetProfileVelocityAsync(cfg.PositionVelocity, ct);
+                    await _motor.SetProfileAccelAsync(cfg.PositionAccelMs, ct);
+                    await _motor.SetProfileDecelAsync(cfg.PositionDecelMs, ct);
 
                     if (cfg.PositionType == PositionMoveType.Relative)
                     {

@@ -86,10 +86,13 @@ PowerCycle:
   PowerOnCommand: "01 06 00 00 00 01 48 0A"   # 上电命令（十六进制字符串）
   PowerOffDelayS: 5         # 断电延迟时间（秒）
   LoopCount: 10             # 循环次数
-  VelocityRpm: 100          # 运行速度（rpm）
-  VelocityAccelMs: 200      # 加速时间（毫秒）
-  VelocityDecelMs: 200      # 减速时间（毫秒）
-  RunDurationMs: 3000       # 运行持续时间（毫秒）
+  VelocityRpm: 100          # 速度模式：运行速度（rpm）
+  VelocityAccelMs: 200      # 速度模式：加速时间（毫秒）
+  VelocityDecelMs: 200      # 速度模式：减速时间（毫秒）
+  RunDurationMs: 3000       # 速度模式：运行持续时间（毫秒）
+  PositionVelocity: 100     # 位置模式：运动速度（rpm）
+  PositionAccelMs: 200      # 位置模式：加速时间（毫秒）
+  PositionDecelMs: 200      # 位置模式：减速时间（毫秒）
   AfterEnableDelayMs: 500   # 使能后延迟时间（毫秒）
   AfterDisableDelayMs: 500  # 去使能后延迟时间（毫秒）
 

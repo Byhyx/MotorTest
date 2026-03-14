@@ -21,6 +21,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _nodeIdInput  = "";
     [ObservableProperty] private string _activeNodeId = "未连接";
 
+    // ── NMT 状态 ─────────────────────────────────────────────
+    [ObservableProperty] private string _nmtStateText = "未知";
+    [ObservableProperty] private string _nmtStateColor = "#888888";
+
     // ── CIA402 状态 ──────────────────────────────────────────
     [ObservableProperty] private string _stateText     = "Unknown";
     [ObservableProperty] private string _stateColor    = "#888888";
@@ -205,6 +209,25 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         _motor.DataUpdated  += OnDataUpdated;
         _firmwareVersionRead = false;
         _nmt.NodeStateChanged += OnNmtStateChanged;
+
+        // 查询当前NMT状态
+        var currentState = _nmt.GetNodeState(nodeId);
+        NmtStateText = currentState switch
+        {
+            NmtState.Operational => "运行节点",
+            NmtState.PreOperational => "预操作",
+            NmtState.Stopped => "停止节点",
+            NmtState.Initializing => "未激活",
+            _ => "未知"
+        };
+        NmtStateColor = currentState switch
+        {
+            NmtState.Operational => "#2E7D32",
+            NmtState.PreOperational => "#F57C00",
+            NmtState.Stopped => "#C62828",
+            NmtState.Initializing => "#1565C0",
+            _ => "#888888"
+        };
 
         ResetDisplay();
         ActiveNodeId = $"节点 0x{nodeId:X2}";
@@ -615,7 +638,17 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     {
         _dispatcher.Invoke(() =>
         {
-            StateText  = state.ToString();
+            StateText = state switch
+            {
+                Cia402State.OperationEnabled => "已使能",
+                Cia402State.SwitchedOn => "已上电",
+                Cia402State.ReadyToSwitchOn => "准备上电",
+                Cia402State.QuickStopActive => "快速停机",
+                Cia402State.Fault => "故障",
+                Cia402State.FaultReactionActive => "故障响应",
+                Cia402State.SwitchOnDisabled => "未上电",
+                _ => "未知"
+            };
             StateColor = state switch
             {
                 Cia402State.OperationEnabled    => "#2E7D32",
@@ -627,13 +660,35 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
                 Cia402State.SwitchOnDisabled    => "#888888",
                 _                               => "#888888"
             };
-            AppendLog($"状态变化 → {state}");
+            AppendLog($"状态变化 → {StateText}");
         });
     }
 
     private void OnNmtStateChanged(byte nodeId, NmtState state)
     {
-        if (nodeId != _nodeId || _firmwareVersionRead) return;
+        if (nodeId != _nodeId) return;
+
+        _dispatcher.Invoke(() =>
+        {
+            NmtStateText = state switch
+            {
+                NmtState.Operational => "运行节点",
+                NmtState.PreOperational => "预操作",
+                NmtState.Stopped => "停止节点",
+                NmtState.Initializing => "未激活",
+                _ => "未知"
+            };
+            NmtStateColor = state switch
+            {
+                NmtState.Operational => "#2E7D32",
+                NmtState.PreOperational => "#F57C00",
+                NmtState.Stopped => "#C62828",
+                NmtState.Initializing => "#1565C0",
+                _ => "#888888"
+            };
+        });
+
+        if (_firmwareVersionRead) return;
         if (state == NmtState.PreOperational && _motor is not null)
         {
             _firmwareVersionRead = true;

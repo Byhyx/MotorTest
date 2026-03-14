@@ -74,6 +74,9 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool   _isAbsolutePosition = false;
     [ObservableProperty] private int    _targetPosition     = 10000;
     [ObservableProperty] private int    _positionWindow     = 100;
+    [ObservableProperty] private int    _positionVelocity   = 100;
+    [ObservableProperty] private int    _positionAccelMs    = 200;
+    [ObservableProperty] private int    _positionDecelMs    = 200;
     [ObservableProperty] private ObservableCollection<int> _positionList = [];
 
     // ── 延时参数 ─────────────────────────────────────────────────────────────
@@ -123,6 +126,9 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         VelocityAccelMs = cfg.VelocityAccelMs;
         VelocityDecelMs = cfg.VelocityDecelMs;
         RunDurationMs = cfg.RunDurationMs;
+        PositionVelocity = cfg.PositionVelocity;
+        PositionAccelMs = cfg.PositionAccelMs;
+        PositionDecelMs = cfg.PositionDecelMs;
         AfterEnableDelayMs = cfg.AfterEnableDelayMs;
         AfterDisableDelayMs = cfg.AfterDisableDelayMs;
 
@@ -260,6 +266,9 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
             PositionType         = IsRelativePosition ? PositionMoveType.Relative : PositionMoveType.Absolute,
             TargetPosition       = TargetPosition,
             PositionWindow       = PositionWindow,
+            PositionVelocity     = PositionVelocity,
+            PositionAccelMs      = PositionAccelMs,
+            PositionDecelMs      = PositionDecelMs,
             PositionList         = [..PositionList],
             AfterEnableDelayMs   = AfterEnableDelayMs,
             AfterDisableDelayMs  = AfterDisableDelayMs,

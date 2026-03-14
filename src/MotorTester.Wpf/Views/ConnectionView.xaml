@@ -39,7 +39,15 @@
                 VerticalAlignment="Center"/>
         <Button Content="断开" Command="{Binding DisconnectCommand}"
                 Style="{StaticResource BtnDanger}"
-                Width="64" Margin="0,0,16,0"
+                Width="64" Margin="0,0,8,0"
+                VerticalAlignment="Center"/>
+        <Button Content="导入配置" Command="{Binding ImportConfigCommand}"
+                Style="{StaticResource BtnSecondary}"
+                Width="80" Margin="0,0,8,0"
+                VerticalAlignment="Center"/>
+        <Button Content="导出配置" Command="{Binding ExportConfigCommand}"
+                Style="{StaticResource BtnSecondary}"
+                Width="80" Margin="0,0,16,0"
                 VerticalAlignment="Center"/>
 
         <!-- 状态指示 -->

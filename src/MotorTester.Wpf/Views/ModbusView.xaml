@@ -28,7 +28,7 @@
             <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
             <DockPanel>
 
-                <GroupBox DockPanel.Dock="Top" Header="Modbus RTU 连接">
+                <GroupBox DockPanel.Dock="Top" Header="从站配置">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="64"/>
@@ -36,45 +36,12 @@
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="串口" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="从站 ID" Style="{StaticResource FieldLabel}" Margin="0,4"/>
                         <TextBox   Grid.Row="0" Grid.Column="1"
-                                   Text="{Binding PortName, UpdateSourceTrigger=PropertyChanged}"
-                                   IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBoolConverter}}"
-                                   Margin="0,4"/>
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="波特率" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                        <ComboBox  Grid.Row="1" Grid.Column="1"
-                                   ItemsSource="{Binding BaudRates}"
-                                   SelectedItem="{Binding BaudRate}"
-                                   IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBoolConverter}}"
-                                   Margin="0,4"/>
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="从站 ID" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                        <TextBox   Grid.Row="2" Grid.Column="1"
                                    Text="{Binding SlaveId, UpdateSourceTrigger=PropertyChanged}"
-                                   IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBoolConverter}}"
                                    Margin="0,4"/>
-
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="状态" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1"
-                                   Text="{Binding StatusText}"
-                                   FontWeight="SemiBold" Margin="0,4"/>
-
-                        <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"
-                                    Orientation="Horizontal" Margin="0,6,0,0">
-                            <Button Content="连接" Command="{Binding ConnectCommand}"
-                                    Style="{StaticResource BtnSuccess}"
-                                    Width="72" Margin="0,0,8,0"/>
-                            <Button Content="断开" Command="{Binding DisconnectCommand}"
-                                    Style="{StaticResource BtnDanger}"
-                                    Width="72"/>
-                        </StackPanel>
                     </Grid>
                 </GroupBox>
 

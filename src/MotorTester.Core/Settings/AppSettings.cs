@@ -123,6 +123,11 @@ public class PowerCycleSettings
     public int VelocityDecelMs { get; set; } = 200;
     public int RunDurationMs { get; set; } = 3000;
 
+    // 位置模式参数
+    public int PositionVelocity { get; set; } = 100;
+    public int PositionAccelMs { get; set; } = 200;
+    public int PositionDecelMs { get; set; } = 200;
+
     // 延时参数
     public int AfterEnableDelayMs { get; set; } = 500;
     public int AfterDisableDelayMs { get; set; } = 500;

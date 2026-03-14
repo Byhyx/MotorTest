@@ -26,6 +26,9 @@ public class PowerCycleConfig
     public int    TargetPosition      { get; set; } = 10000;
     public List<int> PositionList     { get; set; } = [];  // 绝对模式位置列表
     public int    PositionWindow      { get; set; } = 100;  // 到位窗口 counts
+    public int    PositionVelocity    { get; set; } = 100;  // 位置模式速度 rpm
+    public int    PositionAccelMs     { get; set; } = 200;  // 位置模式加速时间 ms
+    public int    PositionDecelMs     { get; set; } = 200;  // 位置模式减速时间 ms
 
     // ── 延时参数 ──────────────────────────────────────────────
     public int    AfterEnableDelayMs  { get; set; } = 500;

@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.IO.Ports;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
@@ -9,6 +11,7 @@ namespace MotorTester.Wpf.ViewModels;
 public partial class ConnectionViewModel : ObservableObject
 {
     private readonly ICanBus _canBus;
+    private readonly IModbusClient _modbus;
     private readonly ISettingsService _settings;
     private readonly IUiDispatcher _dispatcher;
 
@@ -18,20 +21,34 @@ public partial class ConnectionViewModel : ObservableObject
     [ObservableProperty] private string _statusText = "未连接";
     [ObservableProperty] private bool _isConnected;
 
-    public BaudRate[] BaudRates { get; } = Enum.GetValues<BaudRate>();
+    [ObservableProperty] private string _modbusPortName = "";
+    [ObservableProperty] private int _modbusBaudRate = 9600;
+    [ObservableProperty] private bool _isModbusConnected;
+    [ObservableProperty] private string _modbusStatusText = "未连接";
 
-    public ConnectionViewModel(ICanBus canBus, ISettingsService settings, IUiDispatcher dispatcher)
+    public BaudRate[] BaudRates { get; } = Enum.GetValues<BaudRate>();
+    public int[] ModbusBaudRates { get; } = [9600, 19200, 38400, 57600, 115200];
+    public ObservableCollection<string> AvailablePorts { get; } = [];
+
+    public ConnectionViewModel(ICanBus canBus, IModbusClient modbus, ISettingsService settings, IUiDispatcher dispatcher)
     {
-        _canBus     = canBus;
-        _settings   = settings;
+        _canBus = canBus;
+        _modbus = modbus;
+        _settings = settings;
         _dispatcher = dispatcher;
 
         var conn = settings.Current.Connection;
-        DeviceIndex       = conn.DeviceIndex;
-        Channel           = conn.Channel;
-        SelectedBaudRate  = Enum.TryParse<BaudRate>(conn.BaudRate, out var br) ? br : BaudRate.Baud500K;
+        DeviceIndex = conn.DeviceIndex;
+        Channel = conn.Channel;
+        SelectedBaudRate = Enum.TryParse<BaudRate>(conn.BaudRate, out var br) ? br : BaudRate.Baud500K;
+
+        var pcCfg = settings.Current.PowerCycle;
+        ModbusPortName = pcCfg.ModbusPortName;
+        ModbusBaudRate = pcCfg.ModbusBaudRate;
 
         _canBus.StatusChanged += OnStatusChanged;
+        _modbus.StatusChanged += OnModbusStatusChanged;
+        RefreshPorts();
     }
 
     [RelayCommand(CanExecute = nameof(CanConnect))]
@@ -65,8 +82,67 @@ public partial class ConnectionViewModel : ObservableObject
         _canBus.Close();
     }
 
-    private bool CanConnect()    => !IsConnected;
+    [RelayCommand]
+    private void ImportConfig()
+    {
+        ImportConfigRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ExportConfig()
+    {
+        ExportConfigRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void RefreshPorts()
+    {
+        AvailablePorts.Clear();
+        foreach (var port in SerialPort.GetPortNames())
+            AvailablePorts.Add(port);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanModbusConnect))]
+    private async Task ModbusConnectAsync()
+    {
+        try
+        {
+            ModbusStatusText = "连接中...";
+            await Task.Run(() => _modbus.Connect(new ModbusConfig
+            {
+                PortName = ModbusPortName,
+                BaudRate = ModbusBaudRate
+            }));
+            _settings.Current.PowerCycle.ModbusPortName = ModbusPortName;
+            _settings.Current.PowerCycle.ModbusBaudRate = ModbusBaudRate;
+            await _settings.SaveAsync();
+        }
+        catch (Exception ex)
+        {
+            ModbusStatusText = $"连接失败: {ex.Message}";
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanModbusDisconnect))]
+    private void ModbusDisconnect()
+    {
+        _modbus.Disconnect();
+    }
+
+    [RelayCommand]
+    private void OpenCommunicationSettings()
+    {
+        CommunicationSettingsRequested?.Invoke();
+    }
+
+    public event Action? CommunicationSettingsRequested;
+    public event Action? ImportConfigRequested;
+    public event Action? ExportConfigRequested;
+
+    private bool CanConnect() => !IsConnected;
     private bool CanDisconnect() => IsConnected;
+    private bool CanModbusConnect() => !IsModbusConnected;
+    private bool CanModbusDisconnect() => IsModbusConnected;
 
     private void OnStatusChanged(CanBusStatus status)
     {
@@ -82,6 +158,23 @@ public partial class ConnectionViewModel : ObservableObject
             };
             ConnectCommand.NotifyCanExecuteChanged();
             DisconnectCommand.NotifyCanExecuteChanged();
+        });
+    }
+
+    private void OnModbusStatusChanged(ModbusConnectionStatus status)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            IsModbusConnected = status == ModbusConnectionStatus.Connected;
+            ModbusStatusText = status switch
+            {
+                ModbusConnectionStatus.Connected => $"已连接 {ModbusPortName}",
+                ModbusConnectionStatus.Disconnected => "未连接",
+                ModbusConnectionStatus.Error => "连接错误",
+                _ => "未知状态"
+            };
+            ModbusConnectCommand.NotifyCanExecuteChanged();
+            ModbusDisconnectCommand.NotifyCanExecuteChanged();
         });
     }
 }

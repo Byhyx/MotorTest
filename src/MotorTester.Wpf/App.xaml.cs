@@ -8,6 +8,7 @@ using MotorTester.Core.Parameters;
 using MotorTester.Core.Settings;
 using MotorTester.Infrastructure;
 using MotorTester.Infrastructure.CanOpen;
+using MotorTester.Infrastructure.Modbus;
 using MotorTester.Infrastructure.Zlg;
 using MotorTester.Wpf.Concurrency;
 using MotorTester.Wpf.ViewModels;
@@ -18,12 +19,15 @@ public partial class App : Application
 {
     private readonly ServiceProvider _services;
 
+    public ServiceProvider Services => _services;
+
     public App()
     {
         var sc = new ServiceCollection();
 
         sc.AddSingleton<ISettingsService, YamlSettingsService>();
         sc.AddSingleton<ICanBus, ZlgCanBus>();
+        sc.AddSingleton<IModbusClient, ModbusRtuClient>();
         sc.AddSingleton<ICanOpenRouter, CanOpenRouter>();
         sc.AddSingleton<INmtService, NmtService>();
         sc.AddSingleton<ISdoClient>(sp => new SdoClient(
@@ -47,6 +51,7 @@ public partial class App : Application
             new MileageRepository(Path.Combine(AppContext.BaseDirectory, "kilometer.csv")));
 
         sc.AddSingleton<ConnectionViewModel>();
+        sc.AddSingleton<CommunicationSettingsViewModel>();
         sc.AddSingleton<RawFrameMonitorViewModel>();
         sc.AddSingleton<CanOpenDiagViewModel>();
         sc.AddSingleton<INodeWorkspaceManager, NodeWorkspaceManager>();

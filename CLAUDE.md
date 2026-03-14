@@ -45,7 +45,7 @@ MotorTester.Core.Tests/     — unit tests
 - **SDO**: `SdoClient` serializes per-node with `SemaphoreSlim(1,1)`; cross-node requests run in parallel.
 - **CIA402 state machine**: `MotorController` per node handles enable/disable, mode switching (velocity/position/torque/homing), and TPDO parsing.
 - **Cycle engines**: `PositionCycleEngine` and `VelocityCycleEngine` in Core are `PeriodicTimer`-driven state machines for reciprocating motion. `VelocityCycleEngine` stopMs only applies between cycles, not after the final cycle.
-- **Settings**: `JsonSettingsService` does atomic save (write `.tmp` then rename).
+- **Settings**: `YamlSettingsService` does atomic save (write `.tmp` then rename). Configuration file is `appsettings.yaml` with comments.
 - **TestSequenceEngine**: Supports Velocity/Position/Torque modes. Threshold checks (current, torque, temperature, bus voltage min/max) run continuously every 200ms during execution. `BusVoltage=0` is skipped (data not yet received). Mode is auto-switched via `SetModeAsync` on test start.
 
 ### Native Dependencies

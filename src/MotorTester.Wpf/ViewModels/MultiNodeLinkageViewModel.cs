@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
+using System.IO;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Settings;
 using MotorTester.Wpf.Concurrency;
@@ -20,8 +21,6 @@ public partial class MultiNodeLinkageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _positionAccelMs = "100";
     [ObservableProperty] private string _positionDecelMs = "100";
     [ObservableProperty] private string _positionCycles = "0";
-    [ObservableProperty] private string _interpolationPeriod = "10";
-    [ObservableProperty] private bool _enableInterpolation;
     [ObservableProperty] private int _selectedJogAxis;
     [ObservableProperty] private int _selectedControlAxis;
     [ObservableProperty] private string _log = "";
@@ -49,7 +48,6 @@ public partial class MultiNodeLinkageViewModel : ObservableObject, IDisposable
         PositionVelocity = cfg.PositionVelocity.ToString();
         PositionAccelMs = cfg.PositionAccelMs.ToString();
         PositionDecelMs = cfg.PositionDecelMs.ToString();
-        InterpolationPeriod = cfg.InterpolationPeriodMs.ToString();
 
         _coordinator.StatusChanged += msg => AppendLog(msg);
 
@@ -153,14 +151,6 @@ public partial class MultiNodeLinkageViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task ConfigureRpdoAsync()
-    {
-        var nodes = GetAxisMapping().Values.Distinct().ToArray();
-        if (nodes.Length == 0) { AppendLog("未映射任何轴"); return; }
-        await _coordinator.ConfigureRpdoAsync(nodes);
-    }
-
-    [RelayCommand]
     private void ClearAxisMapping()
     {
         foreach (var mapping in AxisMappings)
@@ -177,6 +167,18 @@ public partial class MultiNodeLinkageViewModel : ObservableObject, IDisposable
             monitor.AlarmCode = "无";
         }
         AppendLog("已清空轴号映射");
+    }
+
+    [RelayCommand]
+    private void AutoMapAxis()
+    {
+        var nodes = _workspaceManager.Workspaces.Select(w => w.NodeId).OrderBy(n => n).ToList();
+        if (nodes.Count == 0) { AppendLog("未检测到节点"); return; }
+
+        for (int i = 0; i < Math.Min(nodes.Count, AxisMappings.Count); i++)
+            AxisMappings[i].SelectedNodeId = nodes[i];
+
+        AppendLog($"已自动映射 {Math.Min(nodes.Count, AxisMappings.Count)} 个节点");
     }
 
 
@@ -281,26 +283,60 @@ public partial class MultiNodeLinkageViewModel : ObservableObject, IDisposable
     private void StopPositionSequence() => _coordinator.StopPositionSequence();
 
     [RelayCommand]
-    private async Task ConfigureInterpolationAsync()
+    private void ImportPositions()
     {
-        var mapping = GetAxisMapping();
-        if (mapping.Count == 0 || !int.TryParse(InterpolationPeriod, out int period)) return;
-        var nodeList = mapping.Values.Distinct().ToArray();
-        await _coordinator.ConfigureInterpolationAsync(nodeList, period);
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "CSV文件|*.csv|所有文件|*.*",
+            Title = "导入位置数据"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            PositionList.Clear();
+            var lines = File.ReadAllLines(dialog.FileName);
+            foreach (var line in lines.Skip(1))
+            {
+                var parts = line.Split(',');
+                if (parts.Length < 6) continue;
+                var row = new PositionRow();
+                if (int.TryParse(parts[0], out int v1)) row.Axis1 = v1;
+                if (int.TryParse(parts[1], out int v2)) row.Axis2 = v2;
+                if (int.TryParse(parts[2], out int v3)) row.Axis3 = v3;
+                if (int.TryParse(parts[3], out int v4)) row.Axis4 = v4;
+                if (int.TryParse(parts[4], out int v5)) row.Axis5 = v5;
+                if (int.TryParse(parts[5], out int v6)) row.Axis6 = v6;
+                PositionList.Add(row);
+            }
+            AppendLog($"已导入 {PositionList.Count} 个位置点");
+        }
+        catch (Exception ex) { AppendLog($"导入失败: {ex.Message}"); }
     }
 
     [RelayCommand]
-    private void StartInterpolation()
+    private void ExportPositions()
     {
-        var mapping = GetAxisMapping();
-        if (mapping.Count == 0 || PositionList.Count == 0 || !int.TryParse(InterpolationPeriod, out int period)) return;
-        var nodeList = mapping.Values.Distinct().ToArray();
-        var list = PositionList.Select(r => r.GetPositions(mapping)).ToList();
-        _coordinator.StartInterpolation(nodeList, list, period);
-    }
+        if (PositionList.Count == 0) { AppendLog("位置列表为空"); return; }
 
-    [RelayCommand]
-    private void StopInterpolation() => _coordinator.StopInterpolation();
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "CSV文件|*.csv",
+            Title = "导出位置数据",
+            FileName = $"positions_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var lines = new List<string> { "轴1,轴2,轴3,轴4,轴5,轴6" };
+            foreach (var row in PositionList)
+                lines.Add($"{row.Axis1},{row.Axis2},{row.Axis3},{row.Axis4},{row.Axis5},{row.Axis6}");
+            File.WriteAllLines(dialog.FileName, lines);
+            AppendLog($"已导出 {PositionList.Count} 个位置点");
+        }
+        catch (Exception ex) { AppendLog($"导出失败: {ex.Message}"); }
+    }
 
     public void Dispose() => (_coordinator as IDisposable)?.Dispose();
 }

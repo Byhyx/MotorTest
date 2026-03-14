@@ -26,7 +26,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="appsettings.yaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="tpdo-mapping.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ControlCAN.dll" CopyToOutputDirectory="PreserveNewest">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

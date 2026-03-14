@@ -16,15 +16,6 @@
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                 CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
             <WrapPanel>
-                <!-- 节点 -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="节点" Style="{StaticResource FieldLabel}"/>
-                    <TextBlock Text="{Binding ActiveNodeId}"
-                               Foreground="{StaticResource AccentBlue}" FontWeight="SemiBold"
-                               FontFamily="{StaticResource FontMono}"
-                               ToolTip="在「CANopen 诊断」Tab 的 NMT 命令中修改节点 ID"/>
-                </StackPanel>
-
                 <!-- 采集周期 -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="采集周期" Style="{StaticResource FieldLabel}"/>

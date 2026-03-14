@@ -33,6 +33,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher           _dispatcher;
     private readonly INodeCommandBroker      _broker;
     private readonly ICanBus                 _canBus;
+    private readonly ISdoClient              _sdo;
 
     private PowerCycleEngine? _engine;
     private IDisposable? _runLease;
@@ -58,11 +59,22 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int    _loopCount          = 10;
     [ObservableProperty] private bool   _isRecordEnabled    = true;
 
+    // ── 模式选择 ─────────────────────────────────────────────────────────────
+    [ObservableProperty] private bool   _isVelocityMode     = true;
+    [ObservableProperty] private bool   _isPositionMode     = false;
+
     // ── 速度模式参数 ─────────────────────────────────────────────────────────
     [ObservableProperty] private int    _velocityRpm        = 100;
     [ObservableProperty] private int    _velocityAccelMs    = 200;
     [ObservableProperty] private int    _velocityDecelMs    = 200;
     [ObservableProperty] private int    _runDurationMs      = 3000;
+
+    // ── 位置模式参数 ─────────────────────────────────────────────────────────
+    [ObservableProperty] private bool   _isRelativePosition = true;
+    [ObservableProperty] private bool   _isAbsolutePosition = false;
+    [ObservableProperty] private int    _targetPosition     = 10000;
+    [ObservableProperty] private int    _positionWindow     = 100;
+    [ObservableProperty] private ObservableCollection<int> _positionList = [];
 
     // ── 延时参数 ─────────────────────────────────────────────────────────────
     [ObservableProperty] private int    _afterEnableDelayMs  = 500;
@@ -88,6 +100,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         INodeCommandBroker broker,
         ICanBus canBus,
+        ISdoClient sdo,
         ISettingsService settings)
     {
         _motorFactory = motorFactory;
@@ -96,6 +109,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         _dispatcher   = dispatcher;
         _broker       = broker;
         _canBus       = canBus;
+        _sdo          = sdo;
 
         var cfg = settings.Current.PowerCycle;
         PortName = cfg.ModbusPortName;
@@ -238,10 +252,15 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
             PowerOnCommand       = onBytes,
             PowerOffDelayS       = PowerOffDelayS,
             LoopCount            = LoopCount,
+            Mode                 = IsVelocityMode ? PowerCycleMode.Velocity : PowerCycleMode.Position,
             VelocityRpm          = VelocityRpm,
             VelocityAccelMs      = VelocityAccelMs,
             VelocityDecelMs      = VelocityDecelMs,
             RunDurationMs        = RunDurationMs,
+            PositionType         = IsRelativePosition ? PositionMoveType.Relative : PositionMoveType.Absolute,
+            TargetPosition       = TargetPosition,
+            PositionWindow       = PositionWindow,
+            PositionList         = [..PositionList],
             AfterEnableDelayMs   = AfterEnableDelayMs,
             AfterDisableDelayMs  = AfterDisableDelayMs,
             RecordFields         = selectedFields,
@@ -260,7 +279,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         try
         {
             _engine?.Dispose();
-            _engine = new PowerCycleEngine(_motorFactory, _router, _modbus, _canBus);
+            _engine = new PowerCycleEngine(_motorFactory, _router, _modbus, _canBus, _sdo);
             _engine.StateChanged += OnEngineStateChanged;
             _engine.LogMessage   += OnEngineLog;
             _engine.Completed    += OnEngineCompleted;
@@ -297,6 +316,14 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     }
 
     private bool CanStop() => IsRunning;
+
+    [RelayCommand]
+    private void ConfigurePositions()
+    {
+        ConfigurePositionsRequested?.Invoke();
+    }
+
+    public event Action? ConfigurePositionsRequested;
 
     public Task StopAsync()
     {

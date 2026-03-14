@@ -6,6 +6,7 @@
              Background="{StaticResource BgPage}">
     <UserControl.Resources>
         <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisConverter"/>
     </UserControl.Resources>
 
     <Grid Margin="12,8">
@@ -121,6 +122,7 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110"/>
@@ -139,16 +141,23 @@
                                    Margin="0,0,4,6"/>
                         <TextBlock Grid.Row="1" Grid.Column="2" Text="秒" Margin="0,0,0,6"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="循环次数" Margin="0,0,6,0"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="循环次数" Margin="0,0,6,6"/>
                         <TextBox   Grid.Row="2" Grid.Column="1"
                                    Text="{Binding LoopCount, UpdateSourceTrigger=PropertyChanged}"
-                                   Margin="0,0,4,0"/>
-                        <TextBlock Grid.Row="2" Grid.Column="2" Text="次(0=∞)"/>
+                                   Margin="0,0,4,6"/>
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="次(0=∞)" Margin="0,0,0,6"/>
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="运行模式" Margin="0,0,6,0"/>
+                        <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal">
+                            <RadioButton Content="速度模式" IsChecked="{Binding IsVelocityMode}" Margin="0,0,12,0"/>
+                            <RadioButton Content="位置模式" IsChecked="{Binding IsPositionMode}"/>
+                        </StackPanel>
                     </Grid>
                 </GroupBox>
 
                 <!-- 速度模式参数 -->
-                <GroupBox Header="速度模式参数" Margin="0,0,0,8">
+                <GroupBox Header="速度模式参数" Margin="0,0,0,8"
+                          Visibility="{Binding IsVelocityMode, Converter={StaticResource BoolToVisConverter}}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -186,6 +195,44 @@
                                    Margin="0,0,4,0"/>
                         <TextBlock Grid.Row="3" Grid.Column="2" Text="ms"/>
                     </Grid>
+                </GroupBox>
+
+                <!-- 位置模式参数 -->
+                <GroupBox Header="位置模式参数" Margin="0,0,0,8"
+                          Visibility="{Binding IsPositionMode, Converter={StaticResource BoolToVisConverter}}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <RadioButton Content="相对位置" IsChecked="{Binding IsRelativePosition}" Margin="0,0,12,0"/>
+                            <RadioButton Content="绝对位置" IsChecked="{Binding IsAbsolutePosition}"/>
+                        </StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="目标位置" Margin="0,0,6,6"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding TargetPosition, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,0,4,6"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="counts" Margin="0,0,0,6"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="到位窗口" Margin="0,0,6,0"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PositionWindow, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,0,4,0"/>
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="counts"/>
+                        </Grid>
+                        <Button Content="配置位置列表" Command="{Binding ConfigurePositionsCommand}"
+                                Style="{StaticResource BtnSecondary}"
+                                Visibility="{Binding IsAbsolutePosition, Converter={StaticResource BoolToVisConverter}}"
+                                Margin="0,0,0,4"/>
+                        <TextBlock Text="{Binding PositionList.Count, StringFormat=已配置 {0} 个位置}"
+                                   Foreground="{StaticResource AccentBlue}" FontSize="11"
+                                   Visibility="{Binding IsAbsolutePosition, Converter={StaticResource BoolToVisConverter}}"/>
+                    </StackPanel>
                 </GroupBox>
 
                 <!-- 延时参数 -->

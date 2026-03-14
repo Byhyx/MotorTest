@@ -9,7 +9,9 @@ public class PowerCycleRecorder
 {
     private readonly string       _path;
     private readonly List<string> _fields;
+    private readonly List<string> _compareFields;
     private readonly StreamWriter _writer;
+    private readonly Dictionary<string, double> _lastDisableValues = new();
 
     // 所有可用字段名（与 MotorRealtimeData 属性对应）
     public static readonly IReadOnlyList<string> AllFields =
@@ -25,6 +27,7 @@ public class PowerCycleRecorder
         "Encoder2Position",
         "ActualMode",
         "UserPosition",
+        "InternalEncoder",
     ];
 
     public static readonly IReadOnlyDictionary<string, string> FieldDisplayNames =
@@ -41,12 +44,14 @@ public class PowerCycleRecorder
             ["Encoder2Position"]  = "第二编码器",
             ["ActualMode"]        = "模式显示",
             ["UserPosition"]      = "用户位置(cnt)",
+            ["InternalEncoder"]   = "内部编码器(cnt)",
         };
 
-    public PowerCycleRecorder(string path, List<string> fields)
+    public PowerCycleRecorder(string path, List<string> fields, List<string> compareFields)
     {
         _path   = path;
         _fields = fields;
+        _compareFields = compareFields;
 
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
@@ -57,7 +62,11 @@ public class PowerCycleRecorder
         // 写表头
         var header = new List<string> { "循环次数", "记录时间", "记录标签" };
         foreach (var f in _fields)
+        {
             header.Add(FieldDisplayNames.TryGetValue(f, out var n) ? n : f);
+            if (_compareFields.Contains(f))
+                header.Add($"{(FieldDisplayNames.TryGetValue(f, out var dn) ? dn : f)}_差值");
+        }
         _writer.WriteLine(string.Join(",", header));
     }
 
@@ -72,21 +81,46 @@ public class PowerCycleRecorder
 
         foreach (var f in _fields)
         {
+            double currentValue = f switch
+            {
+                "ActualVelocity"    => data.ActualVelocity,
+                "AbsolutePosition"  => data.AbsolutePosition,
+                "ActualTorque"      => data.ActualTorque,
+                "ActualCurrent"     => data.ActualCurrent,
+                "BusVoltage"        => data.BusVoltage,
+                "AlarmCode"         => data.AlarmCode,
+                "CoilTemperature"   => data.CoilTemperature,
+                "ModuleTemperature" => data.ModuleTemperature,
+                "Encoder2Position"  => data.Encoder2Position,
+                "ActualMode"        => data.ActualMode,
+                "UserPosition"      => data.UserPosition,
+                "InternalEncoder"   => data.InternalEncoder,
+                _                   => 0
+            };
+
             row.Add(f switch
             {
-                "ActualVelocity"    => data.ActualVelocity.ToString(),
-                "AbsolutePosition"  => data.AbsolutePosition.ToString(),
-                "ActualTorque"      => data.ActualTorque.ToString(),
-                "ActualCurrent"     => data.ActualCurrent.ToString(),
-                "BusVoltage"        => data.BusVoltage.ToString(),
-                "AlarmCode"         => $"0x{data.AlarmCode:X8}",
-                "CoilTemperature"   => data.CoilTemperature.ToString(),
-                "ModuleTemperature" => data.ModuleTemperature.ToString(),
-                "Encoder2Position"  => data.Encoder2Position.ToString(),
-                "ActualMode"        => $"0x{data.ActualMode:X2}",
-                "UserPosition"      => data.UserPosition.ToString(),
-                _                   => ""
+                "AlarmCode" => $"0x{data.AlarmCode:X8}",
+                "ActualMode" => $"0x{data.ActualMode:X2}",
+                _ => currentValue.ToString()
             });
+
+            // 计算差值（第N次使能后 - 第N-1次下使能后）
+            if (_compareFields.Contains(f))
+            {
+                string diffText = "";
+                if (label == "使能后" && _lastDisableValues.TryGetValue(f, out var lastDisable))
+                {
+                    double diff = currentValue - lastDisable;
+                    diffText = diff.ToString("F2");
+                }
+                else if (label == "下使能后")
+                {
+                    _lastDisableValues[f] = currentValue;
+                }
+
+                row.Add(diffText);
+            }
         }
 
         _writer.WriteLine(string.Join(",", row));

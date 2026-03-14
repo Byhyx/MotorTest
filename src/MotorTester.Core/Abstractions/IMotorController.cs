@@ -107,6 +107,9 @@ public record MotorRealtimeData
     public byte       ActualMode      { get; init; }  // 0x6061
     public int        UserPosition    { get; init; }  // counts (Int32)
 
+    // SDO读取字段
+    public int        InternalEncoder { get; init; }  // 0x3008 内部编码器 (Int32)
+
     public DateTime Timestamp { get; init; } = DateTime.Now;
 
     public static MotorRealtimeData Empty { get; } = new();

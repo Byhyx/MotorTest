@@ -16,19 +16,8 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- 左列：节点 + 运行状态 -->
+        <!-- 左列：运行状态 -->
         <DockPanel Grid.Column="0">
-
-            <GroupBox DockPanel.Dock="Top" Header="节点">
-                <StackPanel>
-                    <TextBlock Text="当前节点（在 CANopen 诊断中修改）"
-                               Style="{StaticResource HintText}" Margin="0,0,0,4"/>
-                    <TextBlock FontFamily="{StaticResource FontMono}" FontWeight="Bold" FontSize="18"
-                               Foreground="{StaticResource AccentBlue}">
-                        <Run Text="{Binding ActiveNodeId}"/>
-                    </TextBlock>
-                </StackPanel>
-            </GroupBox>
 
             <!-- 运行状态 -->
             <GroupBox DockPanel.Dock="Top" Header="运行状态" Margin="0,0,0,0">

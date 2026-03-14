@@ -7,25 +7,16 @@ namespace MotorTester.Core.MultiNode;
 public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
 {
     private readonly IMotorControllerFactory _factory;
-    private readonly ICanBus _canBus;
-    private readonly ISdoClient _sdo;
-    private readonly IRpdoConfigurator _rpdoConfig;
-    private readonly INmtService _nmt;
     private readonly ISettingsService _settings;
     private readonly Dictionary<byte, IMotorController> _controllers = new();
     private CancellationTokenSource? _cts;
-    private InterpolationSyncTimer? _syncTimer;
 
     public event Action<string>? StatusChanged;
     public bool IsRunning { get; private set; }
 
-    public MultiNodeCoordinator(IMotorControllerFactory factory, ICanBus canBus, ISdoClient sdo, IRpdoConfigurator rpdoConfig, INmtService nmt, ISettingsService settings)
+    public MultiNodeCoordinator(IMotorControllerFactory factory, ISettingsService settings)
     {
         _factory = factory;
-        _canBus = canBus;
-        _sdo = sdo;
-        _rpdoConfig = rpdoConfig;
-        _nmt = nmt;
         _settings = settings;
     }
 
@@ -97,28 +88,6 @@ public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
         await Task.WhenAll(tasks);
     }
 
-    public async Task ConfigureRpdoAsync(byte[] nodeIds, CancellationToken ct = default)
-    {
-        var cfg = _settings.Current.MultiNodeLinkage?.RpdoMapping ?? new RpdoMappingConfig();
-        StatusChanged?.Invoke($"RPDO配置: RPDO1={cfg.InterpolationModeObjects.Count}项（插补模式）");
-
-        foreach (var id in nodeIds)
-        {
-            _nmt.SendCommand(NmtCommand.EnterPreOperational, id);
-            await Task.Delay(50, ct);
-
-            var interpConfig = new RpdoConfig
-            {
-                TransmissionType = cfg.InterpolationModeTransmissionType,
-                Mappings = cfg.InterpolationModeObjects.Select(o => (o.Index, o.SubIndex, o.BitLength)).ToList()
-            };
-            await _rpdoConfig.ConfigureAsync(id, 1, interpConfig, ct);
-
-            _nmt.SendCommand(NmtCommand.StartRemoteNode, id);
-            await Task.Delay(50, ct);
-        }
-        StatusChanged?.Invoke("RPDO配置完成");
-    }
 
     public void StartPositionSequence(byte[] nodeIds, List<Dictionary<byte, int>> positionList, int tolerance, int cycles, int velocity, int accelMs, int decelMs)
     {
@@ -155,17 +124,6 @@ public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
             await Task.Delay(100, ct);
 
             StatusChanged?.Invoke("位置序列初始化完成");
-
-            // 2. 确保所有节点NMT状态为Operational
-            foreach (var id in nodeIds)
-            {
-                var nmtState = _nmt.GetNodeState(id);
-                if (nmtState != Protocols.NmtState.Operational)
-                {
-                    _nmt.SendCommand(NmtCommand.StartRemoteNode, id);
-                    await Task.Delay(50, ct);
-                }
-            }
 
             int cycleCount = 0;
             while (cycles == 0 || cycleCount < cycles)
@@ -232,59 +190,9 @@ public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
         finally { IsRunning = false; }
     }
 
-    public async Task ConfigureInterpolationAsync(byte[] nodeIds, int periodMs, CancellationToken ct = default)
-    {
-        await ConfigureRpdoAsync(nodeIds, ct);
-        foreach (var id in nodeIds)
-        {
-            await _sdo.WriteAsync(id, new OdAddress(0x1016, 0x00), BitConverter.GetBytes(1000), ct);
-            await _sdo.WriteAsync(id, new OdAddress(0x60C2, 0x01), new byte[] { (byte)periodMs }, ct);
-            await GetController(id).SetModeAsync(Protocols.Cia402Mode.Interpolated, ct);
-        }
-        StatusChanged?.Invoke("插补模式配置完成");
-    }
-
-    public void StartInterpolation(byte[] nodeIds, List<Dictionary<byte, int>> positionList, int periodMs)
-    {
-        if (IsRunning) return;
-        IsRunning = true;
-        _cts = new CancellationTokenSource();
-        _syncTimer = new InterpolationSyncTimer(_canBus);
-        _syncTimer.Start(periodMs);
-        _ = Task.Run(() => InterpolationLoop(nodeIds, positionList, _cts.Token));
-    }
-
-    public void StopInterpolation()
-    {
-        _syncTimer?.Stop();
-        _cts?.Cancel();
-        IsRunning = false;
-    }
-
-    private async Task InterpolationLoop(byte[] nodeIds, List<Dictionary<byte, int>> positionList, CancellationToken ct)
-    {
-        try
-        {
-            foreach (var row in positionList)
-            {
-                if (ct.IsCancellationRequested) break;
-                foreach (var id in nodeIds.Where(row.ContainsKey))
-                {
-                    var data = BitConverter.GetBytes(row[id]);
-                    _canBus.Send(new CanFrame { Id = (uint)(0x200 + id), Data = data });
-                }
-                await Task.Delay(10, ct);
-            }
-            StatusChanged?.Invoke("插补序列执行完成");
-        }
-        catch (OperationCanceledException) { StatusChanged?.Invoke("插补序列已停止"); }
-        finally { IsRunning = false; _syncTimer?.Stop(); }
-    }
-
     public void Dispose()
     {
         _cts?.Cancel();
-        _syncTimer?.Dispose();
         foreach (var ctrl in _controllers.Values)
             (ctrl as IDisposable)?.Dispose();
     }

@@ -18,6 +18,7 @@ public class PowerCycleEngine : IDisposable
     private readonly ICanOpenRouter          _router;
     private readonly IModbusClient           _modbus;
     private readonly ICanBus                 _canBus;
+    private readonly ISdoClient              _sdo;
 
     private PowerCycleConfig?        _config;
     private IMotorController?        _motor;
@@ -38,12 +39,13 @@ public class PowerCycleEngine : IDisposable
     public event Action<string>? LogMessage;
     public event Action<string, Dictionary<string, (double Max, double Min)>>? Completed;
 
-    public PowerCycleEngine(IMotorControllerFactory motorFactory, ICanOpenRouter router, IModbusClient modbus, ICanBus canBus)
+    public PowerCycleEngine(IMotorControllerFactory motorFactory, ICanOpenRouter router, IModbusClient modbus, ICanBus canBus, ISdoClient sdo)
     {
         _motorFactory = motorFactory;
         _router       = router;
         _modbus       = modbus;
         _canBus       = canBus;
+        _sdo          = sdo;
     }
 
     public void Start(PowerCycleConfig config)
@@ -65,7 +67,7 @@ public class PowerCycleEngine : IDisposable
         var cfg = _config!;
         PowerCycleRecorder? recorder = null;
         if (!string.IsNullOrEmpty(cfg.RecordFilePath) && cfg.RecordFields.Count > 0)
-            recorder = new PowerCycleRecorder(cfg.RecordFilePath, cfg.RecordFields);
+            recorder = new PowerCycleRecorder(cfg.RecordFilePath, cfg.RecordFields, cfg.CompareFields);
 
         try
         {
@@ -134,19 +136,48 @@ public class PowerCycleEngine : IDisposable
                 // 7. 第一次快照（使能后）
                 if (_latestData is { } enableData)
                 {
-                    var snapshot = CloneMotorData(enableData);
+                    var snapshot = await CloneMotorDataWithSdoAsync(enableData, cfg, ct);
                     _enableSnapshots.Add(snapshot);
                     if (recorder != null)
                         recorder.Record(loop + 1, snapshot, "使能后");
                 }
 
-                // 8. 切速度模式 + 设参数 + 运行
-                SetState(PowerCycleState.RunningVelocity, $"速度模式运行 {cfg.RunDurationMs} ms...");
-                await _motor.SetModeAsync(Cia402Mode.ProfileVelocity, ct);
-                await _motor.SetVelocityAccelAsync(cfg.VelocityAccelMs, ct);
-                await _motor.SetVelocityDecelAsync(cfg.VelocityDecelMs, ct);
-                await _motor.SetVelocityAsync(cfg.VelocityRpm, ct);
-                await Task.Delay(cfg.RunDurationMs, ct);
+                // 8. 运行（速度或位置模式）
+                if (cfg.Mode == PowerCycleMode.Velocity)
+                {
+                    SetState(PowerCycleState.RunningVelocity, $"速度模式运行 {cfg.RunDurationMs} ms...");
+                    await _motor.SetModeAsync(Cia402Mode.ProfileVelocity, ct);
+                    await _motor.SetVelocityAccelAsync(cfg.VelocityAccelMs, ct);
+                    await _motor.SetVelocityDecelAsync(cfg.VelocityDecelMs, ct);
+                    await _motor.SetVelocityAsync(cfg.VelocityRpm, ct);
+                    await Task.Delay(cfg.RunDurationMs, ct);
+                }
+                else
+                {
+                    SetState(PowerCycleState.RunningVelocity, "位置模式运行...");
+                    await _motor.SetModeAsync(Cia402Mode.ProfilePosition, ct);
+
+                    if (cfg.PositionType == PositionMoveType.Relative)
+                    {
+                        ushort cw1 = 0x6F, cw2 = 0x7F;
+                        await _motor.WriteControlWordAsync(cw1, ct);
+                        await _motor.SetPositionAsync(cfg.TargetPosition, ct);
+                        await _motor.WriteControlWordAsync(cw2, ct);
+                        await WaitPositionReachedAsync(cfg.NodeId, cfg.TargetPosition, 0x3001, cfg.PositionWindow, 30000, ct);
+                    }
+                    else
+                    {
+                        var positions = cfg.PositionList.Count > 0 ? cfg.PositionList : [cfg.TargetPosition];
+                        int posIndex = loop % positions.Count;
+                        int pos = positions[posIndex];
+
+                        ushort cw1 = 0x2F, cw2 = 0x3F;
+                        await _motor.WriteControlWordAsync(cw1, ct);
+                        await _motor.SetPositionAsync(pos, ct);
+                        await _motor.WriteControlWordAsync(cw2, ct);
+                        await WaitPositionReachedAsync(cfg.NodeId, pos, 0x6064, cfg.PositionWindow, 30000, ct);
+                    }
+                }
 
                 // 9. 停止 + 下使能
                 await _motor.StopAsync(ct);
@@ -167,7 +198,7 @@ public class PowerCycleEngine : IDisposable
                 SetState(PowerCycleState.Recording, "记录数据快照...");
                 if (_latestData is { } disableData)
                 {
-                    var snapshot = CloneMotorData(disableData);
+                    var snapshot = await CloneMotorDataWithSdoAsync(disableData, cfg, ct);
                     _disableSnapshots.Add(snapshot);
                     if (recorder != null)
                         recorder.Record(loop + 1, snapshot, "下使能后");
@@ -342,6 +373,27 @@ public class PowerCycleEngine : IDisposable
         return tcs.Task;
     }
 
+    private async Task WaitPositionReachedAsync(byte nodeId, int targetPos, ushort objIndex, int window, int timeoutMs, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeoutMs);
+        while (!cts.Token.IsCancellationRequested)
+        {
+            try
+            {
+                var result = await _sdo.ReadAsync(nodeId, new OdAddress(objIndex, 0), cts.Token);
+                if (result.Success && result.Data.Length >= 4)
+                {
+                    int currentPos = BitConverter.ToInt32(result.Data, 0);
+                    if (Math.Abs(currentPos - targetPos) <= window)
+                        return;
+                }
+            }
+            catch { }
+            await Task.Delay(50, cts.Token);
+        }
+    }
+
     // ── 辅助 ─────────────────────────────────────────────────────────────────
 
     private void OnDataUpdated(MotorRealtimeData data) { _latestData = data; _tpdoReceived = true; }
@@ -363,21 +415,23 @@ public class PowerCycleEngine : IDisposable
     private void Log(string msg) => LogMessage?.Invoke($"{DateTime.Now:HH:mm:ss.fff}  {msg}");
     private void NotifyStateChanged() => StateChanged?.Invoke();
 
-    /// <summary>复制电机实时数据</summary>
-    private static MotorRealtimeData CloneMotorData(MotorRealtimeData src) => new()
+    /// <summary>复制电机实时数据并通过SDO读取内部编码器（仅在需要记录时）</summary>
+    private async Task<MotorRealtimeData> CloneMotorDataWithSdoAsync(MotorRealtimeData src, PowerCycleConfig cfg, CancellationToken ct)
     {
-        ActualVelocity    = src.ActualVelocity,
-        AbsolutePosition  = src.AbsolutePosition,
-        ActualTorque     = src.ActualTorque,
-        ActualCurrent    = src.ActualCurrent,
-        BusVoltage       = src.BusVoltage,
-        AlarmCode        = src.AlarmCode,
-        CoilTemperature  = src.CoilTemperature,
-        ModuleTemperature = src.ModuleTemperature,
-        Encoder2Position = src.Encoder2Position,
-        ActualMode       = src.ActualMode,
-        UserPosition     = src.UserPosition,
-    };
+        int internalEncoder = 0;
+        if (cfg.RecordFields.Contains("InternalEncoder"))
+        {
+            try
+            {
+                var result = await _sdo.ReadAsync(cfg.NodeId, new OdAddress(0x3008, 0), ct);
+                if (result.Success && result.Data.Length >= 4)
+                    internalEncoder = BitConverter.ToInt32(result.Data, 0);
+            }
+            catch { }
+        }
+
+        return src with { InternalEncoder = internalEncoder };
+    }
 
     /// <summary>计算差值：enableSnapshots[i] - disableSnapshots[i-1]，返回每个字段的(最大,最小)</summary>
     private Dictionary<string, (double Max, double Min)> CalcDiff(List<string> fields)
@@ -414,6 +468,7 @@ public class PowerCycleEngine : IDisposable
         "Encoder2Position" => data.Encoder2Position,
         "ActualMode"       => data.ActualMode,
         "UserPosition"     => data.UserPosition,
+        "InternalEncoder"  => data.InternalEncoder,
         _                  => 0
     };
 

@@ -1,0 +1,102 @@
+# CAN总线连接配置
+Connection:
+  DeviceIndex: 0        # ZLG设备索引号
+  Channel: 0            # CAN通道号（0或1）
+  BaudRate: Baud500K    # 波特率：Baud1M, Baud800K, Baud500K, Baud250K, Baud125K, Baud100K, Baud50K, Baud20K, Baud10K
+
+# CANopen协议配置
+Protocol:
+  SdoTimeoutMs: 5000          # SDO请求超时时间（毫秒）
+  HeartbeatTimeoutMs: 3000    # 心跳超时时间（毫秒）
+  DefaultNodeId: 1            # 默认节点ID
+  DefaultSdoIndex: "1000"     # 默认SDO对象索引（十六进制字符串）
+  DefaultSdoSub: "00"         # 默认SDO子索引（十六进制字符串）
+
+# 里程计算配置
+Mileage:
+  WheelDiameterM: 0.2      # 轮子直径（米）
+  GearRatio: 16            # 减速比
+  EncoderResolution: 32768 # 编码器分辨率（脉冲/圈）
+
+# 测试序列配置
+TestSequence:
+  Mode: Velocity                # 测试模式：Velocity（速度）, Position（位置）, Torque（转矩）
+  VelocityRpm: 100              # 速度模式：目标速度（rpm）
+  ForwardMs: 2000               # 速度模式：正转时间（毫秒）
+  ReverseMs: 2000               # 速度模式：反转时间（毫秒）
+  VelStopMs: 500                # 速度模式：停止时间（毫秒）
+  PositionA: 10000              # 位置模式：位置A（脉冲）
+  PositionB: -10000             # 位置模式：位置B（脉冲）
+  PositionWindow: 50            # 位置模式：到位窗口（脉冲）
+  ProfileVelocity: 500          # 位置模式：运动速度（rpm）
+  AccelMs: 200                  # 加速时间（毫秒）
+  DecelMs: 200                  # 减速时间（毫秒）
+  TargetTorque: 500             # 转矩模式：目标转矩（千分之额定转矩）
+  TorqueMaxSpeed: 1000          # 转矩模式：最大速度（rpm）
+  TorqueRampMs: 200             # 转矩模式：斜坡时间（毫秒）
+  StopTimeS: 3                  # 测试停止时间（秒）
+  LoopCount: 0                  # 循环次数（0表示无限循环）
+  CurrentThreshold: 10.0        # 电流阈值（A），超过则停止测试
+  TorqueThreshold: 80.0         # 转矩阈值（%额定转矩），超过则停止测试
+  TemperatureThreshold: 70.0    # 温度阈值（℃），超过则停止测试
+  VoltageMinThreshold: 20.0     # 最低电压阈值（V），低于则停止测试
+  VoltageMaxThreshold: 60.0     # 最高电压阈值（V），高于则停止测试
+  CollectionTimeS: 60           # 数据采集时间（秒）
+  ModbusEnabled: false          # 是否启用Modbus记录
+  ModbusSlaveId: 1              # Modbus从站ID
+  ModbusRecordRegisters: []     # Modbus记录寄存器列表
+
+# UI界面配置
+Ui:
+  ChartMaxPoints: 600         # 图表最大数据点数
+  LogMaxLines: 10000          # 日志最大行数
+  ChartSampleIntervalMs: 50   # 图表采样间隔（毫秒）
+
+# 电机控制配置
+MotorControl:
+  TargetVelocity: 100       # 目标速度（rpm）
+  VelAccelMs: 200           # 速度加速时间（毫秒）
+  VelDecelMs: 200           # 速度减速时间（毫秒）
+  VelCycleForwardMs: 2000   # 速度循环正转时间（毫秒）
+  VelCycleReverseMs: 2000   # 速度循环反转时间（毫秒）
+  VelCycleStopMs: 500       # 速度循环停止时间（毫秒）
+  VelCycleLoops: 0          # 速度循环次数（0表示无限循环）
+  PositionA: 10000          # 位置A（脉冲）
+  PositionB: -10000         # 位置B（脉冲）
+  PositionWindow: 50        # 到位窗口（脉冲）
+  LoopCount: 0              # 位置循环次数（0表示无限循环）
+  ProfileVelocity: 500      # 位置运动速度（rpm）
+  CycleAccelMs: 200         # 位置循环加速时间（毫秒）
+  CycleDecelMs: 200         # 位置循环减速时间（毫秒）
+  HomingParam2034: 0        # 回零参数（对象0x2034）
+  HomingTimeout: 30         # 回零超时时间（秒）
+  TargetTorque: 500         # 目标转矩（千分之额定转矩）
+  MaxSpeedRpm: 1000         # 转矩模式最大速度（rpm）
+  TorqueAccelMs: 200        # 转矩加速时间（毫秒）
+
+# 电源循环测试配置
+PowerCycle:
+  ModbusPortName: COM2      # Modbus串口名称
+  ModbusBaudRate: 9600      # Modbus波特率
+  ModbusParity: None        # Modbus校验位：None, Odd, Even
+  ModbusDataBits: 8         # Modbus数据位
+  ModbusStopBits: 1         # Modbus停止位
+  ModbusTimeoutMs: 1000     # Modbus超时时间（毫秒）
+  PowerOffCommand: "01 06 00 00 00 00 89 CA"  # 断电命令（十六进制字符串）
+  PowerOnCommand: "01 06 00 00 00 01 48 0A"   # 上电命令（十六进制字符串）
+  PowerOffDelayS: 5         # 断电延迟时间（秒）
+  LoopCount: 10             # 循环次数
+  VelocityRpm: 100          # 运行速度（rpm）
+  VelocityAccelMs: 200      # 加速时间（毫秒）
+  VelocityDecelMs: 200      # 减速时间（毫秒）
+  RunDurationMs: 3000       # 运行持续时间（毫秒）
+  AfterEnableDelayMs: 500   # 使能后延迟时间（毫秒）
+  AfterDisableDelayMs: 500  # 去使能后延迟时间（毫秒）
+
+# 多节点联动配置
+MultiNodeLinkage:
+  JogVelocity: 100          # 点动速度（rpm）
+  PositionTolerance: 100    # 位置到位精度（脉冲）
+  PositionVelocity: 500     # 位置序列运动速度（rpm）
+  PositionAccelMs: 100      # 位置序列加速时间（毫秒）
+  PositionDecelMs: 100      # 位置序列减速时间（毫秒）

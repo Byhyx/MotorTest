@@ -197,6 +197,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _dispatcher,
             _broker,
             _canBus,
+            _sdo,
             _settings);
 
         motorControl.SetNodeId(nodeId);

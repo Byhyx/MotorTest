@@ -22,7 +22,7 @@ public partial class App : Application
     {
         var sc = new ServiceCollection();
 
-        sc.AddSingleton<ISettingsService, JsonSettingsService>();
+        sc.AddSingleton<ISettingsService, YamlSettingsService>();
         sc.AddSingleton<ICanBus, ZlgCanBus>();
         sc.AddSingleton<ICanOpenRouter, CanOpenRouter>();
         sc.AddSingleton<INmtService, NmtService>();

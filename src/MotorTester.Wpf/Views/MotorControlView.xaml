@@ -29,13 +29,8 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- 节点 + 状态 -->
+                <!-- 状态 -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0" Height="20">
-                    <TextBlock Text="节点" Style="{StaticResource FieldLabel}"/>
-                    <TextBlock Text="{Binding ActiveNodeId}"
-                             FontFamily="{StaticResource FontMono}" FontSize="14" FontWeight="Bold"
-                             Foreground="{StaticResource AccentBlue}" Margin="0,0,12,0"
-                             ToolTip="在「CANopen 诊断」Tab 的 NMT 命令中修改节点 ID"/>
                     <Border CornerRadius="2" Padding="8,3">
                         <Border.Background>
                             <SolidColorBrush Color="{Binding StateColor}"/>

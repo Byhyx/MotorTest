@@ -14,12 +14,6 @@
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                 CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
             <StackPanel Orientation="Horizontal">
-                <TextBlock Text="节点" Style="{StaticResource FieldLabel}"/>
-                <TextBlock Text="{Binding StatusText}"
-                           Foreground="{StaticResource AccentBlue}" FontWeight="SemiBold"
-                           FontFamily="{StaticResource FontMono}" Margin="0,0,16,0"
-                           ToolTip="在「CANopen 诊断」Tab 的 NMT 命令中修改节点 ID"/>
-
                 <Button Content="读取全部参数" Command="{Binding ReadAllCommand}"
                         Style="{StaticResource BtnPrimary}"
                         Width="100" Margin="0,0,6,0"

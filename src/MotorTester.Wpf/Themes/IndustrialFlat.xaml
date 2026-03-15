@@ -171,48 +171,48 @@
 
     <!-- Primary button: 医疗蓝 -->
     <Style x:Key="BtnPrimary" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="{StaticResource AccentBlue}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource AccentBlue}"/>
-        <Setter Property="Foreground"  Value="White"/>
+        <Setter Property="Background"  Value="#CCFFFF"/>
+        <Setter Property="BorderBrush" Value="#CCFFFF"/>
+        <Setter Property="Foreground"  Value="#202124"/>
         <Setter Property="FontWeight"  Value="SemiBold"/>
     </Style>
 
     <!-- Secondary button: 器械灰 -->
     <Style x:Key="BtnSecondary" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="#F1F3F4"/>
-        <Setter Property="BorderBrush" Value="#DADCE0"/>
-        <Setter Property="Foreground"  Value="#5F6368"/>
+        <Setter Property="Background"  Value="#CCFFFF"/>
+        <Setter Property="BorderBrush" Value="#CCFFFF"/>
+        <Setter Property="Foreground"  Value="#202124"/>
     </Style>
 
     <!-- Success button: 手术绿 -->
     <Style x:Key="BtnSuccess" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="{StaticResource ColorSuccess}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource ColorSuccess}"/>
-        <Setter Property="Foreground"  Value="White"/>
+        <Setter Property="Background"  Value="#CCFFFF"/>
+        <Setter Property="BorderBrush" Value="#CCFFFF"/>
+        <Setter Property="Foreground"  Value="#202124"/>
         <Setter Property="FontWeight"  Value="SemiBold"/>
     </Style>
 
     <!-- Danger button: 警示红 -->
     <Style x:Key="BtnDanger" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="{StaticResource ColorDanger}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource ColorDanger}"/>
-        <Setter Property="Foreground"  Value="White"/>
+        <Setter Property="Background"  Value="#CCFFFF"/>
+        <Setter Property="BorderBrush" Value="#CCFFFF"/>
+        <Setter Property="Foreground"  Value="#202124"/>
         <Setter Property="FontWeight"  Value="SemiBold"/>
     </Style>
 
     <!-- Warning button: 化验黄 -->
     <Style x:Key="BtnWarning" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="{StaticResource ColorWarning}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource ColorWarning}"/>
+        <Setter Property="Background"  Value="#CCFFFF"/>
+        <Setter Property="BorderBrush" Value="#CCFFFF"/>
         <Setter Property="Foreground"  Value="#202124"/>
         <Setter Property="FontWeight"  Value="SemiBold"/>
     </Style>
 
     <!-- Ghost button: 透明医疗蓝 -->
     <Style x:Key="BtnGhost" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="Transparent"/>
-        <Setter Property="BorderBrush" Value="{StaticResource AccentBlue}"/>
-        <Setter Property="Foreground"  Value="{StaticResource AccentBlue}"/>
+        <Setter Property="Background"  Value="#CCFFFF"/>
+        <Setter Property="BorderBrush" Value="#CCFFFF"/>
+        <Setter Property="Foreground"  Value="#202124"/>
     </Style>
 
     <!-- Default Button override -->

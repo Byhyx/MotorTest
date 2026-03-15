@@ -19,6 +19,9 @@ dotnet test tests/MotorTester.Core.Tests --filter "FullyQualifiedName~TestClassN
 
 # Publish self-contained single-file x64
 dotnet publish src/MotorTester.Wpf -c Release -r win-x64 --self-contained
+
+# Or use the provided batch script
+publish.bat
 ```
 
 The solution file uses the newer `.slnx` format (`MotorTester.slnx`), not `.sln`.
@@ -40,6 +43,8 @@ MotorTester.Core.Tests/     — unit tests
 
 - **MVVM**: Views are pure XAML data bindings. ViewModels use `CommunityToolkit.Mvvm` and have zero WPF type references.
 - **DI**: All singletons wired in `App.xaml.cs`. `IUiDispatcher` abstracts `Dispatcher.Invoke` so Core/Infrastructure never touch WPF.
+- **Multi-node architecture**: Each node gets its own workspace with isolated ViewModels (MotorControl, Parameters, TrendChart, TestSequence, PowerCycle). `NodeWorkspaceManager` manages node lifecycle and workspace creation.
+- **Concurrency control**: `NodeCommandBroker` enforces write-read separation per node (1 write + 1 read allowed, write-write blocked). Cross-node operations run in parallel.
 - **CAN I/O**: `ZlgCanBus` runs 3 dedicated background threads — receive loop (polls `VCI_Receive`, writes to a bounded `Channel<CanFrame>` capacity 8000), dispatch loop (fires `FrameReceived`), send loop (drains unbounded Tx channel). Oldest frames are dropped on Rx overflow.
 - **CANopen routing**: `CanOpenRouter` routes frames by COB-ID range to registered subscribers.
 - **SDO**: `SdoClient` serializes per-node with `SemaphoreSlim(1,1)`; cross-node requests run in parallel.
@@ -47,17 +52,49 @@ MotorTester.Core.Tests/     — unit tests
 - **Cycle engines**: `PositionCycleEngine` and `VelocityCycleEngine` in Core are `PeriodicTimer`-driven state machines for reciprocating motion. `VelocityCycleEngine` stopMs only applies between cycles, not after the final cycle.
 - **Settings**: `YamlSettingsService` does atomic save (write `.tmp` then rename). Configuration file is `appsettings.yaml` with comments.
 - **TestSequenceEngine**: Supports Velocity/Position/Torque modes. Threshold checks (current, torque, temperature, bus voltage min/max) run continuously every 200ms during execution. `BusVoltage=0` is skipped (data not yet received). Mode is auto-switched via `SetModeAsync` on test start.
+- **PDO configuration**: `TpdoConfigurator` and `RpdoConfigurator` handle TPDO1-4 and RPDO1-4 mapping. Configuration requires Pre-Operational state. Mappable objects defined in `pdo_mappable_objects.csv`.
+- **Modbus RTU**: `ModbusRtuClient` implements FC03/FC04/FC06/FC10 with manual CRC16. Used for load sequence testing and power cycle control.
 
 ### Native Dependencies
 
 `ControlCAN.dll` (ZLG native, x64) must be present in the output directory. It's configured `CopyToOutputDirectory: PreserveNewest`. All P/Invoke declarations are in `ZlgNative.cs` (internal, Infrastructure-only).
 
+## Project Status
+
+**Current state**: Stages 1-17 complete (as of 2026-03-15). Core functionality fully implemented including multi-node management, PDO configuration, Modbus RTU, power cycle testing, and UI optimization.
+
+**Completed features**:
+- Multi-node workspace with isolated ViewModels per node
+- Write-read concurrency control via NodeCommandBroker
+- TPDO/RPDO configuration UI with 56 mappable objects
+- Modbus RTU load sequence testing
+- Power cycle testing with position/velocity modes
+- IndustrialFlat UI theme with semantic button colors
+- Frame filtering and CSV export
+- Multi-node linkage with interpolation mode
+
+## Configuration Files
+
+- `appsettings.yaml` — main settings (connection, protocol, motor control defaults, mileage calculation)
+- `tpdo-mapping.json` — TPDO1-4 default mappings (loaded on node startup)
+- `parameters.csv` — 73 object dictionary parameters (editable, loaded at startup)
+- `pdo_mappable_objects.csv` — 56 mappable objects for PDO configuration UI
+- `kilometer.csv` — mileage persistence (auto-saved on exit)
+
+## Important Implementation Notes
+
+- **Node workspace isolation**: Each node has independent ViewModel instances. Never share state across nodes.
+- **Concurrency rules**: Same node allows 1 write + 1 read concurrently. Write-write conflicts are blocked with source indication.
+- **PDO configuration flow**: Must switch to Pre-Operational → configure → switch to Operational. Timeout is 10s with 3 retries.
+- **Position arrival detection**: Uses `|actualPos - targetPos| ≤ window` instead of status word bit10 to avoid driver delay.
+- **Threshold monitoring**: Runs every 200ms during test execution. `BusVoltage=0` is skipped (not yet received).
+- **Magic numbers**: Use `Cia402ObjectDictionary` constants instead of hardcoded addresses (e.g., `Cia402ObjectDictionary.Controlword` not `0x6040`).
+- **UI height**: Never set fixed `Height` on inputs. Use `Padding` to allow DPI scaling (TextBox: `6,5`, Button: `12,5`).
+- **JOG buttons**: Must use `MouseDown`/`MouseUp`/`MouseLeave` events in code-behind, not `ICommand` (Button.Click doesn't support press-and-hold).
+
 ## Docs
 
 - `docs/requirements.md` — full feature requirements, CANopen object dictionary (73 entries), 37 alarm codes, mileage formula
-- `docs/development-plan.md` — 7-stage plan with architecture diagrams and config schemas
-- `docs/项目开发进度.md` — progress tracking (Chinese); stages 1–6 complete, stage 7 (integration & polish) planned
-- `docs/电机使用说明书.PDF` — 用于参考电机控制需要发的数据，可使用pdf技能读取PDF内容
-
-# skill
-- 涉及到UI界面，需要加载frontend-design技能进行UI界面的编写
+- `docs/development-plan.md` — architecture diagrams, config schemas, stage-by-stage plan
+- `docs/项目开发进度.md` — detailed progress tracking (Chinese); stages 1-17 complete
+- `docs/电机使用说明书.PDF` — motor control reference manual (Chinese)

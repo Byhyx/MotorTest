@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
 
@@ -14,6 +15,7 @@ public sealed class SdoClient : ISdoClient
     private readonly ICanBus _bus;
     private readonly ICanOpenRouter _router;
     private readonly int _timeoutMs;
+    private readonly ILogger<SdoClient> _logger;
 
     // 每个节点独立的串行锁，不同节点之间完全并发
     private readonly ConcurrentDictionary<byte, SemaphoreSlim> _nodeLocks = new();
@@ -29,6 +31,15 @@ public sealed class SdoClient : ISdoClient
         _bus       = bus;
         _router    = router;
         _timeoutMs = timeoutMs;
+        _logger    = null!;
+    }
+
+    public SdoClient(ICanBus bus, ICanOpenRouter router, ILogger<SdoClient> logger, int timeoutMs = 5000)
+    {
+        _bus       = bus;
+        _router    = router;
+        _timeoutMs = timeoutMs;
+        _logger    = logger;
     }
 
     public async Task<SdoResult> ReadAsync(byte nodeId, OdAddress address, CancellationToken ct = default)
@@ -43,7 +54,12 @@ public sealed class SdoClient : ISdoClient
             using var sub = _router.Subscribe(responseCobId, frame => HandleReadResponse(frame, address, tcs));
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(_timeoutMs);
-            cts.Token.Register(() => tcs.TrySetResult(SdoResult.Fail(SdoAbortCode.SdoProtocolTimedOut)));
+            cts.Token.Register(() =>
+            {
+                _logger?.LogError("SDO读取超时 NodeId=0x{NodeId:X2} Index=0x{Index:X4} SubIndex=0x{SubIndex:X2}",
+                    nodeId, address.Index, address.SubIndex);
+                tcs.TrySetResult(SdoResult.Fail(SdoAbortCode.SdoProtocolTimedOut));
+            });
 
             _bus.Send(BuildReadRequest(nodeId, address));
             return await tcs.Task.ConfigureAwait(false);
@@ -69,7 +85,12 @@ public sealed class SdoClient : ISdoClient
             using var sub = _router.Subscribe(responseCobId, frame => HandleWriteResponse(frame, address, tcs));
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(_timeoutMs);
-            cts.Token.Register(() => tcs.TrySetResult(SdoResult.Fail(SdoAbortCode.SdoProtocolTimedOut)));
+            cts.Token.Register(() =>
+            {
+                _logger?.LogError("SDO写入超时 NodeId=0x{NodeId:X2} Index=0x{Index:X4} SubIndex=0x{SubIndex:X2}",
+                    nodeId, address.Index, address.SubIndex);
+                tcs.TrySetResult(SdoResult.Fail(SdoAbortCode.SdoProtocolTimedOut));
+            });
 
             _bus.Send(BuildWriteRequest(nodeId, address, data));
             return await tcs.Task.ConfigureAwait(false);

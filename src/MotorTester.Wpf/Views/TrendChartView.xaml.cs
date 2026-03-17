@@ -2,6 +2,7 @@ using OxyPlot;
 using OxyPlot.Axes;
 using OxyPlot.Series;
 using OxyPlot.Wpf;
+using Microsoft.Extensions.Logging;
 using MotorTester.Core.Trend;
 using MotorTester.Wpf.ViewModels;
 using System.Windows.Controls;
@@ -11,6 +12,7 @@ namespace MotorTester.Wpf.Views;
 
 public partial class TrendChartView : UserControl
 {
+    private readonly ILogger<TrendChartView>? _logger;
     private PlotModel    _model    = new();
     private LinearAxis   _leftAxis = new();
     private LinearAxis   _rightAxis= new();
@@ -40,6 +42,13 @@ public partial class TrendChartView : UserControl
     public TrendChartView()
     {
         InitializeComponent();
+
+        try
+        {
+            _logger = ((App)Application.Current).Services.GetService(typeof(ILogger<TrendChartView>)) as ILogger<TrendChartView>;
+        }
+        catch { /* 日志服务不可用时继续运行 */ }
+
         DataContextChanged += (_, _) => OnVmChanged();
         SetupPlotController();
     }
@@ -223,7 +232,7 @@ public partial class TrendChartView : UserControl
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[TrendChart] RefreshChart 异常: {ex.Message}");
+            _logger?.LogError(ex, "TrendChart刷新异常");
         }
         finally
         {

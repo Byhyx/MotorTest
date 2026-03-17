@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
 
 namespace MotorTester.Wpf.Concurrency;
 
@@ -10,11 +11,13 @@ namespace MotorTester.Wpf.Concurrency;
 public sealed class NodeCommandBroker : INodeCommandBroker
 {
     private readonly INodeExecutionPolicy _policy;
+    private readonly ILogger<NodeCommandBroker> _logger;
     private readonly ConcurrentDictionary<byte, NodeLockState> _states = new();
 
-    public NodeCommandBroker(INodeExecutionPolicy policy)
+    public NodeCommandBroker(INodeExecutionPolicy policy, ILogger<NodeCommandBroker> logger)
     {
         _policy = policy;
+        _logger = logger;
     }
 
     public bool TryAcquire(byte nodeId, NodeTaskKind kind, string owner, out IDisposable? lease)
@@ -28,16 +31,28 @@ public sealed class NodeCommandBroker : INodeCommandBroker
             {
                 case NodeTaskKind.Write:
                     if (state.WriteOwners.Count >= _policy.MaxWritesPerNode)
+                    {
+                        var busyOwner = state.WriteOwners.FirstOrDefault();
+                        _logger.LogDebug("任务获取失败 NodeId=0x{NodeId:X2} Owner={Owner} Kind={Kind} BusyOwner={BusyOwner}",
+                            nodeId, owner, kind, busyOwner);
                         return false;
+                    }
                     state.WriteOwners.Add(owner);
                     lease = new Lease(this, nodeId, kind, owner);
+                    _logger.LogDebug("任务获取成功 NodeId=0x{NodeId:X2} Owner={Owner} Kind={Kind}", nodeId, owner, kind);
                     return true;
 
                 case NodeTaskKind.Read:
                     if (state.ReadOwners.Count >= _policy.MaxReadsPerNode)
+                    {
+                        var busyOwner = state.ReadOwners.FirstOrDefault();
+                        _logger.LogDebug("任务获取失败 NodeId=0x{NodeId:X2} Owner={Owner} Kind={Kind} BusyOwner={BusyOwner}",
+                            nodeId, owner, kind, busyOwner);
                         return false;
+                    }
                     state.ReadOwners.Add(owner);
                     lease = new Lease(this, nodeId, kind, owner);
+                    _logger.LogDebug("任务获取成功 NodeId=0x{NodeId:X2} Owner={Owner} Kind={Kind}", nodeId, owner, kind);
                     return true;
 
                 default:
@@ -85,6 +100,7 @@ public sealed class NodeCommandBroker : INodeCommandBroker
 
         lock (state.SyncRoot)
         {
+            _logger.LogInformation("强制释放所有任务 NodeId=0x{NodeId:X2}", nodeId);
             state.WriteOwners.Clear();
             state.ReadOwners.Clear();
         }
@@ -101,6 +117,8 @@ public sealed class NodeCommandBroker : INodeCommandBroker
                 state.WriteOwners.Remove(owner);
             else
                 state.ReadOwners.Remove(owner);
+
+            _logger.LogDebug("任务释放 NodeId=0x{NodeId:X2} Owner={Owner} Kind={Kind}", nodeId, owner, kind);
         }
     }
 

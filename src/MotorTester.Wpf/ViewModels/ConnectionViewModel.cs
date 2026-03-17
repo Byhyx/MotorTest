@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO.Ports;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Models;
 using MotorTester.Core.Settings;
@@ -14,6 +15,7 @@ public partial class ConnectionViewModel : ObservableObject
     private readonly IModbusClient _modbus;
     private readonly ISettingsService _settings;
     private readonly IUiDispatcher _dispatcher;
+    private readonly ILogger<ConnectionViewModel> _logger;
 
     [ObservableProperty] private uint _deviceIndex;
     [ObservableProperty] private uint _channel;
@@ -30,12 +32,13 @@ public partial class ConnectionViewModel : ObservableObject
     public int[] ModbusBaudRates { get; } = [9600, 19200, 38400, 57600, 115200];
     public ObservableCollection<string> AvailablePorts { get; } = [];
 
-    public ConnectionViewModel(ICanBus canBus, IModbusClient modbus, ISettingsService settings, IUiDispatcher dispatcher)
+    public ConnectionViewModel(ICanBus canBus, IModbusClient modbus, ISettingsService settings, IUiDispatcher dispatcher, ILogger<ConnectionViewModel> logger)
     {
         _canBus = canBus;
         _modbus = modbus;
         _settings = settings;
         _dispatcher = dispatcher;
+        _logger = logger;
 
         var conn = settings.Current.Connection;
         DeviceIndex = conn.DeviceIndex;
@@ -63,6 +66,8 @@ public partial class ConnectionViewModel : ObservableObject
                 Channel     = Channel,
                 BaudRate    = SelectedBaudRate
             };
+            _logger.LogInformation("开始连接CAN总线 DevIndex={DevIndex} Channel={Channel} BaudRate={BaudRate}",
+                DeviceIndex, Channel, SelectedBaudRate);
             await _canBus.OpenAsync(config);
 
             _settings.Current.Connection.DeviceIndex = DeviceIndex;
@@ -72,6 +77,7 @@ public partial class ConnectionViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "CAN总线连接失败");
             StatusText = $"连接失败: {ex.Message}";
         }
     }

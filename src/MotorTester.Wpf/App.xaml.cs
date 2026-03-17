@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Serilog;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Configuration;
 using MotorTester.Core.Firmware;
@@ -25,7 +27,11 @@ public partial class App : Application
 
     public App()
     {
+        ConfigureLogging();
+
         var sc = new ServiceCollection();
+
+        sc.AddLogging(builder => builder.AddSerilog(dispose: true));
 
         sc.AddSingleton<ISettingsService, YamlSettingsService>();
         sc.AddSingleton(sp =>
@@ -39,11 +45,13 @@ public partial class App : Application
         sc.AddSingleton<INmtService, NmtService>();
         sc.AddSingleton<ISdoClient>(sp => new SdoClient(
             sp.GetRequiredService<ICanBus>(),
-            sp.GetRequiredService<ICanOpenRouter>()));
+            sp.GetRequiredService<ICanOpenRouter>(),
+            sp.GetRequiredService<ILogger<SdoClient>>()));
         sc.AddSingleton<ITpdoConfigurator>(sp => new TpdoConfigurator(
             sp.GetRequiredService<ISdoClient>()));
         sc.AddSingleton<IRpdoConfigurator>(sp => new RpdoConfigurator(
-            sp.GetRequiredService<ISdoClient>()));
+            sp.GetRequiredService<ISdoClient>(),
+            sp.GetRequiredService<ILogger<RpdoConfigurator>>()));
         sc.AddSingleton<INodeManager, NodeManager>();
         sc.AddSingleton<IUiDispatcher, WpfDispatcher>();
         sc.AddSingleton<IMotorControllerFactory, MotorControllerFactory>();
@@ -100,6 +108,27 @@ public partial class App : Application
         _services.GetRequiredService<INodeWorkspaceManager>().SaveAllMileage();
         _services.GetRequiredService<ICanBus>().Close();
         _services.Dispose();
+        Log.CloseAndFlush();
         base.OnExit(e);
+    }
+
+    private static void ConfigureLogging()
+    {
+        var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
+        Directory.CreateDirectory(logDir);
+
+        var config = new LoggerConfiguration()
+            .MinimumLevel.Debug()
+            .WriteTo.File(
+                Path.Combine(logDir, "motor-tester-.log"),
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 30,
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] {SourceContext} - {Message:lj}{NewLine}{Exception}");
+
+#if DEBUG
+        config.WriteTo.Console(outputTemplate: "{Timestamp:HH:mm:ss} [{Level:u3}] {SourceContext} - {Message:lj}{NewLine}{Exception}");
+#endif
+
+        Log.Logger = config.CreateLogger();
     }
 }

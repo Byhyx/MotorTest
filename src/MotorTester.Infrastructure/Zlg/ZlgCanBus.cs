@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Microsoft.Extensions.Logging;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Models;
 using MotorTester.Core.Protocols;
@@ -7,6 +8,7 @@ namespace MotorTester.Infrastructure.Zlg;
 
 public sealed class ZlgCanBus : ICanBus, IDisposable
 {
+    private readonly ILogger<ZlgCanBus> _logger;
     private const uint DeviceType = 4; // USBCAN2
     private const int RxBatchSize = 2000;
     private const int RxChannelCapacity = 8000;
@@ -40,6 +42,12 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
     private long _txErrorCount;
 
     private CancellationTokenSource? _cts;
+    private bool _isConnected;
+
+    public ZlgCanBus(ILogger<ZlgCanBus> logger)
+    {
+        _logger = logger;
+    }
 
     public event Action<CanFrame>? FrameReceived;
     public event Action<CanFrame>? FrameSent;
@@ -50,11 +58,23 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         _devIndex = config.DeviceIndex;
         _channel  = config.Channel;
 
+        Close();
+
+        _logger.LogInformation("正在打开CAN设备 DevIndex={DevIndex} Channel={Channel} BaudRate={BaudRate}",
+            _devIndex, _channel, config.BaudRate);
+
         if (ZlgNative.VCI_OpenDevice(DeviceType, _devIndex, 0) != 1)
-            throw new InvalidOperationException("VCI_OpenDevice 失败，请检查设备连接。");
+        {
+            _logger.LogError("VCI_OpenDevice 失败 DevIndex={DevIndex}", _devIndex);
+            throw new InvalidOperationException("VCI_OpenDevice 失败，请检查设备连接。若多次失败，请重启应用后重试。");
+        }
 
         if (!BaudTimings.TryGetValue(config.BaudRate, out var timing))
+        {
+            ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
+            _logger.LogError("不支持的波特率 BaudRate={BaudRate}", config.BaudRate);
             throw new ArgumentOutOfRangeException(nameof(config.BaudRate));
+        }
 
         var initCfg = new VCI_INIT_CONFIG
         {
@@ -69,6 +89,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         if (ZlgNative.VCI_InitCAN(DeviceType, _devIndex, _channel, ref initCfg) != 1)
         {
             ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
+            _logger.LogError("VCI_InitCAN 失败 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
             throw new InvalidOperationException("VCI_InitCAN 失败。");
         }
 
@@ -77,6 +98,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         if (ZlgNative.VCI_StartCAN(DeviceType, _devIndex, _channel) != 1)
         {
             ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
+            _logger.LogError("VCI_StartCAN 失败 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
             throw new InvalidOperationException("VCI_StartCAN 失败。");
         }
 
@@ -90,14 +112,23 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         _ = Task.Factory.StartNew(() => SendLoop(token), token,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
+        _logger.LogInformation("CAN设备已成功打开 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
+        _isConnected = true;
         StatusChanged?.Invoke(CanBusStatus.Connected);
         await Task.CompletedTask;
     }
 
     public void Close()
     {
+        if (!_isConnected)
+            return;
+
+        _logger.LogInformation("正在关闭CAN设备 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
         _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
         ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
+        _isConnected = false;
         StatusChanged?.Invoke(CanBusStatus.Disconnected);
     }
 
@@ -151,7 +182,10 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         await foreach (var frame in _rxChannel.Reader.ReadAllAsync(ct))
         {
             try { FrameReceived?.Invoke(frame); }
-            catch { /* 订阅者异常不影响分发 */ }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "分发CAN帧异常 FrameId=0x{FrameId:X}", frame.Id);
+            }
         }
     }
 
@@ -185,11 +219,16 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
             {
                 Interlocked.Increment(ref _txCount);
                 try { FrameSent?.Invoke(frame); }
-                catch { /* 订阅者异常不影响发送 */ }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "发送CAN帧回调异常 FrameId=0x{FrameId:X}", frame.Id);
+                }
             }
             else
             {
                 Interlocked.Increment(ref _txErrorCount);
+                _logger.LogError("发送CAN帧失败 FrameId=0x{FrameId:X} Data={Data}",
+                    frame.Id, BitConverter.ToString(frame.Data ?? []));
                 StatusChanged?.Invoke(CanBusStatus.Error);
             }
         }

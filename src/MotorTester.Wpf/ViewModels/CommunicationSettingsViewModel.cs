@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.IO.Ports;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Models;
 using MotorTester.Core.Settings;
@@ -14,6 +16,7 @@ public partial class CommunicationSettingsViewModel : ObservableObject
     private readonly IModbusClient _modbus;
     private readonly ISettingsService _settings;
     private readonly IUiDispatcher _dispatcher;
+    private readonly ILogger<CommunicationSettingsViewModel> _logger;
 
     // CAN
     [ObservableProperty] private uint _deviceIndex;
@@ -33,12 +36,14 @@ public partial class CommunicationSettingsViewModel : ObservableObject
         ICanBus canBus,
         IModbusClient modbus,
         ISettingsService settings,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        ILogger<CommunicationSettingsViewModel> logger)
     {
         _canBus = canBus;
         _modbus = modbus;
         _settings = settings;
         _dispatcher = dispatcher;
+        _logger = logger;
 
         var conn = settings.Current.Connection;
         DeviceIndex = conn.DeviceIndex;
@@ -78,7 +83,11 @@ public partial class CommunicationSettingsViewModel : ObservableObject
             _settings.Current.Connection.BaudRate = SelectedBaudRate.ToString();
             await _settings.SaveAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "CAN连接失败");
+            MessageBox.Show($"CAN连接失败: {ex.Message}", "连接错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     [RelayCommand]
@@ -101,7 +110,11 @@ public partial class CommunicationSettingsViewModel : ObservableObject
             _settings.Current.PowerCycle.ModbusBaudRate = ModbusBaudRate;
             await _settings.SaveAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Modbus连接失败");
+            MessageBox.Show($"Modbus连接失败: {ex.Message}", "连接错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     [RelayCommand]

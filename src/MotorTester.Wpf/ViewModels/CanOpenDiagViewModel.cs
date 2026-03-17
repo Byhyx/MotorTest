@@ -14,10 +14,28 @@ public partial class NodeStateItem : ObservableObject
     [ObservableProperty] private NmtState _state;
     [ObservableProperty] private string _stateText = "Unknown";
     [ObservableProperty] private string _stateColor = "#888888";
+    [ObservableProperty] private bool _isTimeout;
 
     partial void OnStateChanged(NmtState value)
     {
-        StateText  = value switch
+        UpdateDisplay();
+    }
+
+    partial void OnIsTimeoutChanged(bool value)
+    {
+        UpdateDisplay();
+    }
+
+    private void UpdateDisplay()
+    {
+        if (IsTimeout)
+        {
+            StateText = "超时离线";
+            StateColor = "#757575";
+            return;
+        }
+
+        StateText = State switch
         {
             NmtState.Operational    => "运行节点",
             NmtState.PreOperational => "预操作",
@@ -25,7 +43,7 @@ public partial class NodeStateItem : ObservableObject
             NmtState.Initializing   => "未激活",
             _                       => "未知"
         };
-        StateColor = value switch
+        StateColor = State switch
         {
             NmtState.Operational    => "#2E7D32",
             NmtState.PreOperational => "#F57C00",
@@ -36,7 +54,7 @@ public partial class NodeStateItem : ObservableObject
     }
 }
 
-public partial class CanOpenDiagViewModel : ObservableObject
+public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
 {
     private readonly INmtService   _nmt;
     private readonly ISdoClient    _sdo;
@@ -76,6 +94,10 @@ public partial class CanOpenDiagViewModel : ObservableObject
     [ObservableProperty] private string _sdoWriteData = "";
     [ObservableProperty] private string _sdoResult  = "";
 
+    // --- 激活类型 ---
+    [ObservableProperty] private string _activationType = "";
+    private byte _pendingWriteNodeId;
+
     public CanOpenDiagViewModel(
         INmtService nmt,
         ISdoClient sdo,
@@ -103,6 +125,7 @@ public partial class CanOpenDiagViewModel : ObservableObject
         _nmt.NodeStateChanged      += OnNodeStateChanged;
         _nodeManager.NodeTimeout   += OnNodeTimeout;
         _nodeManager.NodeRecovered += OnNodeRecovered;
+        _canBus.FrameReceived      += OnFrameReceived;
     }
 
     // ── NMT 命令 ──────────────────────────────────────────────
@@ -208,7 +231,60 @@ public partial class CanOpenDiagViewModel : ObservableObject
         SdoResult = result.Success ? "OK" : $"Abort: 0x{(uint)result.AbortCode:X8}";
     }
 
+    [RelayCommand]
+    private async Task ReadActivationTypeAsync()
+    {
+        if (SelectedNode is null) return;
+        byte nodeId = SelectedNode.NodeId;
+        _canBus.Send(new CanFrame(nodeId, new byte[] { 0x30, 0x00, 0x32, 0x01, 0x00, 0x00, 0x00, 0x00 }));
+        await Task.Delay(100);
+    }
+
+    [RelayCommand]
+    private async Task WriteActivationTypeAsync()
+    {
+        if (SelectedNode is null) return;
+        if (!byte.TryParse(ActivationType, System.Globalization.NumberStyles.HexNumber, null, out byte value))
+        {
+            AppendMonitorLog("[激活类型] 输入格式错误");
+            return;
+        }
+        byte nodeId = SelectedNode.NodeId;
+        _pendingWriteNodeId = nodeId;
+        _canBus.Send(new CanFrame(nodeId, new byte[] { 0x30, 0x00, 0x30, 0x01, value, 0x00, 0x00, 0x00 }));
+        await Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task SoftResetAsync()
+    {
+        if (SelectedNode is null) return;
+        byte nodeId = SelectedNode.NodeId;
+        _canBus.Send(new CanFrame((ushort)(0x600 + nodeId), new byte[] { 0x2F, 0x08, 0x20, 0x00, 0x01, 0x00, 0x00, 0x00 }));
+        AppendMonitorLog($"[软复位] 节点 0x{nodeId:X2}");
+        await Task.CompletedTask;
+    }
+
     // ── 内部辅助 ──────────────────────────────────────────────
+
+    private void OnFrameReceived(CanFrame frame)
+    {
+        if (SelectedNode is null) return;
+        ushort expectedCobId = (ushort)(0x580 + SelectedNode.NodeId);
+        if (frame.Id == expectedCobId && frame.Data.Length >= 5)
+        {
+            if (frame.Data[0] == 0x40 && frame.Data[1] == 0x00 && frame.Data[2] == 0x33 && frame.Data[3] == 0x01)
+            {
+                _dispatcher.Invoke(() => ActivationType = frame.Data[4].ToString("X2"));
+            }
+            else if (frame.Data[0] == 0x40 && frame.Data[1] == 0x00 && frame.Data[2] == 0x31 && frame.Data[3] == 0x01
+                     && _pendingWriteNodeId == SelectedNode.NodeId)
+            {
+                _pendingWriteNodeId = 0;
+                AppendMonitorLog($"[激活类型] 写入成功 节点 0x{SelectedNode.NodeId:X2}");
+            }
+        }
+    }
 
     private void OnNodeStateChanged(byte nodeId, NmtState state)
     {
@@ -236,7 +312,7 @@ public partial class CanOpenDiagViewModel : ObservableObject
         {
             var item = NodeStates.FirstOrDefault(n => n.NodeId == nodeId);
             if (item is not null)
-                item.State = NmtState.Stopped;
+                item.IsTimeout = true;
         });
         _workspaceManager.SetNodeOnlineStatus(nodeId, false);
         AppendMonitorLog($"[超时] 节点 0x{nodeId:X2}");
@@ -244,6 +320,12 @@ public partial class CanOpenDiagViewModel : ObservableObject
 
     private void OnNodeRecovered(byte nodeId)
     {
+        _dispatcher.Invoke(() =>
+        {
+            var item = NodeStates.FirstOrDefault(n => n.NodeId == nodeId);
+            if (item is not null)
+                item.IsTimeout = false;
+        });
         _workspaceManager.SetNodeOnlineStatus(nodeId, true);
         AppendMonitorLog($"[恢复] 节点 0x{nodeId:X2}");
     }
@@ -286,5 +368,13 @@ public partial class CanOpenDiagViewModel : ObservableObject
             if (!byte.TryParse(parts[i], System.Globalization.NumberStyles.HexNumber, null, out result[i]))
                 return null;
         return result;
+    }
+
+    public void Dispose()
+    {
+        _nmt.NodeStateChanged -= OnNodeStateChanged;
+        _nodeManager.NodeTimeout -= OnNodeTimeout;
+        _nodeManager.NodeRecovered -= OnNodeRecovered;
+        _canBus.FrameReceived -= OnFrameReceived;
     }
 }

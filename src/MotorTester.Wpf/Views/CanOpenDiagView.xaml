@@ -76,12 +76,31 @@
                         </UniformGrid>
                         <Separator Margin="0,0,0,8"/>
                         <TextBlock Text="主控停止" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                        <UniformGrid Rows="1" Columns="2">
+                        <UniformGrid Rows="1" Columns="2" Margin="0,0,0,8">
                             <Button Content="停止节点" Command="{Binding StopNodeCommand}"
                                     Style="{StaticResource BtnDanger}" Margin="0,0,4,0"/>
                             <Button Content="全局急停" Command="{Binding StopAllCommand}"
                                     Style="{StaticResource BtnDanger}"/>
                         </UniformGrid>
+                        <Separator Margin="0,0,0,8"/>
+                        <TextBlock Text="激活类型" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Text="{Binding ActivationType, UpdateSourceTrigger=PropertyChanged}"
+                                     FontFamily="{StaticResource FontMono}"/>
+                            <Button Grid.Column="2" Content="读取" Command="{Binding ReadActivationTypeCommand}"
+                                    Style="{StaticResource BtnSecondary}" Width="52"/>
+                            <Button Grid.Column="4" Content="写入" Command="{Binding WriteActivationTypeCommand}"
+                                    Style="{StaticResource BtnWarning}" Width="52"/>
+                        </Grid>
+                        <Button Content="软复位" Command="{Binding SoftResetCommand}"
+                                Style="{StaticResource BtnWarning}"/>
                     </StackPanel>
                 </Grid>
             </GroupBox>
@@ -159,7 +178,7 @@
                                     Style="{StaticResource BtnDanger}"/>
                         </UniformGrid>
                         <TextBox Text="{Binding MonitorLog, Mode=OneWay}" IsReadOnly="True"
-                                 FontFamily="{StaticResource FontMono}" FontSize="11" Height="60"
+                                 FontFamily="{StaticResource FontMono}" FontSize="11" Height="150"
                                  VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"
                                  Background="{StaticResource BgInputDisabled}" BorderThickness="0"/>
                     </StackPanel>
@@ -193,7 +212,7 @@
                             <Button Content="清空" Command="{Binding ClearFramesCommand}"
                                     Style="{StaticResource BtnGhost}" Width="52" Margin="0,0,8,0"/>
                             <CheckBox Content="滤波" IsChecked="{Binding FilterEnabled}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <Button Content="配置" Command="{Binding OpenFilterConfigCommand}" Style="{StaticResource BtnSecondary}" Width="52" Margin="0,0,12,0"/>
+                            <Button Content="滤波ID配置" Command="{Binding OpenFilterConfigCommand}" Style="{StaticResource BtnSecondary}" Width="90" Margin="0,0,12,0" Click="Button_Click"/>
                             <CheckBox Content="保存" IsChecked="{Binding IsSavingToFile}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <CheckBox Content="自动滚动" IsChecked="{Binding AutoScroll}" VerticalAlignment="Center"/>
                         </StackPanel>

@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Configuration;
+using MotorTester.Core.Firmware;
 using MotorTester.Core.Mileage;
 using MotorTester.Core.MultiNode;
 using MotorTester.Core.Parameters;
@@ -26,6 +28,11 @@ public partial class App : Application
         var sc = new ServiceCollection();
 
         sc.AddSingleton<ISettingsService, YamlSettingsService>();
+        sc.AddSingleton(sp =>
+        {
+            var settings = sp.GetRequiredService<ISettingsService>();
+            return settings.Current.ProtocolTimings;
+        });
         sc.AddSingleton<ICanBus, ZlgCanBus>();
         sc.AddSingleton<IModbusClient, ModbusRtuClient>();
         sc.AddSingleton<ICanOpenRouter, CanOpenRouter>();
@@ -45,6 +52,8 @@ public partial class App : Application
         sc.AddSingleton<INodeCommandBroker, NodeCommandBroker>();
 
         sc.AddSingleton<IMultiNodeCoordinator, MultiNodeCoordinator>();
+
+        sc.AddSingleton<FirmwareUpdateService>();
 
         sc.AddSingleton<ParameterService>();
         sc.AddSingleton<MileageRepository>(_ =>

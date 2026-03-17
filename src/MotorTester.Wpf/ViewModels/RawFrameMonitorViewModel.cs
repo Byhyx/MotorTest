@@ -8,7 +8,7 @@ using MotorTester.Core.Settings;
 
 namespace MotorTester.Wpf.ViewModels;
 
-public partial class RawFrameMonitorViewModel : ObservableObject
+public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
 {
     private const int MaxDisplayCount = 2000;
 
@@ -147,12 +147,6 @@ public partial class RawFrameMonitorViewModel : ObservableObject
             var parts = SendData.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var data = parts.Select(p => Convert.ToByte(p, 16)).ToArray();
             _canBus.Send(new CanFrame(id, data));
-
-            var item = new FrameItem(DateTime.Now, "TX", id, data);
-            if (Frames.Count >= MaxDisplayCount) Frames.RemoveAt(0);
-            Frames.Add(item);
-            if (IsSavingToFile && _csvWriter != null)
-                WriteToCsv(item);
         }
         catch { /* 格式错误忽略 */ }
     }
@@ -229,6 +223,13 @@ public partial class RawFrameMonitorViewModel : ObservableObject
             _csvWriter?.Flush();
         }
         catch { /* 忽略写入错误 */ }
+    }
+
+    public void Dispose()
+    {
+        _canBus.FrameReceived -= OnFrameReceived;
+        _canBus.FrameSent -= OnFrameSent;
+        CloseCsvWriter();
     }
 }
 

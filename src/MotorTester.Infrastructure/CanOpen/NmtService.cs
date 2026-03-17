@@ -38,7 +38,8 @@ public sealed class NmtService : INmtService
     private void OnHeartbeat(CanFrame frame)
     {
         byte nodeId = (byte)(frame.Id - 0x700);
-        NmtState state = (frame.Data[0] & 0x7F) switch
+        byte rawState = (byte)(frame.Data[0] & 0x7F);
+        NmtState state = rawState switch
         {
             0x00 => NmtState.Initializing,
             0x04 => NmtState.Stopped,

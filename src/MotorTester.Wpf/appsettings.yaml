@@ -103,3 +103,11 @@ MultiNodeLinkage:
   PositionVelocity: 500     # 位置序列运动速度（rpm）
   PositionAccelMs: 100      # 位置序列加速时间（毫秒）
   PositionDecelMs: 100      # 位置序列减速时间（毫秒）
+
+# 协议时序配置
+ProtocolTimings:
+  TestSequencePollingMs: 200      # 测试序列轮询间隔（毫秒）
+  VelocityZeroThresholdRpm: 5     # 速度归零阈值（rpm）
+  VelocityZeroTimeoutMs: 5000     # 速度归零超时（毫秒）
+  VelocityZeroPollingMs: 50       # 速度归零轮询间隔（毫秒）
+  PositionArrivalPollingMs: 20    # 位置到位检测轮询间隔（毫秒）

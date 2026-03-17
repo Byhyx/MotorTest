@@ -1,3 +1,5 @@
+using MotorTester.Core.Configuration;
+
 namespace MotorTester.Core.Protocols;
 
 /// <summary>
@@ -14,6 +16,7 @@ public sealed class PositionCycleEngine : IDisposable
     private readonly Func<int, CancellationToken, Task<bool>> _setProfileDecel;
     private readonly Func<int>   _getActualPosition;
     private readonly Func<short> _getActualVelocity;
+    private readonly ProtocolTimings _timings;
 
     private CancellationTokenSource? _cts;
     private Task? _runTask;
@@ -29,7 +32,8 @@ public sealed class PositionCycleEngine : IDisposable
         Func<int, CancellationToken, Task<bool>> setProfileAccel,
         Func<int, CancellationToken, Task<bool>> setProfileDecel,
         Func<int>   getActualPosition,
-        Func<short> getActualVelocity)
+        Func<short> getActualVelocity,
+        ProtocolTimings timings)
     {
         _setPosition        = setPosition;
         _setProfileVelocity = setProfileVelocity;
@@ -37,6 +41,7 @@ public sealed class PositionCycleEngine : IDisposable
         _setProfileDecel    = setProfileDecel;
         _getActualPosition  = getActualPosition;
         _getActualVelocity  = getActualVelocity;
+        _timings            = timings;
     }
 
     /// <summary>启动往复运动</summary>
@@ -55,6 +60,7 @@ public sealed class PositionCycleEngine : IDisposable
     public void Stop()
     {
         _cts?.Cancel();
+        _runTask?.Wait(TimeSpan.FromSeconds(2));
         _cts?.Dispose();
         _cts = null;
     }
@@ -97,7 +103,7 @@ public sealed class PositionCycleEngine : IDisposable
                 // 两阶段到位判断：
                 // 阶段1 — 等待速度降至 ±velThreshold rpm
                 // 阶段2 — 速度稳定后确认位置误差 ≤ window
-                using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(20));
+                using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_timings.PositionArrivalPollingMs));
                 bool velocitySettled = false;
                 while (await timer.WaitForNextTickAsync(ct))
                 {

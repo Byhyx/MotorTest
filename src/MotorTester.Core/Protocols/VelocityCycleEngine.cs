@@ -1,3 +1,5 @@
+using MotorTester.Core.Configuration;
+
 namespace MotorTester.Core.Protocols;
 
 /// <summary>
@@ -9,9 +11,7 @@ public sealed class VelocityCycleEngine : IDisposable
 {
     private readonly Func<int, CancellationToken, Task<bool>> _setVelocity;
     private readonly Func<int> _getActualVelocity;
-
-    private const int ZeroRpmThreshold = 5;       // 认为速度为0的阈值 rpm
-    private const int ZeroWaitTimeoutMs = 5000;   // 等待速度归零的最大超时 ms
+    private readonly ProtocolTimings _timings;
 
     private CancellationTokenSource? _cts;
     private Task? _runTask;
@@ -23,10 +23,12 @@ public sealed class VelocityCycleEngine : IDisposable
 
     public VelocityCycleEngine(
         Func<int, CancellationToken, Task<bool>> setVelocity,
-        Func<int> getActualVelocity)
+        Func<int> getActualVelocity,
+        ProtocolTimings timings)
     {
         _setVelocity = setVelocity;
         _getActualVelocity = getActualVelocity;
+        _timings = timings;
     }
 
     /// <param name="rpm">运动速度（正值），正反转均使用此速度</param>
@@ -45,6 +47,7 @@ public sealed class VelocityCycleEngine : IDisposable
     public void Stop()
     {
         _cts?.Cancel();
+        _runTask?.Wait(TimeSpan.FromSeconds(2));
         _cts?.Dispose();
         _cts = null;
     }
@@ -52,11 +55,11 @@ public sealed class VelocityCycleEngine : IDisposable
     /// <summary>等待实际速度归零，超时后继续</summary>
     private async Task WaitForZeroAsync(CancellationToken ct)
     {
-        var deadline = DateTime.UtcNow.AddMilliseconds(ZeroWaitTimeoutMs);
+        var deadline = DateTime.UtcNow.AddMilliseconds(_timings.VelocityZeroTimeoutMs);
         while (!ct.IsCancellationRequested && DateTime.UtcNow < deadline)
         {
-            if (Math.Abs(_getActualVelocity()) <= ZeroRpmThreshold) return;
-            await Task.Delay(50, ct);
+            if (Math.Abs(_getActualVelocity()) <= _timings.VelocityZeroThresholdRpm) return;
+            await Task.Delay(_timings.VelocityZeroPollingMs, ct);
         }
     }
 

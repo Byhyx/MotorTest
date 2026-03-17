@@ -2,6 +2,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Configuration;
 using MotorTester.Core.Protocols;
 using MotorTester.Core.Settings;
 using MotorTester.Core.TestSequence;
@@ -17,6 +18,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private readonly IModbusClient           _modbus;
     private readonly ModbusViewModel         _modbusVm;
     private readonly INodeCommandBroker      _broker;
+    private readonly ProtocolTimings         _timings;
 
     private IMotorController?    _motor;
     private TestSequenceEngine?  _engine;
@@ -90,7 +92,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         IModbusClient modbus,
         ModbusViewModel modbusVm,
-        INodeCommandBroker broker)
+        INodeCommandBroker broker,
+        ProtocolTimings timings)
     {
         _factory    = factory;
         _settings   = settings;
@@ -98,6 +101,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _modbus     = modbus;
         _modbusVm   = modbusVm;
         _broker     = broker;
+        _timings    = timings;
 
         NodeIdInput = _settings.Current.Protocol.DefaultNodeId.ToString();
         LoadSettings();
@@ -268,7 +272,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 ModbusRecordRegisters = _modbusVm.IsModbusEnabled ? _modbusVm.GetRecordRegisters() : [],
             };
 
-            _engine = new TestSequenceEngine(_motor, _modbusVm.IsModbusEnabled ? _modbus : null);
+            _engine = new TestSequenceEngine(_motor, _timings, _modbusVm.IsModbusEnabled ? _modbus : null);
             _engine.StateChanged += OnEngineStateChanged;
             _engine.ThresholdExceeded += OnThresholdExceeded;
             _engine.Start(config);

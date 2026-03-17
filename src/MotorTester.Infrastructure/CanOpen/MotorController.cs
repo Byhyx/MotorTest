@@ -13,6 +13,12 @@ namespace MotorTester.Infrastructure.CanOpen;
 /// </summary>
 public sealed class MotorController : IMotorController, IDisposable
 {
+    // CANopen/CIA402 协议时序常量（硬编码，协议规范要求）
+    private const int NmtStateChangeDelayMs = 100;  // NMT 状态切换延迟
+    private const int EnableStepDelayMs = 50;       // 使能状态机步骤延迟
+    private const int HomingPollingMs = 20;         // 回零轮询间隔
+    private const int SdoRetryDelayMs = 500;        // SDO 重试间隔
+
     private readonly byte _nodeId;
     private readonly ISdoClient _sdo;
     private readonly ICanOpenRouter _router;
@@ -46,7 +52,7 @@ public sealed class MotorController : IMotorController, IDisposable
     {
         // 1. 切换到 Pre-Operational（PDO 参数只能在此状态下修改）
         _nmt.SendCommand(NmtCommand.EnterPreOperational, _nodeId);
-        await Task.Delay(100, ct); // 等待节点切换完成
+        await Task.Delay(NmtStateChangeDelayMs, ct); // 等待节点切换完成
 
         const byte   txType  = 0xFF;
         const ushort inhibit = 500;  // ×0.1ms = 50ms
@@ -78,7 +84,7 @@ public sealed class MotorController : IMotorController, IDisposable
 
         // 2. 切回 Operational，TPDO 开始发送
         _nmt.SendCommand(NmtCommand.StartRemoteNode, _nodeId);
-        await Task.Delay(100, ct);
+        await Task.Delay(NmtStateChangeDelayMs, ct);
         return true;
     }
 
@@ -95,7 +101,7 @@ public sealed class MotorController : IMotorController, IDisposable
     public async Task<bool> ClearPdoConfigAsync(CancellationToken ct = default)
     {
         _nmt.SendCommand(NmtCommand.EnterPreOperational, _nodeId);
-        await Task.Delay(100, ct);
+        await Task.Delay(NmtStateChangeDelayMs, ct);
 
         // 清除 4 路 TPDO
         for (byte tpdo = 1; tpdo <= 4; tpdo++)
@@ -126,7 +132,7 @@ public sealed class MotorController : IMotorController, IDisposable
         }
 
         _nmt.SendCommand(NmtCommand.StartRemoteNode, _nodeId);
-        await Task.Delay(100, ct);
+        await Task.Delay(NmtStateChangeDelayMs, ct);
         return true;
     }
 
@@ -135,11 +141,11 @@ public sealed class MotorController : IMotorController, IDisposable
     public async Task<bool> EnableAsync(CancellationToken ct = default)
     {
         if (!await WriteControlWord(0x0080, ct)) return false;
-        await Task.Delay(50, ct);
+        await Task.Delay(EnableStepDelayMs, ct);
         if (!await WriteControlWord(0x0006, ct)) return false;
-        await Task.Delay(50, ct);
+        await Task.Delay(EnableStepDelayMs, ct);
         if (!await WriteControlWord(0x0007, ct)) return false;
-        await Task.Delay(50, ct);
+        await Task.Delay(EnableStepDelayMs, ct);
         return await WriteControlWord(0x000F, ct);
     }
 
@@ -202,10 +208,10 @@ public sealed class MotorController : IMotorController, IDisposable
         => await WriteI32(Cia402ObjectDictionary.TorqueSlope.Index, Cia402ObjectDictionary.TorqueSlope.SubIndex, ms, ct);
 
     public async Task<bool> SetVelocityAccelAsync(int ms, CancellationToken ct = default)
-        => await WriteI32(Cia402ObjectDictionary.ProfileAcceleration.Index, Cia402ObjectDictionary.ProfileAcceleration.SubIndex, ms, ct);
+        => await WriteI32(Cia402ObjectDictionary.Vendor.VelocityAcceleration.Index, Cia402ObjectDictionary.Vendor.VelocityAcceleration.SubIndex, ms, ct);
 
     public async Task<bool> SetVelocityDecelAsync(int ms, CancellationToken ct = default)
-        => await WriteI32(Cia402ObjectDictionary.ProfileDeceleration.Index, Cia402ObjectDictionary.ProfileDeceleration.SubIndex, ms, ct);
+        => await WriteI32(Cia402ObjectDictionary.Vendor.VelocityDeceleration.Index, Cia402ObjectDictionary.Vendor.VelocityDeceleration.SubIndex, ms, ct);
 
     public async Task<bool> HomingBlockingAsync(int timeoutSeconds, CancellationToken ct = default)
     {
@@ -224,7 +230,7 @@ public sealed class MotorController : IMotorController, IDisposable
         int maxIterations = timeoutSeconds * 50; // 每次延迟20ms
         for (int i = 0; i < maxIterations; i++)
         {
-            await Task.Delay(20, ct);
+            await Task.Delay(HomingPollingMs, ct);
             var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.StatusWord, ct);
             if (!r.Success || r.Data is null || r.Data.Length < 2) continue;
             ushort sw = BitConverter.ToUInt16(r.Data, 0);
@@ -256,7 +262,7 @@ public sealed class MotorController : IMotorController, IDisposable
         // 最多重试 3 次，每次间隔 500ms，应对节点刚切换时 SDO 未就绪的情况
         for (int i = 0; i < 3; i++)
         {
-            if (i > 0) await Task.Delay(500, ct);
+            if (i > 0) await Task.Delay(SdoRetryDelayMs, ct);
             var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.Vendor.FirmwareVersion, ct);
             if (!r.Success || r.Data is null || r.Data.Length == 0) continue;
 

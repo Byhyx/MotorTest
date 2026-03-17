@@ -1,3 +1,4 @@
+using MotorTester.Core.Configuration;
 using MotorTester.Core.TestSequence;
 
 namespace MotorTester.Core.Settings;
@@ -143,4 +144,5 @@ public class AppSettings
     public MotorControlSettings MotorControl { get; set; } = new();
     public PowerCycleSettings PowerCycle { get; set; } = new();
     public MultiNodeLinkageConfig MultiNodeLinkage { get; set; } = new();
+    public ProtocolTimings ProtocolTimings { get; set; } = new();
 }

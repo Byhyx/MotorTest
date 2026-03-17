@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Configuration;
 using MotorTester.Core.Mileage;
 using MotorTester.Core.Parameters;
 using MotorTester.Core.Protocols;
@@ -23,6 +24,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     private readonly IRpdoConfigurator _rpdoConfig;
     private readonly ISdoClient _sdo;
     private readonly INmtService _nmt;
+    private readonly ProtocolTimings _timings;
 
     private readonly object _syncRoot = new();
 
@@ -40,7 +42,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         ITpdoConfigurator tpdoConfig,
         IRpdoConfigurator rpdoConfig,
         ISdoClient sdo,
-        INmtService nmt)
+        INmtService nmt,
+        ProtocolTimings timings)
     {
         _factory = factory;
         _router = router;
@@ -54,6 +57,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         _rpdoConfig = rpdoConfig;
         _sdo = sdo;
         _nmt = nmt;
+        _timings = timings;
     }
 
     public NodeWorkspaceViewModel GetOrAdd(byte nodeId)
@@ -177,7 +181,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
 
     private NodeWorkspaceViewModel Create(byte nodeId)
     {
-        var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _settings, _nmt);
+        var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _settings, _nmt, _timings);
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
 
@@ -189,7 +193,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _dispatcher,
             modbusClient,
             modbusVm,
-            _broker);
+            _broker,
+            _timings);
         var powerCycle = new PowerCycleViewModel(
             _factory,
             _router,

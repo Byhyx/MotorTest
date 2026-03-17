@@ -1,5 +1,6 @@
 using System.Globalization;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Configuration;
 using MotorTester.Core.Protocols;
 
 namespace MotorTester.Core.TestSequence;
@@ -21,10 +22,11 @@ public sealed class TestSequenceEngine : IDisposable
 {
     private readonly IMotorController _motor;
     private readonly IModbusClient?   _modbus;
+    private readonly ProtocolTimings  _timings;
     private readonly TestDataRecorder _recorder = new();
     private MotorRealtimeData _latestData = MotorRealtimeData.Empty;
 
-    private CancellationTokenSource _cts = new();
+    private CancellationTokenSource? _cts;
     private Task _task = Task.CompletedTask;
     private int _startFlag; // 0=空闲, 1=运行中
 
@@ -60,10 +62,11 @@ public sealed class TestSequenceEngine : IDisposable
     /// <summary>阈值超限报警通知</summary>
     public event Action<ThresholdAlarm>? ThresholdExceeded;
 
-    public TestSequenceEngine(IMotorController motor, IModbusClient? modbus = null)
+    public TestSequenceEngine(IMotorController motor, ProtocolTimings timings, IModbusClient? modbus = null)
     {
-        _motor  = motor;
-        _modbus = modbus;
+        _motor   = motor;
+        _timings = timings;
+        _modbus  = modbus;
         _motor.DataUpdated += OnDataUpdated;
     }
 
@@ -76,6 +79,7 @@ public sealed class TestSequenceEngine : IDisposable
     {
         if (Interlocked.CompareExchange(ref _startFlag, 1, 0) != 0) return;
 
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
         CompletedLoops = 0;
         TotalElapsedS = 0;
@@ -96,7 +100,11 @@ public sealed class TestSequenceEngine : IDisposable
         _task = RunAsync(config, _cts.Token);
     }
 
-    public void Stop() => _cts.Cancel();
+    public void Stop()
+    {
+        _cts?.Cancel();
+        _task?.Wait(TimeSpan.FromSeconds(2));
+    }
 
     private async Task RunAsync(TestConfig config, CancellationToken ct)
     {
@@ -181,7 +189,8 @@ public sealed class TestSequenceEngine : IDisposable
             case TestMode.Velocity:
                 _velocityEngine = new VelocityCycleEngine(
                     async (rpm, t) => { _currentVelocityCmd = rpm; return await _motor.SetVelocityAsync(rpm, t); },
-                    () => _latestData.ActualVelocity);
+                    () => _latestData.ActualVelocity,
+                    _timings);
                 _velocityEngine.StatusChanged += _ => { };
                 _velocityEngine.Start(config.VelocityRpm, config.ForwardMs, config.ReverseMs, config.VelStopMs, 0);
                 break;
@@ -192,7 +201,8 @@ public sealed class TestSequenceEngine : IDisposable
                     async (acc, t) => await _motor.SetProfileAccelAsync(acc, t),
                     async (dec, t) => await _motor.SetProfileDecelAsync(dec, t),
                     () => _latestData.UserPosition,
-                    () => _latestData.ActualVelocity);
+                    () => _latestData.ActualVelocity,
+                    _timings);
                 _positionEngine.StatusChanged += _ => { };
                 _positionEngine.Start(config.PositionA, config.PositionB, config.PositionWindow, 0,
                     config.ProfileVelocity, config.AccelMs, config.DecelMs);
@@ -227,7 +237,7 @@ public sealed class TestSequenceEngine : IDisposable
             // 等待本步骤持续时间，期间持续采集数据
             var stepEnd = DateTime.Now.AddSeconds(step.DurationS);
             var lastCollect = DateTime.MinValue;
-            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_timings.TestSequencePollingMs));
 
             while (!ct.IsCancellationRequested && DateTime.Now < stepEnd)
             {
@@ -278,7 +288,8 @@ public sealed class TestSequenceEngine : IDisposable
                 _currentVelocityCmd = rpm;
                 return await _motor.SetVelocityAsync(rpm, t);
             },
-            () => _latestData.ActualVelocity);
+            () => _latestData.ActualVelocity,
+            _timings);
 
         _velocityEngine.StatusChanged += status => { };
 
@@ -287,7 +298,8 @@ public sealed class TestSequenceEngine : IDisposable
             // 运行阶段：启动一次正反转周期，等待完成
             SetState(TestSequenceState.Running, 0);
             _velocityEngine.Start(config.VelocityRpm, config.ForwardMs, config.ReverseMs, config.VelStopMs, 1);
-            await WaitForVelocityCycleCompleteAsync(ct, loop, config.CollectionTimeS, config);
+            await WaitForCycleCompleteAsync(ct, loop, config.CollectionTimeS, config,
+                "Velocity", () => _velocityEngine is { IsRunning: false });
 
             if (ct.IsCancellationRequested) break;
 
@@ -299,36 +311,38 @@ public sealed class TestSequenceEngine : IDisposable
         }
     }
 
-    /// <summary>等待速度循环完成（一次正反转周期）</summary>
-    private async Task WaitForVelocityCycleCompleteAsync(CancellationToken ct, int loop, int collectionIntervalS, TestConfig config)
+    /// <summary>等待循环完成（通用方法）</summary>
+    private async Task WaitForCycleCompleteAsync(CancellationToken ct, int loop, int collectionIntervalS,
+        TestConfig config, string mode, Func<bool> isCompleted)
     {
         var collectInterval = TimeSpan.FromSeconds(Math.Max(1, collectionIntervalS));
         var lastCollect = DateTime.MinValue;
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_timings.TestSequencePollingMs));
+
         while (!ct.IsCancellationRequested)
         {
             TotalElapsedS = (DateTime.Now - _runStartTime).TotalSeconds;
             PhaseElapsedS = TotalElapsedS;
             StateChanged?.Invoke();
 
+            CheckThresholds(config);
+
             var now = DateTime.Now;
             if (_recorder.IsOpen && now - lastCollect >= collectInterval)
             {
-                _recorder.Record(loop, "Velocity", _latestData, TotalElapsedS,
+                _recorder.Record(loop, mode, _latestData, TotalElapsedS,
                     _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd, 0, "");
                 lastCollect = now;
             }
 
-            CheckThresholds(config);
-
-            if (_velocityEngine is { IsRunning: false })
+            if (isCompleted())
                 break;
 
             await timer.WaitForNextTickAsync(ct);
         }
     }
 
-    /// <summary>位置模式：往复运动</summary>
+    /// <summary>力矩模式：持续输出转矩，直到用户停止</summary>
     private async Task RunPositionModeAsync(TestConfig config, CancellationToken ct)
     {
         int maxLoops = config.LoopCount <= 0 ? int.MaxValue : config.LoopCount;
@@ -343,7 +357,8 @@ public sealed class TestSequenceEngine : IDisposable
             async (acc, t) => await _motor.SetProfileAccelAsync(acc, t),
             async (dec, t) => await _motor.SetProfileDecelAsync(dec, t),
             () => _latestData.UserPosition,
-            () => _latestData.ActualVelocity);
+            () => _latestData.ActualVelocity,
+            _timings);
 
         _positionEngine.StatusChanged += status => { };
 
@@ -353,7 +368,8 @@ public sealed class TestSequenceEngine : IDisposable
             _positionEngine.Start(config.PositionA, config.PositionB, config.PositionWindow, 1,
                 config.ProfileVelocity, config.AccelMs, config.DecelMs);
 
-            await WaitForPositionCompleteAsync(ct, loop, config.CollectionTimeS, config);
+            await WaitForCycleCompleteAsync(ct, loop, config.CollectionTimeS, config,
+                "Position", () => _positionEngine is { IsRunning: false });
 
             if (ct.IsCancellationRequested) break;
 
@@ -395,7 +411,7 @@ public sealed class TestSequenceEngine : IDisposable
     {
         var collectInterval = TimeSpan.FromSeconds(Math.Max(1, collectionIntervalS));
         var lastCollect = DateTime.MinValue;
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_timings.TestSequencePollingMs));
         while (!ct.IsCancellationRequested)
         {
             TotalElapsedS = (DateTime.Now - _runStartTime).TotalSeconds;
@@ -487,7 +503,9 @@ public sealed class TestSequenceEngine : IDisposable
 
     public void Dispose()
     {
-        _cts.Cancel();
+        _cts?.Cancel();
+        _task?.Wait(TimeSpan.FromSeconds(2));
+        _cts?.Dispose();
         _motor.DataUpdated -= OnDataUpdated;
         _velocityEngine?.Dispose();
         _positionEngine?.Dispose();

@@ -23,6 +23,8 @@ public static class Cia402ObjectDictionary
     {
         public static readonly OdAddress SaveParameters = new(0x1010, 0x01);
         public static readonly OdAddress TorqueMaxSpeed = new(0x201A, 0x00);
+        public static readonly OdAddress VelocityAcceleration = new(0x201C, 0x00);
+        public static readonly OdAddress VelocityDeceleration = new(0x201D, 0x00);
         public static readonly OdAddress HomingParam2034 = new(0x2034, 0x00);
         public static readonly OdAddress FirmwareVersion = new(0x300B, 0x00);
     }

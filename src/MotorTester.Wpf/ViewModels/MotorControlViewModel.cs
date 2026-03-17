@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Configuration;
 using MotorTester.Core.Protocols;
 using MotorTester.Core.Settings;
 using MotorTester.Wpf.Concurrency;
@@ -13,6 +14,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher _dispatcher;
     private readonly INodeCommandBroker _broker;
     private readonly INmtService _nmt;
+    private readonly ProtocolTimings _timings;
     private IMotorController? _motor;
     private byte _nodeId = 1;
     private bool _firmwareVersionRead;
@@ -139,12 +141,14 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         INodeCommandBroker broker,
         ISettingsService settings,
-        INmtService nmt)
+        INmtService nmt,
+        ProtocolTimings timings)
     {
         _factory    = factory;
         _dispatcher = dispatcher;
         _broker     = broker;
         _nmt        = nmt;
+        _timings    = timings;
 
         var cfg = settings.Current;
         NodeIdInput = cfg.Protocol.DefaultNodeId.ToString();
@@ -427,7 +431,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         try
         {
             _velCycleEngine?.Dispose();
-            _velCycleEngine = new VelocityCycleEngine((v, ct) => _motor.SetVelocityAsync(v, ct), () => ActualVelocity);
+            _velCycleEngine = new VelocityCycleEngine((v, ct) => _motor.SetVelocityAsync(v, ct), () => ActualVelocity, _timings);
             _velCycleEngine.StatusChanged += msg => AppendLog(msg);
             _velCycleEngine.Completed += () => _dispatcher.Invoke(() =>
             {
@@ -570,7 +574,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
                 (ms,  ct) => _motor.SetProfileAccelAsync(ms, ct),
                 (ms,  ct) => _motor.SetProfileDecelAsync(ms, ct),
                 () => UserPosition,
-                () => ActualVelocity);
+                () => ActualVelocity,
+                _timings);
 
             _cycleEngine.StatusChanged += msg => AppendLog(msg);
             _cycleEngine.Completed += () => _dispatcher.Invoke(() =>

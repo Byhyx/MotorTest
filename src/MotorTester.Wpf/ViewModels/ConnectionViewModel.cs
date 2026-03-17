@@ -135,9 +135,16 @@ public partial class ConnectionViewModel : ObservableObject
         CommunicationSettingsRequested?.Invoke();
     }
 
+    [RelayCommand]
+    private void OpenFirmwareUpdate()
+    {
+        FirmwareUpdateRequested?.Invoke();
+    }
+
     public event Action? CommunicationSettingsRequested;
     public event Action? ImportConfigRequested;
     public event Action? ExportConfigRequested;
+    public event Action? FirmwareUpdateRequested;
 
     private bool CanConnect() => !IsConnected;
     private bool CanDisconnect() => IsConnected;

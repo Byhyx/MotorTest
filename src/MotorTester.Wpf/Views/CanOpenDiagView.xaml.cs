@@ -174,4 +174,9 @@ public partial class CanOpenDiagView : UserControl
         if (sender is DataGrid grid && grid.SelectedItem is NodeStateItem item)
             DiagVm?.ActivateSingleMotorCommand.Execute(item.NodeId);
     }
+
+    private void Button_Click(object sender, RoutedEventArgs e)
+    {
+
+    }
 }

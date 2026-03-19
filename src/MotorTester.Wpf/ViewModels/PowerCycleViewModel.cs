@@ -133,6 +133,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         AfterDisableDelayMs = cfg.AfterDisableDelayMs;
 
         _modbus.StatusChanged += OnModbusStatusChanged;
+        OnModbusStatusChanged(_modbus.Status);
 
         RefreshPorts();
 
@@ -213,9 +214,10 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         _dispatcher.Invoke(() =>
         {
             IsConnected  = status == ModbusConnectionStatus.Connected;
+            var cfg = _modbus.CurrentConfig;
             ModbusStatus = status switch
             {
-                ModbusConnectionStatus.Connected    => $"已连接 {PortName} {BaudRate}bps",
+                ModbusConnectionStatus.Connected    => cfg != null ? $"已连接 {cfg.PortName} {cfg.BaudRate}bps" : "已连接",
                 ModbusConnectionStatus.Disconnected => "未连接",
                 ModbusConnectionStatus.Error        => "连接错误",
                 _                                   => "未知"

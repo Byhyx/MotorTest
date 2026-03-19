@@ -24,7 +24,38 @@ public partial class MainWindow : Window
         _canBus = canBus;
         _nmtService = nmtService;
 
+        vm.Connection.ImportConfigRequested += OnImportConfigRequested;
+        vm.Connection.ExportConfigRequested += OnExportConfigRequested;
         vm.Connection.FirmwareUpdateRequested += OnFirmwareUpdateRequested;
+    }
+
+    private void OnImportConfigRequested()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "YAML 配置文件|*.yaml;*.yml|所有文件|*.*",
+            Title = "导入配置"
+        };
+        if (dialog.ShowDialog() == true)
+        {
+            // TODO: 实现配置导入逻辑
+            MessageBox.Show($"配置导入功能待实现\n文件: {dialog.FileName}", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    private void OnExportConfigRequested()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "YAML 配置文件|*.yaml|所有文件|*.*",
+            Title = "导出配置",
+            FileName = "motor_config.yaml"
+        };
+        if (dialog.ShowDialog() == true)
+        {
+            // TODO: 实现配置导出逻辑
+            MessageBox.Show($"配置导出功能待实现\n文件: {dialog.FileName}", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
     }
 
     private void OnFirmwareUpdateRequested()

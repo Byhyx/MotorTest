@@ -17,6 +17,7 @@ public class ProtocolSettings
     public byte DefaultNodeId { get; set; } = 1;
     public string DefaultSdoIndex { get; set; } = "1000";
     public string DefaultSdoSub { get; set; } = "00";
+    public bool AutoConfigureTpdo { get; set; } = true;
 }
 
 public class MileageSettings

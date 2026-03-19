@@ -11,6 +11,7 @@ Protocol:
   DefaultNodeId: 1            # 默认节点ID
   DefaultSdoIndex: "1000"     # 默认SDO对象索引（十六进制字符串）
   DefaultSdoSub: "00"         # 默认SDO子索引（十六进制字符串）
+  AutoConfigureTpdo: true     # 检测到节点后自动配置TPDO
 
 # 里程计算配置
 Mileage:

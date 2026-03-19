@@ -321,17 +321,19 @@
 
                     <!-- 运行日志 -->
                     <GroupBox Grid.Column="2" Header="运行日志">
-                        <TextBox x:Name="LogBox"
-                                 Text="{Binding Log, Mode=OneWay}"
-                                 IsReadOnly="True"
-                                 TextWrapping="NoWrap"
-                                 VerticalScrollBarVisibility="Auto"
-                                 HorizontalScrollBarVisibility="Auto"
-                                 FontFamily="{StaticResource FontMono}"
-                                 FontSize="{StaticResource FontSizeSmall}"
-                                 Background="{StaticResource BgInputDisabled}"
-                                 BorderThickness="0"
-                                 Padding="8"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="400">
+                            <TextBox x:Name="LogBox"
+                                     Text="{Binding Log, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     TextWrapping="NoWrap"
+                                     VerticalScrollBarVisibility="Disabled"
+                                     HorizontalScrollBarVisibility="Auto"
+                                     FontFamily="{StaticResource FontMono}"
+                                     FontSize="{StaticResource FontSizeSmall}"
+                                     Background="{StaticResource BgInputDisabled}"
+                                     BorderThickness="0"
+                                     Padding="8"/>
+                        </ScrollViewer>
                     </GroupBox>
                 </Grid>
 

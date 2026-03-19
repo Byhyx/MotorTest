@@ -1,0 +1,96 @@
+Connection:
+  DeviceIndex: 0
+  Channel: 0
+  BaudRate: Baud500K
+Protocol:
+  SdoTimeoutMs: 5000
+  HeartbeatTimeoutMs: 3000
+  DefaultNodeId: 1
+  DefaultSdoIndex: 1000
+  DefaultSdoSub: 00
+Mileage:
+  WheelDiameterM: 0.2
+  GearRatio: 16
+  EncoderResolution: 32768
+TestSequence:
+  Mode: Velocity
+  VelocityRpm: 100
+  ForwardMs: 2000
+  ReverseMs: 2000
+  VelStopMs: 500
+  PositionA: 10000
+  PositionB: -10000
+  PositionWindow: 50
+  ProfileVelocity: 500
+  AccelMs: 200
+  DecelMs: 200
+  TargetTorque: 500
+  TorqueMaxSpeed: 1000
+  TorqueRampMs: 200
+  StopTimeS: 3
+  LoopCount: 0
+  CurrentThreshold: 10
+  TorqueThreshold: 80
+  TemperatureThreshold: 70
+  VoltageMinThreshold: 20
+  VoltageMaxThreshold: 60
+  CollectionTimeS: 60
+  ModbusEnabled: false
+  ModbusSlaveId: 1
+  ModbusRecordRegisters: []
+Ui:
+  ChartMaxPoints: 600
+  LogMaxLines: 10000
+  ChartSampleIntervalMs: 50
+MotorControl:
+  TargetVelocity: 100
+  VelAccelMs: 200
+  VelDecelMs: 200
+  VelCycleForwardMs: 2000
+  VelCycleReverseMs: 2000
+  VelCycleStopMs: 500
+  VelCycleLoops: 0
+  PositionA: 10000
+  PositionB: -10000
+  PositionWindow: 50
+  LoopCount: 0
+  ProfileVelocity: 500
+  CycleAccelMs: 200
+  CycleDecelMs: 200
+  HomingParam2034: 0
+  HomingTimeout: 30
+  TargetTorque: 500
+  MaxSpeedRpm: 1000
+  TorqueAccelMs: 200
+PowerCycle:
+  ModbusPortName: COM2
+  ModbusBaudRate: 9600
+  ModbusParity: None
+  ModbusDataBits: 8
+  ModbusStopBits: 1
+  ModbusTimeoutMs: 1000
+  PowerOffCommand: 01 06 00 00 00 00 89 CA
+  PowerOnCommand: 01 06 00 00 00 01 48 0A
+  PowerOffDelayS: 5
+  LoopCount: 10
+  VelocityRpm: 100
+  VelocityAccelMs: 200
+  VelocityDecelMs: 200
+  RunDurationMs: 3000
+  PositionVelocity: 100
+  PositionAccelMs: 200
+  PositionDecelMs: 200
+  AfterEnableDelayMs: 500
+  AfterDisableDelayMs: 500
+MultiNodeLinkage:
+  JogVelocity: 100
+  PositionTolerance: 100
+  PositionVelocity: 500
+  PositionAccelMs: 100
+  PositionDecelMs: 100
+ProtocolTimings:
+  TestSequencePollingMs: 200
+  VelocityZeroThresholdRpm: 5
+  VelocityZeroTimeoutMs: 5000
+  VelocityZeroPollingMs: 50
+  PositionArrivalPollingMs: 20

@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电机测试软件使用说明书</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: "Microsoft YaHei", Arial, sans-serif; line-height: 1.8; color: #333; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; box-shadow: 0 0 20px rgba(0,0,0,0.1); }
+        header { background: linear-gradient(135deg, #0066CC 0%, #004C99 100%); color: white; padding: 40px 30px; text-align: center; }
+        header h1 { font-size: 36px; margin-bottom: 10px; }
+        header p { font-size: 16px; opacity: 0.9; }
+        nav { background: #1A2B45; padding: 15px 30px; position: sticky; top: 0; z-index: 100; }
+        nav a { color: #A8B8CC; text-decoration: none; margin-right: 25px; font-size: 14px; transition: color 0.3s; }
+        nav a:hover { color: white; }
+        .content { padding: 40px 30px; }
+        h2 { color: #0066CC; font-size: 28px; margin: 40px 0 20px; padding-bottom: 10px; border-bottom: 3px solid #0066CC; }
+        h3 { color: #1A2B45; font-size: 22px; margin: 30px 0 15px; }
+        h4 { color: #333; font-size: 18px; margin: 20px 0 10px; }
+        p { margin: 15px 0; text-indent: 2em; }
+        ul, ol { margin: 15px 0 15px 40px; }
+        li { margin: 8px 0; }
+        .warning { background: #FFF3CD; border-left: 4px solid #F59E0B; padding: 15px; margin: 20px 0; }
+        .warning::before { content: "⚠️ 注意："; font-weight: bold; color: #F59E0B; }
+        .tip { background: #D1ECF1; border-left: 4px solid #0066CC; padding: 15px; margin: 20px 0; }
+        .tip::before { content: "💡 提示："; font-weight: bold; color: #0066CC; }
+        .danger { background: #F8D7DA; border-left: 4px solid #E53935; padding: 15px; margin: 20px 0; }
+        .danger::before { content: "🚫 警告："; font-weight: bold; color: #E53935; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background: #0066CC; color: white; font-weight: bold; }
+        tr:nth-child(even) { background: #f9f9f9; }
+        code { background: #f4f4f4; padding: 2px 6px; border-radius: 3px; font-family: Consolas, monospace; color: #E53935; }
+        .step { background: #f8f9fa; border-left: 4px solid #00A550; padding: 15px; margin: 15px 0; }
+        .step-number { display: inline-block; background: #00A550; color: white; width: 30px; height: 30px; line-height: 30px; text-align: center; border-radius: 50%; margin-right: 10px; font-weight: bold; }
+        .img-placeholder { background: #e9ecef; border: 2px dashed #adb5bd; padding: 60px 20px; text-align: center; color: #6c757d; margin: 20px 0; border-radius: 5px; }
+        footer { background: #1A2B45; color: #A8B8CC; padding: 30px; text-align: center; }
+        .toc { background: #f8f9fa; padding: 20px; margin: 20px 0; border-radius: 5px; }
+        .toc h3 { margin-top: 0; color: #0066CC; }
+        .toc ul { list-style: none; margin-left: 0; }
+        .toc li { margin: 8px 0; }
+        .toc a { color: #0066CC; text-decoration: none; }
+        .toc a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>电机测试软件使用说明书</h1>
+            <p>CANopen CIA301/CIA402 协议 | ZLG USBCAN2 | .NET 9.0 WPF</p>
+            <p>版本 v1.0.0 | 更新日期：2026-03-18</p>
+        </header>
+
+        <nav>
+            <a href="#overview">软件概述</a>
+            <a href="#installation">安装配置</a>
+            <a href="#connection">连接设置</a>
+            <a href="#node-control">节点控制</a>
+            <a href="#motor-control">电机控制</a>
+            <a href="#parameters">参数管理</a>
+            <a href="#trend">数据采集</a>
+            <a href="#test">耐久测试</a>
+            <a href="#modbus">测功机设置</a>
+            <a href="#power-cycle">上下电测试</a>
+            <a href="#multi-node">多节点联动</a>
+            <a href="#troubleshooting">故障排除</a>
+        </nav>
+
+        <div class="content">
+            <!-- 目录 -->
+            <div class="toc">
+                <h3>📑 快速导航</h3>
+                <ul>
+                    <li><a href="#overview">1. 软件概述</a></li>
+                    <li><a href="#installation">2. 安装与配置</a></li>
+                    <li><a href="#connection">3. 通信设置</a></li>
+                    <li><a href="#node-control">4. 节点控制区</a></li>
+                    <li><a href="#motor-control">5. 电机控制</a></li>
+                    <li><a href="#parameters">6. 参数管理</a></li>
+                    <li><a href="#trend">7. 数据采集</a></li>
+                    <li><a href="#test">8. 耐久测试</a></li>
+                    <li><a href="#modbus">9. 测功机设置</a></li>
+                    <li><a href="#power-cycle">10. 上下电测试</a></li>
+                    <li><a href="#multi-node">11. 多节点联动</a></li>
+                    <li><a href="#troubleshooting">12. 故障排除</a></li>
+                </ul>
+            </div>
+
+            <!-- 1. 软件概述 -->
+            <section id="overview">
+                <h2>1. 软件概述</h2>
+
+                <h3>1.1 功能简介</h3>
+                <p>电机测试软件是一款基于CANopen协议的伺服电机测试与控制平台，支持通过ZLG USBCAN2适配器与电机驱动器进行通信。软件采用.NET 9.0 + WPF技术开发，提供直观的图形界面和强大的测试功能。</p>
+
+                <h3>1.2 主要功能</h3>
+                <ul>
+                    <li><strong>CAN总线通信</strong>：支持125K/250K/500K/1000K波特率，双通道选择</li>
+                    <li><strong>CANopen协议</strong>：完整支持CIA301（NMT/SDO/PDO）和CIA402（电机控制）</li>
+                    <li><strong>多节点管理</strong>：支持最多127个节点，独立工作区隔离</li>
+                    <li><strong>电机控制</strong>：速度/位置/力矩/回零模式，JOG点动，正反转循环</li>
+                    <li><strong>参数管理</strong>：73个对象字典参数在线读写，支持EDS文件导入</li>
+                    <li><strong>实时监控</strong>：9通道数据采集，趋势图表显示，里程统计</li>
+                    <li><strong>耐久测试</strong>：速度/位置/力矩模式自动化测试，阈值监测，数据记录</li>
+                    <li><strong>Modbus RTU</strong>：外部负载控制，带载序列测试</li>
+                    <li><strong>上下电测试</strong>：自动化上下电循环，参数差值分析</li>
+                    <li><strong>多节点联动</strong>：最多6轴协调控制，位置列表运动</li>
+                </ul>
+
+                <h3>1.3 系统要求</h3>
+                <table>
+                    <tr>
+                        <th>项目</th>
+                        <th>要求</th>
+                    </tr>
+                    <tr>
+                        <td>操作系统</td>
+                        <td>Windows 10/11 (64位)</td>
+                    </tr>
+                    <tr>
+                        <td>硬件接口</td>
+                        <td>ZLG USBCAN2 适配器</td>
+                    </tr>
+                    <tr>
+                        <td>串口（可选）</td>
+                        <td>用于Modbus RTU通信</td>
+                    </tr>
+                    <tr>
+                        <td>内存</td>
+                        <td>建议4GB以上</td>
+                    </tr>
+                    <tr>
+                        <td>磁盘空间</td>
+                        <td>100MB以上</td>
+                    </tr>
+                </table>
+
+                <div class="tip">
+                    软件采用单文件发布，无需安装.NET运行时，解压即可使用。
+                </div>
+            </section>
+
+            <!-- 2. 安装与配置 -->
+            <section id="installation">
+                <h2>2. 安装与配置</h2>
+
+                <h3>2.1 软件安装</h3>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    <strong>解压软件包</strong>：将软件压缩包解压到任意目录（建议路径不含中文）
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    <strong>安装驱动</strong>：首次使用需安装ZLG USBCAN2驱动程序
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    <strong>连接硬件</strong>：将USBCAN2适配器插入USB口，连接CAN总线
+                </div>
+                <div class="step">
+                    <span class="step-number">4</span>
+                    <strong>启动软件</strong>：双击 <code>MotorTester.Wpf.exe</code> 启动程序
+                </div>
+
+                <h3>2.2 文件结构</h3>
+                <table>
+                    <tr>
+                        <th>文件/目录</th>
+                        <th>说明</th>
+                    </tr>
+                    <tr>
+                        <td><code>MotorTester.Wpf.exe</code></td>
+                        <td>主程序</td>
+                    </tr>
+                    <tr>
+                        <td><code>ControlCAN.dll</code></td>
+                        <td>ZLG驱动库（必需）</td>
+                    </tr>
+                    <tr>
+                        <td><code>appsettings.yaml</code></td>
+                        <td>配置文件</td>
+                    </tr>
+                    <tr>
+                        <td><code>parameters.csv</code></td>
+                        <td>参数定义表</td>
+                    </tr>
+                    <tr>
+                        <td><code>tpdo-mapping.json</code></td>
+                        <td>TPDO默认映射</td>
+                    </tr>
+                    <tr>
+                        <td><code>pdo_mappable_objects.csv</code></td>
+                        <td>PDO可映射对象列表</td>
+                    </tr>
+                    <tr>
+                        <td><code>kilometer.csv</code></td>
+                        <td>里程数据（自动生成）</td>
+                    </tr>
+                    <tr>
+                        <td><code>TestLogs/</code></td>
+                        <td>测试数据目录</td>
+                    </tr>
+                    <tr>
+                        <td><code>TestData/</code></td>
+                        <td>示例数据</td>
+                    </tr>
+                </table>
+
+                <div class="warning">
+                    请勿删除 <code>ControlCAN.dll</code> 文件，否则软件无法启动。
+                </div>
+
+                <h3>2.3 配置文件说明</h3>
+                <p><code>appsettings.yaml</code> 包含所有默认配置，可用文本编辑器修改：</p>
+                <ul>
+                    <li><strong>Connection</strong>：CAN连接参数（设备索引、通道、波特率）</li>
+                    <li><strong>Protocol</strong>：协议参数（SDO超时、心跳超时、默认节点ID）</li>
+                    <li><strong>MotorControl</strong>：电机控制默认值（速度、位置、力矩参数）</li>
+                    <li><strong>Mileage</strong>：里程计算参数（轮径、减速比、编码器分辨率）</li>
+                    <li><strong>Modbus</strong>：Modbus连接参数（端口、波特率、从站ID）</li>
+                </ul>
+
+                <div class="tip">
+                    修改配置文件后需重启软件生效。建议修改前备份原文件。
+                </div>
+            </section>
+
+            <!-- 3. 通信设置 -->
+            <section id="connection">
+                <h2>3. 通信设置</h2>
+
+                <h3>3.1 打开通信设置</h3>
+                <p>点击顶部状态栏的<strong>"通信设置"</strong>按钮，打开通信设置对话框。</p>
+                <div class="img-placeholder">
+                    [图示：主界面顶部状态栏，显示CAN连接状态、Modbus连接状态和通信设置按钮]
+                </div>
+
+                <h3>3.2 CAN总线设置</h3>
+                <h4>3.2.1 连接参数</h4>
+                <table>
+                    <tr>
+                        <th>参数</th>
+                        <th>说明</th>
+                        <th>可选值</th>
+                    </tr>
+                    <tr>
+                        <td>设备索引</td>
+                        <td>USBCAN2设备编号</td>
+                        <td>0（单设备通常为0）</td>
+                    </tr>
+                    <tr>
+                        <td>CAN通道</td>
+                        <td>使用的CAN通道</td>
+                        <td>0（CAN1）/ 1（CAN2）</td>
+                    </tr>
+                    <tr>
+                        <td>波特率</td>
+                        <td>CAN总线通信速率</td>
+                        <td>125K / 250K / 500K / 1000K</td>
+                    </tr>
+                </table>
+
+                <h4>3.2.2 连接步骤</h4>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    在通信设置对话框中配置CAN参数
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    点击<strong>"连接"</strong>按钮（绿色）
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    观察顶部状态栏，绿色指示灯表示连接成功
+                </div>
+                <div class="step">
+                    <span class="step-number">4</span>
+                    状态栏显示"已连接"及Rx/Tx/Drop统计信息
+                </div>
+
+                <div class="warning">
+                    波特率必须与电机驱动器设置一致，否则无法通信。常用波特率为500K或1000K。
+                </div>
+
+                <h3>3.3 Modbus RTU设置</h3>
+                <h4>3.3.1 连接参数</h4>
+                <table>
+                    <tr>
+                        <th>参数</th>
+                        <th>说明</th>
+                        <th>典型值</th>
+                    </tr>
+                    <tr>
+                        <td>串口号</td>
+                        <td>COM端口号</td>
+                        <td>COM1~COM20</td>
+                    </tr>
+                    <tr>
+                        <td>波特率</td>
+                        <td>串口通信速率</td>
+                        <td>9600 / 19200 / 115200</td>
+                    </tr>
+                    <tr>
+                        <td>从站ID</td>
+                        <td>Modbus设备地址</td>
+                        <td>1~247</td>
+                    </tr>
+                </table>
+
+                <h4>3.3.2 连接步骤</h4>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    在通信设置对话框中配置Modbus参数
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    点击<strong>"连接Modbus"</strong>按钮
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    顶部状态栏显示Modbus连接状态
+                </div>
+
+                <div class="tip">
+                    Modbus功能为可选项，仅在需要外部负载控制时使用。不影响CAN总线通信。
+                </div>
+
+                <h3>3.4 连接状态指示</h3>
+                <ul>
+                    <li><strong>绿色圆点</strong>：连接正常</li>
+                    <li><strong>红色圆点</strong>：未连接或连接失败</li>
+                    <li><strong>Rx计数</strong>：接收帧数量</li>
+                    <li><strong>Tx计数</strong>：发送帧数量</li>
+                    <li><strong>Drop计数</strong>：丢帧数量（应为0，非0表示总线负载过高）</li>
+                    <li><strong>负载</strong>：总线负载百分比</li>
+                </ul>
+
+                <div class="danger">
+                    如果Drop计数持续增加，说明CAN总线负载过高，可能导致通信异常。请检查PDO配置或降低发送频率。
+                </div>
+            </section>
+
+            <!-- 4. 节点控制区 -->
+            <section id="node-control">
+                <h2>4. 节点控制区</h2>
+
+                <h3>4.1 功能概述</h3>
+                <p>节点控制区是软件的主控中心，用于监控和管理所有CANopen节点。包括节点发现、NMT控制、SDO测试、原始帧监控等功能。</p>
+                <div class="img-placeholder">
+                    [图示：节点控制区界面，包含NMT控制、节点列表、心跳监控、原始帧监控四个区域]
+                </div>
+
+                <h3>4.2 NMT网络管理</h3>
+                <h4>4.2.1 NMT命令</h4>
+                <table>
+                    <tr>
+                        <th>按钮</th>
+                        <th>功能</th>
+                        <th>说明</th>
+                    </tr>
+                    <tr>
+                        <td>启动</td>
+                        <td>NMT Start</td>
+                        <td>节点进入Operational状态，开始发送TPDO</td>
+                    </tr>
+                    <tr>
+                        <td>停止</td>
+                        <td>NMT Stop</td>
+                        <td>节点进入Stopped状态，停止TPDO发送</td>
+                    </tr>
+                    <tr>
+                        <td>预操作</td>
+                        <td>NMT Pre-Operational</td>
+                        <td>节点进入Pre-Op状态，用于PDO配置</td>
+                    </tr>
+                    <tr>
+                        <td>复位</td>
+                        <td>NMT Reset Node</td>
+                        <td>节点软复位，重新初始化</td>
+                    </tr>
+                    <tr>
+                        <td>复位通信</td>
+                        <td>NMT Reset Communication</td>
+                        <td>仅复位通信参数</td>
+                    </tr>
+                    <tr>
+                        <td>软复位</td>
+                        <td>SDO写0x2008=1</td>
+                        <td>通过SDO触发软复位</td>
+                    </tr>
+                    <tr>
+                        <td>激活电机</td>
+                        <td>发送激活帧</td>
+                        <td>COB-ID=节点ID，数据=10 10</td>
+                    </tr>
+                </table>
+
+                <h4>4.2.2 使用步骤</h4>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    在<strong>"节点ID"</strong>输入框输入目标节点号（1~127）
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    点击对应的NMT命令按钮
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    观察心跳监控区域，确认节点状态变化
+                </div>
+
+                <div class="tip">
+                    节点ID输入框支持十进制（如"1"）和十六进制（如"0x01"）两种格式。
+                </div>
+
+                <h4>4.2.3 激活类型读写</h4>
+                <ul>
+                    <li><strong>读取激活类型</strong>：点击"读取"按钮，通过SDO读取0x3001参数</li>
+                    <li><strong>写入激活类型</strong>：在输入框输入值，点击"写入"按钮</li>
+                    <li>激活类型值范围及含义请参考电机驱动器手册</li>
+                </ul>
+
+                <h3>4.3 节点列表</h3>
+                <p>节点列表实时显示所有在线节点的状态信息：</p>
+                <table>
+                    <tr>
+                        <th>列名</th>
+                        <th>说明</th>
+                    </tr>
+                    <tr>
+                        <td>节点ID</td>
+                        <td>CANopen节点地址（1~127）</td>
+                    </tr>
+                    <tr>
+                        <td>NMT状态</td>
+                        <td>运行节点/停止节点/预操作/超时离线</td>
+                    </tr>
+                    <tr>
+                        <td>CIA402状态</td>
+                        <td>电机状态机状态（未激活/就绪/使能等）</td>
+                    </tr>
+                    <tr>
+                        <td>里程(km)</td>
+                        <td>累计运行里程</td>
+                    </tr>
+                </table>
+
+                <h4>4.3.1 节点发现</h4>
+                <ul>
+                    <li>软件自动监听心跳帧（COB-ID: 0x700+节点ID）</li>
+                    <li>检测到新节点时自动添加到列表</li>
+                    <li>节点上线后自动发送NMT Start命令</li>
+                    <li>节点超时（默认3秒）后标记为"超时离线"</li>
+                </ul>
+
+                <h4>4.3.2 创建工作区</h4>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    在节点列表中双击节点，或点击节点后点击"创建工作区"按钮
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    切换到<strong>"节点工作区"</strong>标签页
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    在工作区标签中选择对应节点（如"节点1"）
+                </div>
+                <div class="step">
+                    <span class="step-number">4</span>
+                    工作区包含6个子功能页：电机控制、参数管理、数据采集、耐久测试、测功机设置、上下电测试
+                </div>
+
+                <div class="tip">
+                    每个节点拥有独立的工作区，互不干扰。可同时打开多个节点工作区进行并行操作。
+                </div>
+
+                <h3>4.4 心跳监控</h3>
+                <p>心跳监控区域实时显示节点上下线事件和NMT状态变化：</p>
+                <ul>
+                    <li><strong>节点上线</strong>：检测到心跳帧时记录</li>
+                    <li><strong>节点离线</strong>：超时未收到心跳时记录</li>
+                    <li><strong>状态变化</strong>：NMT状态切换时记录</li>
+                    <li><strong>时间戳</strong>：精确到毫秒</li>
+                </ul>
+
+                <div class="warning">
+                    心跳超时时间在配置文件中设置（默认3000ms）。频繁超时可能是总线干扰或节点故障。
+                </div>
+
+                <h3>4.5 原始帧监控</h3>
+                <p>显示所有CAN总线原始数据帧，用于调试分析。点击"开始捕获"开始记录，"停止捕获"停止，"清空"清除列表。支持帧过滤和CSV保存功能。</p>
+
+                <h3>4.6 SDO测试</h3>
+                <p>手动读写对象字典参数。输入节点ID、索引、子索引，点击"读取"或"写入"按钮。</p>
+                <div class="danger">
+                    错误的SDO写入可能导致电机参数异常。请确认参数正确后再写入。
+                </div>
+            </section>
+
+            <!-- 5. 电机控制 -->
+            <section id="motor-control">
+                <h2>5. 电机控制</h2>
+
+                <h3>5.1 状态机控制</h3>
+                <table>
+                    <tr><th>按钮</th><th>功能</th></tr>
+                    <tr><td>使能</td><td>电机使能，执行完整状态机流程</td></tr>
+                    <tr><td>去使能</td><td>电机停止</td></tr>
+                    <tr><td>故障复位</td><td>清除报警</td></tr>
+                    <tr><td>快速停止</td><td>紧急停止</td></tr>
+                </table>
+
+                <h3>5.2 速度模式</h3>
+                <p><strong>参数</strong>：目标速度（-5000~5000 rpm）、加减速时间（0~10000 ms）</p>
+                <p><strong>JOG点动</strong>：按住正转/反转按钮，电机运行；松开立即停止。</p>
+                <p><strong>速度循环</strong>：自动正转→停止→反转→停止循环。设置正转时间、反转时间、停止时间、循环次数。</p>
+
+                <h3>5.3 位置模式</h3>
+                <p><strong>参数</strong>：位置A、位置B、到位窗口、运动速度、加减速时间、循环次数</p>
+                <p><strong>功能</strong>：电机在A、B位置之间往复运动。到位判断：|实际位置-目标位置| ≤ 到位窗口。</p>
+
+                <h3>5.4 力矩模式</h3>
+                <p><strong>参数</strong>：目标转矩（×0.1%额定转矩）、最大速度（rpm）、加减速时间（ms）</p>
+                <p><strong>功能</strong>：电机以恒定转矩运行，速度受最大速度限制。</p>
+
+                <h3>5.5 回零模式</h3>
+                <ul>
+                    <li><strong>堵转回零</strong>：电机低速运行至机械限位，检测堵转后设为原点</li>
+                    <li><strong>记录当前位置</strong>：将当前位置设为原点（SDO写0x6064=0）</li>
+                </ul>
+
+                <h3>5.6 实时数据监控</h3>
+                <p>右侧显示4路TPDO实时数据（每50ms更新）：</p>
+                <ul>
+                    <li><strong>TPDO1</strong>：速度、绝对位置、转矩</li>
+                    <li><strong>TPDO2</strong>：电流、母线电压、报警码</li>
+                    <li><strong>TPDO3</strong>：线圈温度、模块温度、第二编码器</li>
+                    <li><strong>TPDO4</strong>：状态字、运行模式、用户位置</li>
+                </ul>
+
+                <div class="warning">
+                    使能前确认电机已正确连接，周围无障碍物。使能后电机可能立即运动。
+                </div>
+            </section>
+
+            <!-- 6. 参数管理 -->
+            <section id="parameters">
+                <h2>6. 参数管理</h2>
+
+                <h3>6.1 参数表</h3>
+                <p>显示73个对象字典参数，包含地址、名称、当前值、范围、默认值、生效方式。</p>
+
+                <h3>6.2 参数操作</h3>
+                <ul>
+                    <li><strong>读取全部</strong>：批量读取所有参数（显示进度条）</li>
+                    <li><strong>单参数写入</strong>：双击单元格编辑，回车后立即SDO写入</li>
+                    <li><strong>保存到FLASH</strong>：将参数固化到驱动器EEPROM（写0x1010:01=0x73617665）</li>
+                    <li><strong>导出CSV</strong>：导出当前参数值到CSV文件</li>
+                    <li><strong>导入EDS</strong>：从EDS文件加载参数定义</li>
+                </ul>
+
+                <h3>6.3 PDO配置</h3>
+                <p>点击"PDO配置"按钮打开配置对话框，支持TPDO1-4和RPDO1-4配置。</p>
+                <ul>
+                    <li><strong>左侧</strong>：56个可映射对象列表</li>
+                    <li><strong>右侧</strong>：8路PDO通道配置</li>
+                    <li><strong>映射限制</strong>：每通道最多8个对象，总长度≤64位</li>
+                    <li><strong>传输模式</strong>：同步模式（1-240帧）、异步模式（时间间隔ms）</li>
+                </ul>
+
+                <div class="tip">
+                    参数定义从parameters.csv加载，可直接编辑CSV文件添加自定义参数。
+                </div>
+            </section>
+
+            <!-- 7. 数据采集 -->
+            <section id="trend">
+                <h2>7. 数据采集与趋势图表</h2>
+
+                <h3>7.1 功能概述</h3>
+                <p>实时采集并显示9通道数据，支持趋势图表、里程统计、数据导出。</p>
+
+                <h3>7.2 数据通道</h3>
+                <table>
+                    <tr><th>通道</th><th>单位</th><th>数据源</th></tr>
+                    <tr><td>速度</td><td>rpm</td><td>TPDO1</td></tr>
+                    <tr><td>绝对位置</td><td>pulse</td><td>TPDO1</td></tr>
+                    <tr><td>转矩</td><td>%</td><td>TPDO1</td></tr>
+                    <tr><td>电流</td><td>A</td><td>TPDO2</td></tr>
+                    <tr><td>母线电压</td><td>V</td><td>TPDO2</td></tr>
+                    <tr><td>线圈温度</td><td>°C</td><td>TPDO3</td></tr>
+                    <tr><td>模块温度</td><td>°C</td><td>TPDO3</td></tr>
+                    <tr><td>第二编码器</td><td>pulse</td><td>TPDO3</td></tr>
+                    <tr><td>用户位置</td><td>pulse</td><td>TPDO4</td></tr>
+                </table>
+
+                <h3>7.3 使用步骤</h3>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    勾选需要显示的通道（默认：电流、母线电压、线圈温度、模块温度）
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    设置采集周期（10~1000ms，默认50ms）
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    点击<strong>"开始记录"</strong>按钮开始采集
+                </div>
+                <div class="step">
+                    <span class="step-number">4</span>
+                    观察趋势图表，实时显示最近600个采样点
+                </div>
+                <div class="step">
+                    <span class="step-number">5</span>
+                    点击<strong>"停止记录"</strong>按钮停止采集
+                </div>
+
+                <h3>7.4 图表操作</h3>
+                <ul>
+                    <li><strong>自适应视角</strong>：开启后坐标轴自动跟随数据范围</li>
+                    <li><strong>手动缩放</strong>：鼠标滚轮缩放，左键拖动平移，右键框选缩放</li>
+                    <li><strong>统计信息</strong>：每个通道显示当前最大值、最小值</li>
+                    <li><strong>双Y轴</strong>：左轴（电流/温度/电压），右轴（速度/位置/转矩）</li>
+                </ul>
+
+                <h3>7.5 里程统计</h3>
+                <p><strong>计算公式</strong>：里程(km) = Δ脉冲 × π × 轮径 / 1000 / 减速比 / 编码器分辨率</p>
+                <p><strong>参数配置</strong>：在appsettings.yaml中设置轮径、减速比、编码器分辨率</p>
+                <p><strong>里程清零</strong>：点击"清零"按钮重置里程</p>
+                <p><strong>数据持久化</strong>：里程数据自动保存到kilometer.csv，退出时自动保存</p>
+
+                <div class="tip">
+                    采集周期越小数据越精细，但占用内存越大。建议根据测试时长选择合适周期。
+                </div>
+            </section>
+
+            <!-- 8. 耐久测试 -->
+            <section id="test">
+                <h2>8. 耐久测试</h2>
+
+                <h3>8.1 功能概述</h3>
+                <p>自动化长时间测试，支持速度/位置/力矩三种模式，实时阈值监测，数据自动记录。</p>
+
+                <h3>8.2 测试模式</h3>
+                <h4>8.2.1 速度模式</h4>
+                <p><strong>参数</strong>：转速、正转时间、反转时间、换向停止时间、循环次数</p>
+                <p><strong>流程</strong>：正转→停止→反转→停止→循环</p>
+
+                <h4>8.2.2 位置模式</h4>
+                <p><strong>参数</strong>：位置A、位置B、到位窗口、运动速度、加减速时间、循环次数</p>
+                <p><strong>流程</strong>：移动到A→等待到位→移动到B→等待到位→循环</p>
+
+                <h4>8.2.3 力矩模式</h4>
+                <p><strong>参数</strong>：目标转矩、最大速度、加减速时间</p>
+                <p><strong>流程</strong>：持续以恒定转矩运行，直到手动停止</p>
+
+                <h3>8.3 阈值监测</h3>
+                <p>测试过程中每200ms检测一次，超限立即报警：</p>
+                <table>
+                    <tr><th>阈值</th><th>说明</th></tr>
+                    <tr><td>电流阈值</td><td>电流超过设定值报警</td></tr>
+                    <tr><td>转矩阈值</td><td>转矩超过设定值报警</td></tr>
+                    <tr><td>温度阈值</td><td>线圈或模块温度超过设定值报警</td></tr>
+                    <tr><td>母线电压下限</td><td>电压低于设定值报警</td></tr>
+                    <tr><td>母线电压上限</td><td>电压高于设定值报警</td></tr>
+                </table>
+
+                <h3>8.4 数据记录</h3>
+                <p>勾选"记录测试数据"后，自动在TestLogs目录生成test_yyyyMMdd_HHmmss.csv文件。</p>
+                <p><strong>记录字段</strong>：序号、时间、速度、用户位置、转矩、电流、命令、母线电压、第二编码器、线圈温度、模块温度、错误码、已运行时间</p>
+                <p><strong>采集间隔</strong>：设置采集间隔（秒），0=不限时全程记录</p>
+
+                <h3>8.5 配置管理</h3>
+                <ul>
+                    <li><strong>导出配置</strong>：保存当前测试参数到JSON文件</li>
+                    <li><strong>导入配置</strong>：从JSON文件加载测试参数</li>
+                </ul>
+
+                <div class="warning">
+                    长时间测试前请确认阈值设置合理，避免设备过载损坏。
+                </div>
+            </section>
+
+            <!-- 9. 测功机设置 -->
+            <section id="modbus">
+                <h2>9. 测功机设置（Modbus RTU）</h2>
+
+                <h3>9.1 功能概述</h3>
+                <p>通过Modbus RTU协议控制外部负载设备，支持手动读写寄存器和自动带载序列测试。</p>
+
+                <h3>9.2 连接设置</h3>
+                <p>在通信设置对话框中配置Modbus参数后点击"连接Modbus"按钮。</p>
+
+                <h3>9.3 手动操作</h3>
+                <h4>9.3.1 读取寄存器</h4>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    输入起始地址（支持十六进制0x0100或十进制256）
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    输入读取数量（1~125）
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    点击<strong>"读取"</strong>按钮
+                </div>
+                <div class="step">
+                    <span class="step-number">4</span>
+                    结果显示在"读取结果"区域
+                </div>
+
+                <h4>9.3.2 写入寄存器</h4>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    输入寄存器地址
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    输入写入值（0~65535）
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    点击<strong>"写入"</strong>按钮
+                </div>
+
+                <h3>9.4 带载序列测试</h3>
+                <h4>9.4.1 序列文件格式</h4>
+                <p>CSV格式，包含5列：Step,Register,Value,DurationS,Description</p>
+                <p><strong>示例</strong>：</p>
+                <code>
+                1,0x0100,0,10,空载预热10秒<br>
+                2,0x0100,500,60,轻载500W运行60秒<br>
+                3,0x0100,1000,120,中载1000W运行120秒
+                </code>
+
+                <h4>9.4.2 使用步骤</h4>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    点击<strong>"加载序列文件"</strong>按钮，选择CSV文件
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    预览步骤列表，确认无误
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    在"记录寄存器"输入框输入需要记录的寄存器地址（逗号分隔）
+                </div>
+                <div class="step">
+                    <span class="step-number">4</span>
+                    在耐久测试页面勾选"启用Modbus RTU带载测试"
+                </div>
+                <div class="step">
+                    <span class="step-number">5</span>
+                    启动耐久测试，序列自动执行
+                </div>
+
+                <h4>9.4.3 工作原理</h4>
+                <ul>
+                    <li>电机按选定模式（速度/位置/力矩）持续运行</li>
+                    <li>Modbus按序列步骤切换负载</li>
+                    <li>每个步骤运行指定时长后自动切换到下一步</li>
+                    <li>采集间隔同步读取记录寄存器，值追加到CSV（列名MB_0xXXXX）</li>
+                    <li>全部步骤完成后测试自动结束</li>
+                </ul>
+
+                <div class="tip">
+                    示例文件位于TestData/load_sequence.csv，可作为模板修改。
+                </div>
+            </section>
+
+            <!-- 10. 上下电测试 -->
+            <section id="power-cycle">
+                <h2>10. 上下电测试</h2>
+
+                <h3>10.1 功能概述</h3>
+                <p>自动化上下电循环测试，记录上下电前后参数差值，用于分析上下电对电机参数的影响。</p>
+
+                <h3>10.2 测试模式</h3>
+                <h4>10.2.1 速度模式</h4>
+                <p>电机以恒定速度运行，执行上下电循环。</p>
+
+                <h4>10.2.2 位置模式</h4>
+                <p><strong>相对位置</strong>：每次循环移动相同距离（如每次移动1000 pulse）</p>
+                <p><strong>绝对位置</strong>：按位置列表循环移动（如0→1000→2000→3000→0）</p>
+
+                <h3>10.3 参数配置</h3>
+                <table>
+                    <tr><th>参数</th><th>说明</th></tr>
+                    <tr><td>断电指令</td><td>Modbus断电命令（十六进制，如30 06 01 00 00 00）</td></tr>
+                    <tr><td>上电指令</td><td>Modbus上电命令（十六进制，如30 06 01 00 00 01）</td></tr>
+                    <tr><td>断电延时</td><td>断电后等待时间（秒）</td></tr>
+                    <tr><td>上电延时</td><td>上电后等待时间（秒）</td></tr>
+                    <tr><td>循环次数</td><td>上下电循环次数</td></tr>
+                </table>
+
+                <h3>10.4 字段记录</h3>
+                <p>勾选需要记录的字段（支持记录和差值分析）：</p>
+                <ul>
+                    <li>速度、绝对位置、转矩、电流、母线电压</li>
+                    <li>线圈温度、模块温度、第二编码器、用户位置</li>
+                    <li>内部编码器（0x3008，需SDO读取）</li>
+                </ul>
+
+                <h3>10.5 测试流程</h3>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    等待节点心跳0x7F（Pre-Operational状态）
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    配置TPDO映射
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    电机使能，记录"使能后"快照
+                </div>
+                <div class="step">
+                    <span class="step-number">4</span>
+                    按模式运行（速度或位置）
+                </div>
+                <div class="step">
+                    <span class="step-number">5</span>
+                    电机去使能，记录"下使能后"快照
+                </div>
+                <div class="step">
+                    <span class="step-number">6</span>
+                    发送断电指令，等待断电延时
+                </div>
+                <div class="step">
+                    <span class="step-number">7</span>
+                    发送上电指令，等待上电延时
+                </div>
+                <div class="step">
+                    <span class="step-number">8</span>
+                    重复步骤1-7，直到完成循环次数
+                </div>
+
+                <h3>10.6 差值分析</h3>
+                <p>测试完成后自动弹出差值对比窗口，显示每个循环的参数变化：</p>
+                <ul>
+                    <li>差值 = 使能后 - 上次下使能后</li>
+                    <li>CSV文件包含原始值和差值列</li>
+                    <li>用于分析上下电对编码器位置、温度等参数的影响</li>
+                </ul>
+
+                <div class="warning">
+                    上下电测试需要外部继电器或电源控制器，通过Modbus发送断电/上电指令。
+                </div>
+            </section>
+
+<!-- 12. 故障排除 -->
+<section id="troubleshooting">
+    <h2>12. 故障排除</h2>
+
+    <h3>12.1 连接问题</h3>
+    <table>
+        <tr><th>问题</th><th>原因</th><th>解决方法</th></tr>
+        <tr><td>无法连接CAN</td><td>驱动未安装</td><td>安装ZLG驱动，检查USB连接</td></tr>
+        <tr><td>连接后无数据</td><td>波特率不匹配</td><td>确认波特率与电机驱动器一致</td></tr>
+        <tr><td>Drop计数增加</td><td>总线负载过高</td><td>降低PDO发送频率</td></tr>
+        <tr><td>节点频繁超时</td><td>总线干扰</td><td>检查CAN线缆，确认终端电阻</td></tr>
+    </table>
+
+    <h3>12.2 电机控制问题</h3>
+    <table>
+        <tr><th>问题</th><th>原因</th><th>解决方法</th></tr>
+        <tr><td>无法使能</td><td>节点未进入Operational状态</td><td>发送NMT Start命令</td></tr>
+        <tr><td>使能后立即报警</td><td>电机参数配置错误</td><td>检查参数表，恢复默认值</td></tr>
+        <tr><td>位置模式无法到位</td><td>到位窗口设置过小</td><td>增大到位窗口值（建议5~20 pulse）</td></tr>
+        <tr><td>速度指令无响应</td><td>未切换到速度模式</td><td>确认运行模式为"速度模式"</td></tr>
+    </table>
+
+    <h3>12.3 常见报警码</h3>
+    <table>
+        <tr><th>代码</th><th>描述</th><th>处理方法</th></tr>
+        <tr><td>0x0003</td><td>欠压</td><td>检查电源电压</td></tr>
+        <tr><td>0x0004</td><td>过压</td><td>检查电源电压</td></tr>
+        <tr><td>0x0006</td><td>过流</td><td>降低负载或电流限制</td></tr>
+        <tr><td>0x0017</td><td>驱动器过载</td><td>降低负载或延长休息时间</td></tr>
+        <tr><td>0x0018</td><td>电机过载</td><td>降低负载或延长休息时间</td></tr>
+        <tr><td>0x0019</td><td>线圈温度过高</td><td>停机冷却，检查散热</td></tr>
+        <tr><td>0x0030</td><td>串行通讯故障</td><td>检查CAN线缆连接</td></tr>
+    </table>
+
+    <div class="danger">
+        如遇到无法解决的问题，请联系技术支持。
+    </div>
+</section>
+
+        </div>
+
+        <footer>
+            <p>&copy; 2026 电机测试软件 v1.0.0</p>
+            <p>技术支持：support@example.com | 文档更新日期：2026-03-18</p>
+        </footer>
+    </div>
+</body>
+</html>
+            <!-- 11. 多节点联动 -->
+            <section id="multi-node">
+                <h2>11. 多节点联动</h2>
+
+                <h3>11.1 功能概述</h3>
+                <p>支持最多6个节点同时控制，实现多轴协调运动。各轴独立控制，可同时执行不同的运动任务。</p>
+
+                <h3>11.2 节点配置</h3>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    在节点列表中输入各轴节点ID（1~6轴）
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    点击<strong>"应用节点配置"</strong>按钮
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    系统自动检测节点在线状态
+                </div>
+
+                <h3>11.3 各轴控制</h3>
+                <h4>11.3.1 使能控制</h4>
+                <ul>
+                    <li>点击各轴<strong>"使能"</strong>按钮单独使能</li>
+                    <li>点击<strong>"全部使能"</strong>按钮同时使能所有轴</li>
+                    <li>点击<strong>"全部去使能"</strong>按钮同时停止所有轴</li>
+                </ul>
+
+                <h4>11.3.2 故障处理</h4>
+                <p>点击各轴<strong>"清除报错"</strong>按钮清除该轴故障状态。</p>
+
+                <h4>11.3.3 点动控制</h4>
+                <ul>
+                    <li>设置点动速度（rpm）</li>
+                    <li>按住各轴<strong>"正转"</strong>或<strong>"反转"</strong>按钮，电机运行</li>
+                    <li>松开按钮，电机立即停止</li>
+                </ul>
+
+                <h3>11.4 位置列表运动</h3>
+                <p><strong>功能</strong>：各轴按位置列表依次移动，每个轴独立执行。</p>
+
+                <h4>11.4.1 添加位置</h4>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    在位置输入框中输入各轴目标位置（pulse）
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    点击<strong>"添加位置"</strong>按钮添加到列表
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    重复添加多个位置点
+                </div>
+
+                <h4>11.4.2 执行运动</h4>
+                <div class="step">
+                    <span class="step-number">1</span>
+                    设置到位精度（pulse）
+                </div>
+                <div class="step">
+                    <span class="step-number">2</span>
+                    点击<strong>"执行位置列表"</strong>按钮
+                </div>
+                <div class="step">
+                    <span class="step-number">3</span>
+                    各轴按列表顺序依次移动到目标位置
+                </div>
+                <div class="step">
+                    <span class="step-number">4</span>
+                    等待所有轴到位后自动进入下一个位置
+                </div>
+
+                <h4>11.4.3 列表管理</h4>
+                <ul>
+                    <li><strong>删除选中</strong>：选中列表项后点击删除</li>
+                    <li><strong>清空列表</strong>：删除所有位置点</li>
+                    <li><strong>导入CSV</strong>：从CSV文件加载位置列表</li>
+                    <li><strong>导出CSV</strong>：保存位置列表到CSV文件</li>
+                </ul>
+
+                <div class="tip">
+                    各轴独立运动，不保证同时到达。如需精确同步，请使用单节点工作区的位置模式。
+                </div>
+            </section>
+
+            <!-- 12. 故障排除 -->
+            <section id="troubleshooting">
+                <h2>12. 故障排除</h2>
+
+                <h3>12.1 连接问题</h3>
+                <table>
+                    <tr><th>问题</th><th>解决方法</th></tr>
+                    <tr><td>无法连接CAN</td><td>安装ZLG驱动，检查USB连接</td></tr>
+                    <tr><td>连接后无数据</td><td>确认波特率与电机驱动器一致</td></tr>
+                    <tr><td>Drop计数增加</td><td>降低PDO发送频率或减少节点数量</td></tr>
+                    <tr><td>节点频繁超时</td><td>检查CAN线缆，确认终端电阻</td></tr>
+                </table>
+
+                <h3>12.2 电机控制问题</h3>
+                <table>
+                    <tr><th>问题</th><th>解决方法</th></tr>
+                    <tr><td>无法使能</td><td>检查NMT状态，发送NMT Start命令</td></tr>
+                    <tr><td>使能后立即报警</td><td>检查参数表，恢复默认值</td></tr>
+                    <tr><td>位置模式无法到位</td><td>增大到位窗口值（建议5~20 pulse）</td></tr>
+                    <tr><td>速度指令无响应</td><td>确认运行模式为"速度模式"</td></tr>
+                </table>
+
+                <h3>12.3 常见报警码</h3>
+                <table>
+                    <tr><th>代码</th><th>描述</th><th>处理方法</th></tr>
+                    <tr><td>0x0003</td><td>欠压</td><td>检查电源电压</td></tr>
+                    <tr><td>0x0004</td><td>过压</td><td>检查电源电压</td></tr>
+                    <tr><td>0x0006</td><td>过流</td><td>降低负载或电流限制</td></tr>
+                    <tr><td>0x0017</td><td>驱动器过载</td><td>降低负载或延长休息时间</td></tr>
+                    <tr><td>0x0018</td><td>电机过载</td><td>降低负载或延长休息时间</td></tr>
+                    <tr><td>0x0019</td><td>线圈温度过高</td><td>停机冷却，检查散热</td></tr>
+                    <tr><td>0x0030</td><td>串行通讯故障</td><td>检查CAN线缆连接</td></tr>
+                </table>
+
+                <div class="danger">
+                    如遇到无法解决的问题，请联系技术支持。
+                </div>
+            </section>
+
+        </div>
+
+        <footer>
+            <p>&copy; 2026 电机测试软件 v1.0.0</p>
+            <p>技术支持 | 文档更新日期：2026-03-18</p>
+        </footer>
+    </div>
+</body>
+</html>

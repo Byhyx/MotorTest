@@ -138,7 +138,12 @@ public partial class ConnectionViewModel : ObservableObject
     [RelayCommand]
     private void OpenCommunicationSettings()
     {
-        CommunicationSettingsRequested?.Invoke();
+        var window = new Views.CommunicationSettingsWindow
+        {
+            Owner = System.Windows.Application.Current.MainWindow,
+            DataContext = this
+        };
+        window.ShowDialog();
     }
 
     [RelayCommand]
@@ -147,7 +152,6 @@ public partial class ConnectionViewModel : ObservableObject
         FirmwareUpdateRequested?.Invoke();
     }
 
-    public event Action? CommunicationSettingsRequested;
     public event Action? ImportConfigRequested;
     public event Action? ExportConfigRequested;
     public event Action? FirmwareUpdateRequested;
@@ -179,9 +183,10 @@ public partial class ConnectionViewModel : ObservableObject
         _dispatcher.Invoke(() =>
         {
             IsModbusConnected = status == ModbusConnectionStatus.Connected;
+            var cfg = _modbus.CurrentConfig;
             ModbusStatusText = status switch
             {
-                ModbusConnectionStatus.Connected => $"已连接 {ModbusPortName}",
+                ModbusConnectionStatus.Connected => cfg != null ? $"已连接 {cfg.PortName}" : "已连接",
                 ModbusConnectionStatus.Disconnected => "未连接",
                 ModbusConnectionStatus.Error => "连接错误",
                 _ => "未知状态"

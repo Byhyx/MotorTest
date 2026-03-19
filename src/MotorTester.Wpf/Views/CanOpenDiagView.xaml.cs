@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 using MotorTester.Wpf.ViewModels;
 
@@ -55,6 +56,8 @@ public partial class CanOpenDiagView : UserControl
             vm2.SaveFileDialogRequested += OnSaveFileDialogRequested;
             vm2.FilterConfigRequested -= OnFilterConfigRequested;
             vm2.FilterConfigRequested += OnFilterConfigRequested;
+            vm2.FrameTrendRequested -= OnFrameTrendRequested;
+            vm2.FrameTrendRequested += OnFrameTrendRequested;
         }
         if (ConnectionVm is { } vm3)
         {
@@ -62,8 +65,6 @@ public partial class CanOpenDiagView : UserControl
             vm3.ImportConfigRequested += OnImportConfig;
             vm3.ExportConfigRequested -= OnExportConfig;
             vm3.ExportConfigRequested += OnExportConfig;
-            vm3.CommunicationSettingsRequested -= OnCommunicationSettings;
-            vm3.CommunicationSettingsRequested += OnCommunicationSettings;
         }
     }
 
@@ -74,12 +75,12 @@ public partial class CanOpenDiagView : UserControl
         {
             vm2.SaveFileDialogRequested -= OnSaveFileDialogRequested;
             vm2.FilterConfigRequested -= OnFilterConfigRequested;
+            vm2.FrameTrendRequested -= OnFrameTrendRequested;
         }
         if (ConnectionVm is { } vm3)
         {
             vm3.ImportConfigRequested -= OnImportConfig;
             vm3.ExportConfigRequested -= OnExportConfig;
-            vm3.CommunicationSettingsRequested -= OnCommunicationSettings;
         }
     }
 
@@ -115,6 +116,15 @@ public partial class CanOpenDiagView : UserControl
         var vm = new FilterConfigViewModel(RawFrameVm.FilterRanges);
         var window = new FilterConfigWindow(vm) { Owner = System.Windows.Window.GetWindow(this) };
         window.ShowDialog();
+    }
+
+    private void OnFrameTrendRequested()
+    {
+        if (DataContext is not MainViewModel) return;
+        var canBus = ((App)App.Current).Services.GetRequiredService<MotorTester.Core.Abstractions.ICanBus>();
+        var vm = new FrameTrendViewModel(canBus);
+        var window = new FrameTrendWindow { DataContext = vm, Owner = System.Windows.Window.GetWindow(this) };
+        window.Show();
     }
 
     private static void OnImportConfig()
@@ -162,13 +172,6 @@ public partial class CanOpenDiagView : UserControl
         }
     }
 
-    private void OnCommunicationSettings()
-    {
-        var vm = ((App)Application.Current).Services.GetService(typeof(CommunicationSettingsViewModel)) as CommunicationSettingsViewModel;
-        var window = new CommunicationSettingsWindow { DataContext = vm, Owner = Window.GetWindow(this) };
-        window.ShowDialog();
-    }
-
     private void NodeStates_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is DataGrid grid && grid.SelectedItem is NodeStateItem item)
@@ -176,6 +179,11 @@ public partial class CanOpenDiagView : UserControl
     }
 
     private void Button_Click(object sender, RoutedEventArgs e)
+    {
+
+    }
+
+    private void Button_Click_1(object sender, RoutedEventArgs e)
     {
 
     }

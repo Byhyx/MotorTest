@@ -5,6 +5,7 @@ public enum ModbusConnectionStatus { Disconnected, Connected, Error }
 public interface IModbusClient
 {
     ModbusConnectionStatus Status { get; }
+    ModbusConfig? CurrentConfig { get; }
     event Action<ModbusConnectionStatus>? StatusChanged;
 
     void Connect(ModbusConfig config);

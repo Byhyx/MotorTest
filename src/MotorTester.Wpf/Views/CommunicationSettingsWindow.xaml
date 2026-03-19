@@ -43,9 +43,9 @@
                               SelectedItem="{Binding SelectedBaudRate}" Margin="0,4"/>
 
                     <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Content="连接" Command="{Binding CanConnectCommand}"
+                        <Button Content="连接" Command="{Binding ConnectCommand}"
                                 Style="{StaticResource BtnSuccess}" Width="80" Margin="0,0,8,0"/>
-                        <Button Content="断开" Command="{Binding CanDisconnectCommand}"
+                        <Button Content="断开" Command="{Binding DisconnectCommand}"
                                 Style="{StaticResource BtnDanger}" Width="80"/>
                     </StackPanel>
                 </Grid>

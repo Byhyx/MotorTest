@@ -260,7 +260,11 @@ public class PowerCycleEngine : IDisposable
         {
             Log("测试已停止");
             SetState(PowerCycleState.Idle, "已停止");
-            Completed?.Invoke("", []);
+            recorder?.Dispose();
+            var diffs = cfg.CompareFields.Count > 0 && _enableSnapshots.Count > 0 && _disableSnapshots.Count > 0
+                ? CalcDiff(cfg.CompareFields)
+                : [];
+            Completed?.Invoke(cfg.RecordFilePath, diffs);
         }
         catch (Exception ex)
         {

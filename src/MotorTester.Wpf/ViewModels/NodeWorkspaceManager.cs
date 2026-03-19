@@ -25,6 +25,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     private readonly IRpdoConfigurator _rpdoConfig;
     private readonly ISdoClient _sdo;
     private readonly INmtService _nmt;
+    private readonly IModbusClient _modbus;
     private readonly ProtocolTimings _timings;
     private readonly ILogger<NodeWorkspaceManager> _logger;
 
@@ -45,6 +46,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         IRpdoConfigurator rpdoConfig,
         ISdoClient sdo,
         INmtService nmt,
+        IModbusClient modbus,
         ProtocolTimings timings,
         ILogger<NodeWorkspaceManager> logger)
     {
@@ -60,6 +62,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         _rpdoConfig = rpdoConfig;
         _sdo = sdo;
         _nmt = nmt;
+        _modbus = modbus;
         _timings = timings;
         _logger = logger;
     }
@@ -74,7 +77,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
 
             var workspace = Create(nodeId);
             Workspaces.Add(workspace);
-            _ = ConfigurePdoAsync(workspace);
+            if (_settings.Current.Protocol.AutoConfigureTpdo)
+                _ = ConfigurePdoAsync(workspace);
             return workspace;
         }
     }
@@ -196,7 +200,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         var powerCycle = new PowerCycleViewModel(
             _factory,
             _router,
-            new ModbusRtuClient(),
+            _modbus,
             _dispatcher,
             _broker,
             _canBus,

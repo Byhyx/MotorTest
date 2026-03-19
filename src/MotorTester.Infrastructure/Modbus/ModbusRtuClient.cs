@@ -14,6 +14,7 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
     private ModbusConnectionStatus _status = ModbusConnectionStatus.Disconnected;
 
     public ModbusConnectionStatus Status => _status;
+    public ModbusConfig? CurrentConfig { get; private set; }
     public event Action<ModbusConnectionStatus>? StatusChanged;
 
     // ── 连接管理 ─────────────────────────────────────────────────────────────
@@ -41,6 +42,7 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
             WriteTimeout = config.TimeoutMs
         };
         _port.Open();
+        CurrentConfig = config;
         SetStatus(ModbusConnectionStatus.Connected);
     }
 
@@ -50,6 +52,7 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
             _port.Close();
         _port?.Dispose();
         _port = null;
+        CurrentConfig = null;
         SetStatus(ModbusConnectionStatus.Disconnected);
     }
 

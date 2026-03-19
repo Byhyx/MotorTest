@@ -211,6 +211,8 @@
                                     IsEnabled="{Binding IsCapturing}"/>
                             <Button Content="清空" Command="{Binding ClearFramesCommand}"
                                     Style="{StaticResource BtnGhost}" Width="52" Margin="0,0,8,0"/>
+                            <Button Content="数据曲线监控" Command="{Binding OpenFrameTrendCommand}"
+                                    Style="{StaticResource BtnPrimary}" Width="99" Margin="0,0,8,0" Click="Button_Click_1"/>
                             <CheckBox Content="滤波" IsChecked="{Binding FilterEnabled}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <Button Content="滤波ID配置" Command="{Binding OpenFilterConfigCommand}" Style="{StaticResource BtnSecondary}" Width="90" Margin="0,0,12,0" Click="Button_Click"/>
                             <CheckBox Content="保存" IsChecked="{Binding IsSavingToFile}" VerticalAlignment="Center" Margin="0,0,8,0"/>

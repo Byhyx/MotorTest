@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.IO.Ports;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
@@ -11,7 +12,7 @@ using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
 
-/// <summary>TPDO 字段勾选项</summary>
+/// <summary>TPDO 瀛楁鍕鹃€夐」</summary>
 public partial class TpdoFieldItem : ObservableObject
 {
     public string FieldName    { get; init; } = "";
@@ -21,7 +22,7 @@ public partial class TpdoFieldItem : ObservableObject
 
     partial void OnIsSelectedChanged(bool value)
     {
-        if (!value) IsCompare = false;  // 未勾选记录时清除差值勾选
+        if (!value) IsCompare = false;  // 鏈嬀閫夎褰曟椂娓呴櫎宸€煎嬀閫?
     }
 }
 
@@ -40,7 +41,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     private IMotorController? _motor;
     private byte _nodeId = 1;
 
-    // ── Modbus 连接配置 ──────────────────────────────────────────────────────
+    // 鈹€鈹€ Modbus 杩炴帴閰嶇疆 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private string _portName   = "";
     [ObservableProperty] private int    _baudRate   = 9600;
     [ObservableProperty] private bool   _isConnected;
@@ -49,27 +50,27 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     public int[] BaudRates { get; } = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
     public ObservableCollection<string> AvailablePorts { get; } = [];
 
-    // ── 指令输入 ─────────────────────────────────────────────────────────────
+    // 鈹€鈹€ 鎸囦护杈撳叆 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private string _powerOffHex = "";
     [ObservableProperty] private string _powerOnHex  = "";
 
-    // ── 测试参数 ─────────────────────────────────────────────────────────────
+    // 鈹€鈹€ 娴嬭瘯鍙傛暟 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private string _nodeIdInput        = "";
     [ObservableProperty] private int    _powerOffDelayS     = 5;
     [ObservableProperty] private int    _loopCount          = 10;
     [ObservableProperty] private bool   _isRecordEnabled    = true;
 
-    // ── 模式选择 ─────────────────────────────────────────────────────────────
+    // 鈹€鈹€ 妯″紡閫夋嫨 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private bool   _isVelocityMode     = true;
     [ObservableProperty] private bool   _isPositionMode     = false;
 
-    // ── 速度模式参数 ─────────────────────────────────────────────────────────
+    // 鈹€鈹€ 閫熷害妯″紡鍙傛暟 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private int    _velocityRpm        = 100;
     [ObservableProperty] private int    _velocityAccelMs    = 200;
     [ObservableProperty] private int    _velocityDecelMs    = 200;
     [ObservableProperty] private int    _runDurationMs      = 3000;
 
-    // ── 位置模式参数 ─────────────────────────────────────────────────────────
+    // 鈹€鈹€ 浣嶇疆妯″紡鍙傛暟 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private bool   _isRelativePosition = true;
     [ObservableProperty] private bool   _isAbsolutePosition = false;
     [ObservableProperty] private int    _targetPosition     = 10000;
@@ -79,21 +80,21 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int    _positionDecelMs    = 200;
     [ObservableProperty] private ObservableCollection<int> _positionList = [];
 
-    // ── 延时参数 ─────────────────────────────────────────────────────────────
+    // 鈹€鈹€ 寤舵椂鍙傛暟 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private int    _afterEnableDelayMs  = 500;
     [ObservableProperty] private int    _afterDisableDelayMs = 500;
 
-    // ── 状态显示 ─────────────────────────────────────────────────────────────
+    // 鈹€鈹€ 鐘舵€佹樉绀?鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private bool   _isRunning;
-    [ObservableProperty] private string _stateText      = "空闲";
+    [ObservableProperty] private string _stateText      = "绌洪棽";
     [ObservableProperty] private int    _completedLoops;
     [ObservableProperty] private string _log            = "";
 
-    // ── 电机状态 ─────────────────────────────────────────────────────────────
+    // 鈹€鈹€ 鐢垫満鐘舵€?鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private string _motorStateText  = "Unknown";
     [ObservableProperty] private string _motorStateColor = "#888888";
 
-    // ── TPDO 字段勾选列表 ────────────────────────────────────────────────────
+    // 鈹€鈹€ TPDO 瀛楁鍕鹃€夊垪琛?鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     public ObservableCollection<TpdoFieldItem> TpdoFields { get; } = [];
 
     public PowerCycleViewModel(
@@ -148,7 +149,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         }
     }
 
-    // ── Modbus 连接命令 ──────────────────────────────────────────────────────
+    // 鈹€鈹€ Modbus 杩炴帴鍛戒护 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
     [RelayCommand]
     private void RefreshPorts()
@@ -169,7 +170,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            ModbusStatus = $"连接失败: {ex.Message}";
+            ModbusStatus = $"杩炴帴澶辫触: {ex.Message}";
         }
     }
 
@@ -182,29 +183,29 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanSendRaw))]
     private async Task SendPowerOffAsync()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
         if (!TryAcquireWrite(nodeId, "PowerCycle.ManualPowerOff", out var writeLease))
             return;
 
         using var _ = writeLease;
         var bytes = ParseHexBytes(PowerOffHex);
-        if (bytes is null || bytes.Length == 0) { AppendLog("断电指令格式错误"); return; }
-        try { await _modbus.SendRawAsync(bytes); AppendLog($"手动断电指令已发送: {PowerOffHex}"); }
-        catch (Exception ex) { AppendLog($"发送失败: {ex.Message}"); }
+        if (bytes is null || bytes.Length == 0) { AppendLog("鏂數鎸囦护鏍煎紡閿欒"); return; }
+        try { await _modbus.SendRawAsync(bytes); AppendLog($"鎵嬪姩鏂數鎸囦护宸插彂閫? {PowerOffHex}"); }
+        catch (Exception ex) { AppendLog($"鍙戦€佸け璐? {ex.Message}"); }
     }
 
     [RelayCommand(CanExecute = nameof(CanSendRaw))]
     private async Task SendPowerOnAsync()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
         if (!TryAcquireWrite(nodeId, "PowerCycle.ManualPowerOn", out var writeLease))
             return;
 
         using var _ = writeLease;
         var bytes = ParseHexBytes(PowerOnHex);
-        if (bytes is null || bytes.Length == 0) { AppendLog("上电指令格式错误"); return; }
-        try { await _modbus.SendRawAsync(bytes); AppendLog($"手动上电指令已发送: {PowerOnHex}"); }
-        catch (Exception ex) { AppendLog($"发送失败: {ex.Message}"); }
+        if (bytes is null || bytes.Length == 0) { AppendLog("涓婄數鎸囦护鏍煎紡閿欒"); return; }
+        try { await _modbus.SendRawAsync(bytes); AppendLog($"鎵嬪姩涓婄數鎸囦护宸插彂閫? {PowerOnHex}"); }
+        catch (Exception ex) { AppendLog($"鍙戦€佸け璐? {ex.Message}"); }
     }
 
     private bool CanSendRaw() => IsConnected && !IsRunning;
@@ -219,8 +220,8 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
             {
                 ModbusConnectionStatus.Connected    => cfg != null ? $"已连接 {cfg.PortName} {cfg.BaudRate}bps" : "已连接",
                 ModbusConnectionStatus.Disconnected => "未连接",
-                ModbusConnectionStatus.Error        => "连接错误",
-                _                                   => "未知"
+                ModbusConnectionStatus.Error        => "杩炴帴閿欒",
+                _                                   => "鏈煡"
             };
             ConnectCommand.NotifyCanExecuteChanged();
             DisconnectCommand.NotifyCanExecuteChanged();
@@ -230,18 +231,18 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         });
     }
 
-    // ── 测试控制命令 ─────────────────────────────────────────────────────────
+    // 鈹€鈹€ 娴嬭瘯鎺у埗鍛戒护 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
     [RelayCommand(CanExecute = nameof(CanStart))]
     private void Start()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
 
         var offBytes = ParseHexBytes(PowerOffHex);
         var onBytes  = ParseHexBytes(PowerOnHex);
 
-        if (offBytes is null) { AppendLog("断电指令格式错误，请输入十六进制字节串，如: 01 06 01 00 00 00 89 CA"); return; }
-        if (onBytes  is null) { AppendLog("上电指令格式错误"); return; }
+        if (offBytes is null) { AppendLog("鏂數鎸囦护鏍煎紡閿欒锛岃杈撳叆鍗佸叚杩涘埗瀛楄妭涓诧紝濡? 01 06 01 00 00 00 89 CA"); return; }
+        if (onBytes  is null) { AppendLog("涓婄數鎸囦护鏍煎紡閿欒"); return; }
 
         var selectedFields = TpdoFields
             .Where(f => f.IsSelected)
@@ -293,6 +294,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
             _engine = new PowerCycleEngine(_motorFactory, _router, _modbus, _canBus, _sdo);
             _engine.StateChanged += OnEngineStateChanged;
             _engine.LogMessage   += OnEngineLog;
+            _engine.TimeoutAborted += OnEngineTimeoutAborted;
             _engine.Completed    += OnEngineCompleted;
             _engine.Start(config);
 
@@ -343,21 +345,21 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         return Task.CompletedTask;
     }
 
-    // ── 电机控制命令 ─────────────────────────────────────────────────────────
+    // 鈹€鈹€ 鐢垫満鎺у埗鍛戒护 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
     [RelayCommand]
     private async Task EnableAsync()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
         EnsureMotor(nodeId);
         if (_motor is null) return;
-        AppendLog(await _motor.EnableAsync() ? "使能成功" : "使能失败");
+        AppendLog(await _motor.EnableAsync() ? "浣胯兘鎴愬姛" : "浣胯兘澶辫触");
     }
 
     [RelayCommand]
     private async Task DisableAsync()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
         EnsureMotor(nodeId);
         if (_motor is null) return;
         AppendLog(await _motor.DisableAsync() ? "去使能成功" : "去使能失败");
@@ -366,7 +368,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task QuickStopAsync()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
         EnsureMotor(nodeId);
         if (_motor is null) return;
         AppendLog(await _motor.QuickStopAsync() ? "快速停止已发送" : "快速停止失败");
@@ -375,10 +377,10 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task FaultResetAsync()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
         EnsureMotor(nodeId);
         if (_motor is null) return;
-        AppendLog(await _motor.FaultResetAsync() ? "复位成功" : "复位失败");
+        AppendLog(await _motor.FaultResetAsync() ? "澶嶄綅鎴愬姛" : "澶嶄綅澶辫触");
     }
 
     private void EnsureMotor(byte nodeId)
@@ -408,7 +410,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         });
     }
 
-    // ── 引擎事件 ─────────────────────────────────────────────────────────────
+    // 鈹€鈹€ 寮曟搸浜嬩欢 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
     private void OnEngineStateChanged()
     {
@@ -425,29 +427,41 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         _dispatcher.Invoke(() => AppendLog(msg));
     }
 
+    private void OnEngineTimeoutAborted(string message)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            AppendLog(message);
+            MessageBox.Show(message, "等待超时", MessageBoxButton.OK, MessageBoxImage.Warning);
+        });
+    }
+
     private void OnEngineCompleted(string csvPath, Dictionary<string, (double Max, double Min)> diffs)
     {
         _dispatcher.Invoke(() =>
         {
             IsRunning = false;
             ReleaseRunLease();
-            StateText = _engine?.State == PowerCycleState.Completed
-                ? $"完成，共 {CompletedLoops} 次循环"
-                : "已停止";
+            StateText = _engine?.State switch
+            {
+                PowerCycleState.Completed => $"完成，共 {CompletedLoops} 次循环",
+                PowerCycleState.Error => _engine.StatusMessage,
+                _ => "已停止"
+            };
 
             if (!string.IsNullOrEmpty(csvPath))
-                AppendLog($"记录文件已保存: {csvPath}");
+                AppendLog($"璁板綍鏂囦欢宸蹭繚瀛? {csvPath}");
 
             if (diffs.Count > 0)
             {
                 var sb = new System.Text.StringBuilder();
-                sb.AppendLine("上下电差值统计（使能后 - 上次下使能后）\n");
+                sb.AppendLine("涓婁笅鐢靛樊鍊肩粺璁★紙浣胯兘鍚?- 涓婃涓嬩娇鑳藉悗锛塡n");
                 foreach (var (field, (max, min)) in diffs)
                 {
                     var name = PowerCycleRecorder.FieldDisplayNames.TryGetValue(field, out var n) ? n : field;
                     sb.AppendLine($"{name}");
-                    sb.AppendLine($"  最大差值: {max:F2}");
-                    sb.AppendLine($"  最小差值: {min:F2}");
+                    sb.AppendLine($"  鏈€澶у樊鍊? {max:F2}");
+                    sb.AppendLine($"  鏈€灏忓樊鍊? {min:F2}");
                 }
                 DiffAnalysisCompleted?.Invoke(sb.ToString());
             }
@@ -461,10 +475,10 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         });
     }
 
-    /// <summary>差值分析完成，参数为格式化结果文本，由 View 层弹框显示</summary>
+    /// <summary>宸€煎垎鏋愬畬鎴愶紝鍙傛暟涓烘牸寮忓寲缁撴灉鏂囨湰锛岀敱 View 灞傚脊妗嗘樉绀?/summary>
     public event Action<string>? DiffAnalysisCompleted;
 
-    // ── 辅助 ─────────────────────────────────────────────────────────────────
+    // 鈹€鈹€ 杈呭姪 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
     private bool TryParseNodeId(out byte nodeId)
     {
@@ -474,7 +488,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         return byte.TryParse(input, out nodeId) && nodeId > 0;
     }
 
-    /// <summary>解析十六进制字节串，支持空格/无分隔符，失败返回 null</summary>
+    /// <summary>瑙ｆ瀽鍗佸叚杩涘埗瀛楄妭涓诧紝鏀寔绌烘牸/鏃犲垎闅旂锛屽け璐ヨ繑鍥?null</summary>
     private static byte[]? ParseHexBytes(string hex)
     {
         if (string.IsNullOrWhiteSpace(hex)) return [];
@@ -531,3 +545,4 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         _engine?.Dispose();
     }
 }
+

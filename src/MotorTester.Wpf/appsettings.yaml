@@ -1,114 +1,121 @@
-# CAN总线连接配置
+﻿# CAN bus connection
 Connection:
-  DeviceIndex: 0        # ZLG设备索引号
-  Channel: 0            # CAN通道号（0或1）
-  BaudRate: Baud500K    # 波特率：Baud1M, Baud800K, Baud500K, Baud250K, Baud125K, Baud100K, Baud50K, Baud20K, Baud10K
+  DeviceIndex: 0
+  Channel: 0
+  BaudRate: Baud500K
 
-# CANopen协议配置
+# CANopen protocol
 Protocol:
-  SdoTimeoutMs: 5000          # SDO请求超时时间（毫秒）
-  HeartbeatTimeoutMs: 3000    # 心跳超时时间（毫秒）
-  DefaultNodeId: 1            # 默认节点ID
-  DefaultSdoIndex: "1000"     # 默认SDO对象索引（十六进制字符串）
-  DefaultSdoSub: "00"         # 默认SDO子索引（十六进制字符串）
-  AutoConfigureTpdo: true     # 检测到节点后自动配置TPDO
+  SdoTimeoutMs: 5000
+  HeartbeatTimeoutMs: 3000
+  DefaultNodeId: 1
+  DefaultSdoIndex: "1000"
+  DefaultSdoSub: "00"
+  AutoConfigureTpdo: true
 
-# 里程计算配置
+# Mileage settings
 Mileage:
-  WheelDiameterM: 0.2      # 轮子直径（米）
-  GearRatio: 16            # 减速比
-  EncoderResolution: 32768 # 编码器分辨率（脉冲/圈）
+  WheelDiameterM: 0.2
+  GearRatio: 16
+  EncoderResolution: 32768
 
-# 测试序列配置
+# Test sequence settings
 TestSequence:
-  Mode: Velocity                # 测试模式：Velocity（速度）, Position（位置）, Torque（转矩）
-  VelocityRpm: 100              # 速度模式：目标速度（rpm）
-  ForwardMs: 2000               # 速度模式：正转时间（毫秒）
-  ReverseMs: 2000               # 速度模式：反转时间（毫秒）
-  VelStopMs: 500                # 速度模式：停止时间（毫秒）
-  PositionA: 10000              # 位置模式：位置A（脉冲）
-  PositionB: -10000             # 位置模式：位置B（脉冲）
-  PositionWindow: 50            # 位置模式：到位窗口（脉冲）
-  ProfileVelocity: 500          # 位置模式：运动速度（rpm）
-  AccelMs: 200                  # 加速时间（毫秒）
-  DecelMs: 200                  # 减速时间（毫秒）
-  TargetTorque: 500             # 转矩模式：目标转矩（千分之额定转矩）
-  TorqueMaxSpeed: 1000          # 转矩模式：最大速度（rpm）
-  TorqueRampMs: 200             # 转矩模式：斜坡时间（毫秒）
-  StopTimeS: 3                  # 测试停止时间（秒）
-  LoopCount: 0                  # 循环次数（0表示无限循环）
-  CurrentThreshold: 10.0        # 电流阈值（A），超过则停止测试
-  TorqueThreshold: 80.0         # 转矩阈值（%额定转矩），超过则停止测试
-  TemperatureThreshold: 70.0    # 温度阈值（℃），超过则停止测试
-  VoltageMinThreshold: 20.0     # 最低电压阈值（V），低于则停止测试
-  VoltageMaxThreshold: 60.0     # 最高电压阈值（V），高于则停止测试
-  CollectionTimeS: 60           # 数据采集时间（秒）
-  ModbusEnabled: false          # 是否启用Modbus记录
-  ModbusSlaveId: 1              # Modbus从站ID
-  ModbusRecordRegisters: []     # Modbus记录寄存器列表
+  Mode: Velocity
+  VelocityRpm: 100
+  ForwardMs: 2000
+  ReverseMs: 2000
+  VelStopMs: 500
+  PositionA: 10000
+  PositionB: -10000
+  PositionWindow: 50
+  ProfileVelocity: 500
+  AccelMs: 200
+  DecelMs: 200
+  TargetTorque: 500
+  TorqueMaxSpeed: 1000
+  TorqueRampMs: 200
+  StopTimeS: 3
+  LoopCount: 0
+  CurrentThreshold: 10.0
+  TorqueThreshold: 80.0
+  TemperatureThreshold: 70.0
+  VoltageMinThreshold: 20.0
+  VoltageMaxThreshold: 60.0
+  CollectionTimeS: 60
+  ModbusEnabled: false
+  ModbusSlaveId: 1
+  ModbusRecordRegisters: []
+  DynamometerEnabled: false
+  SensorEnabled: false
+  DynamometerSlaveId: 1
+  SensorSlaveId: 2
+  DynamometerTorqueRegister: 7680
+  SensorStartRegister: 0
+  SensorRegisterCount: 6
 
-# UI界面配置
+# UI settings
 Ui:
-  ChartMaxPoints: 600         # 图表最大数据点数
-  LogMaxLines: 10000          # 日志最大行数
-  ChartSampleIntervalMs: 50   # 图表采样间隔（毫秒）
+  ChartMaxPoints: 600
+  LogMaxLines: 10000
+  ChartSampleIntervalMs: 50
 
-# 电机控制配置
+# Motor control settings
 MotorControl:
-  TargetVelocity: 100       # 目标速度（rpm）
-  VelAccelMs: 200           # 速度加速时间（毫秒）
-  VelDecelMs: 200           # 速度减速时间（毫秒）
-  VelCycleForwardMs: 2000   # 速度循环正转时间（毫秒）
-  VelCycleReverseMs: 2000   # 速度循环反转时间（毫秒）
-  VelCycleStopMs: 500       # 速度循环停止时间（毫秒）
-  VelCycleLoops: 0          # 速度循环次数（0表示无限循环）
-  PositionA: 10000          # 位置A（脉冲）
-  PositionB: -10000         # 位置B（脉冲）
-  PositionWindow: 50        # 到位窗口（脉冲）
-  LoopCount: 0              # 位置循环次数（0表示无限循环）
-  ProfileVelocity: 500      # 位置运动速度（rpm）
-  CycleAccelMs: 200         # 位置循环加速时间（毫秒）
-  CycleDecelMs: 200         # 位置循环减速时间（毫秒）
-  HomingParam2034: 0        # 回零参数（对象0x2034）
-  HomingTimeout: 30         # 回零超时时间（秒）
-  TargetTorque: 500         # 目标转矩（千分之额定转矩）
-  MaxSpeedRpm: 1000         # 转矩模式最大速度（rpm）
-  TorqueAccelMs: 200        # 转矩加速时间（毫秒）
+  TargetVelocity: 100
+  VelAccelMs: 200
+  VelDecelMs: 200
+  VelCycleForwardMs: 2000
+  VelCycleReverseMs: 2000
+  VelCycleStopMs: 500
+  VelCycleLoops: 0
+  PositionA: 10000
+  PositionB: -10000
+  PositionWindow: 50
+  LoopCount: 0
+  ProfileVelocity: 500
+  CycleAccelMs: 200
+  CycleDecelMs: 200
+  HomingParam2034: 0
+  HomingTimeout: 30
+  TargetTorque: 500
+  MaxSpeedRpm: 1000
+  TorqueAccelMs: 200
 
-# 电源循环测试配置
+# Power cycle settings
 PowerCycle:
-  ModbusPortName: COM2      # Modbus串口名称
-  ModbusBaudRate: 9600      # Modbus波特率
-  ModbusParity: None        # Modbus校验位：None, Odd, Even
-  ModbusDataBits: 8         # Modbus数据位
-  ModbusStopBits: 1         # Modbus停止位
-  ModbusTimeoutMs: 1000     # Modbus超时时间（毫秒）
-  PowerOffCommand: "01 06 00 00 00 00 89 CA"  # 断电命令（十六进制字符串）
-  PowerOnCommand: "01 06 00 00 00 01 48 0A"   # 上电命令（十六进制字符串）
-  PowerOffDelayS: 5         # 断电延迟时间（秒）
-  LoopCount: 10             # 循环次数
-  VelocityRpm: 100          # 速度模式：运行速度（rpm）
-  VelocityAccelMs: 200      # 速度模式：加速时间（毫秒）
-  VelocityDecelMs: 200      # 速度模式：减速时间（毫秒）
-  RunDurationMs: 3000       # 速度模式：运行持续时间（毫秒）
-  PositionVelocity: 100     # 位置模式：运动速度（rpm）
-  PositionAccelMs: 200      # 位置模式：加速时间（毫秒）
-  PositionDecelMs: 200      # 位置模式：减速时间（毫秒）
-  AfterEnableDelayMs: 500   # 使能后延迟时间（毫秒）
-  AfterDisableDelayMs: 500  # 去使能后延迟时间（毫秒）
+  ModbusPortName: COM2
+  ModbusBaudRate: 9600
+  ModbusParity: None
+  ModbusDataBits: 8
+  ModbusStopBits: 1
+  ModbusTimeoutMs: 1000
+  PowerOffCommand: "01 06 00 00 00 00 89 CA"
+  PowerOnCommand: "01 06 00 00 00 01 48 0A"
+  PowerOffDelayS: 5
+  LoopCount: 10
+  VelocityRpm: 100
+  VelocityAccelMs: 200
+  VelocityDecelMs: 200
+  RunDurationMs: 3000
+  PositionVelocity: 100
+  PositionAccelMs: 200
+  PositionDecelMs: 200
+  AfterEnableDelayMs: 500
+  AfterDisableDelayMs: 500
 
-# 多节点联动配置
+# Multi-node linkage settings
 MultiNodeLinkage:
-  JogVelocity: 100          # 点动速度（rpm）
-  PositionTolerance: 100    # 位置到位精度（脉冲）
-  PositionVelocity: 500     # 位置序列运动速度（rpm）
-  PositionAccelMs: 100      # 位置序列加速时间（毫秒）
-  PositionDecelMs: 100      # 位置序列减速时间（毫秒）
+  JogVelocity: 100
+  PositionTolerance: 100
+  PositionVelocity: 500
+  PositionAccelMs: 100
+  PositionDecelMs: 100
 
-# 协议时序配置
+# Protocol timing settings
 ProtocolTimings:
-  TestSequencePollingMs: 200      # 测试序列轮询间隔（毫秒）
-  VelocityZeroThresholdRpm: 5     # 速度归零阈值（rpm）
-  VelocityZeroTimeoutMs: 5000     # 速度归零超时（毫秒）
-  VelocityZeroPollingMs: 50       # 速度归零轮询间隔（毫秒）
-  PositionArrivalPollingMs: 20    # 位置到位检测轮询间隔（毫秒）
+  TestSequencePollingMs: 200
+  VelocityZeroThresholdRpm: 5
+  VelocityZeroTimeoutMs: 5000
+  VelocityZeroPollingMs: 50
+  PositionArrivalPollingMs: 20

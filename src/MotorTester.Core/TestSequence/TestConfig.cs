@@ -90,4 +90,25 @@ public class TestConfig
 
     /// <summary>采集时同步读取并记录到 CSV 的寄存器地址列表</summary>
     public List<ushort> ModbusRecordRegisters { get; set; } = [];
+
+    /// <summary>是否启用测功机（从站1，写寄存器）</summary>
+    public bool DynamometerEnabled { get; set; } = false;
+
+    /// <summary>是否启用扭矩传感器（从站2，读寄存器）</summary>
+    public bool SensorEnabled { get; set; } = false;
+
+    /// <summary>测功机从站 ID</summary>
+    public byte DynamometerSlaveId { get; set; } = 1;
+
+    /// <summary>扭矩传感器从站 ID</summary>
+    public byte SensorSlaveId { get; set; } = 2;
+
+    /// <summary>测功机扭矩设定寄存器地址（默认 0x1E00）</summary>
+    public ushort DynamometerTorqueRegister { get; set; } = 0x1E00;
+
+    /// <summary>扭矩传感器读取起始寄存器地址（默认 0x0000）</summary>
+    public ushort SensorStartRegister { get; set; } = 0x0000;
+
+    /// <summary>扭矩传感器读取寄存器数量（默认 6）</summary>
+    public ushort SensorRegisterCount { get; set; } = 6;
 }

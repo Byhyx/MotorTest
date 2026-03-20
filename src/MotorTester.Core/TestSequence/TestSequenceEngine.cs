@@ -43,6 +43,8 @@ public sealed class TestSequenceEngine : IDisposable
     private string _currentLoadDesc = "";
     // 最近一次 Modbus 轮询值
     private ushort[]? _latestModbusValues;
+    // 最近一次扭矩传感器解析值
+    private TorqueSensorTelemetry? _latestSensorTelemetry;
 
     // 防抖：记录各报警类型上次触发时间，同类型 30s 内不重复触发
     private static readonly TimeSpan AlarmCooldown = TimeSpan.FromSeconds(30);
@@ -88,13 +90,16 @@ public sealed class TestSequenceEngine : IDisposable
         _currentVelocityCmd = null;
         _currentPositionCmd = null;
         _currentTorqueCmd = null;
+        _latestModbusValues = null;
+        _latestSensorTelemetry = null;
         _lastAlarmTime.Clear();
 
         // 只有设置了记录文件路径时才打开记录器
         if (!string.IsNullOrWhiteSpace(config.RecordFilePath))
         {
             var recRegs = config.ModbusEnabled ? config.ModbusRecordRegisters : null;
-            _recorder.Open(config.RecordFilePath, config.Mode, recRegs);
+            _recorder.Open(config.RecordFilePath, config.Mode, recRegs,
+                config.ModbusEnabled && config.SensorEnabled);
         }
 
         _task = RunAsync(config, _cts.Token);
@@ -143,7 +148,7 @@ public sealed class TestSequenceEngine : IDisposable
             }
 
             // 带载序列模式：按步骤驱动，每步设定负载并运行指定时间
-            if (config.ModbusEnabled && _modbus is not null && config.LoadSteps.Count > 0)
+            if (config.ModbusEnabled && config.DynamometerEnabled && _modbus is not null && config.LoadSteps.Count > 0)
             {
                 await RunLoadSequenceAsync(config, ct);
             }
@@ -224,7 +229,7 @@ public sealed class TestSequenceEngine : IDisposable
             // 写 Modbus 寄存器设定负载
             try
             {
-                await _modbus!.WriteRegisterAsync(config.ModbusSlaveId, step.Register, step.Value, ct);
+                await _modbus!.WriteRegisterAsync(config.DynamometerSlaveId, step.Register, step.Value, ct);
             }
             catch (Exception ex)
             {
@@ -250,22 +255,11 @@ public sealed class TestSequenceEngine : IDisposable
                 var now = DateTime.Now;
                 if (_recorder.IsOpen && now - lastCollect >= collectInterval)
                 {
-                    // 采集时同步读取 Modbus 记录寄存器
-                    if (config.ModbusRecordRegisters.Count > 0 && _modbus is not null)
-                    {
-                        try
-                        {
-                            _latestModbusValues = await _modbus.ReadHoldingRegistersAsync(
-                                config.ModbusSlaveId,
-                                config.ModbusRecordRegisters[0],
-                                (ushort)config.ModbusRecordRegisters.Count, ct);
-                        }
-                        catch { _latestModbusValues = null; }
-                    }
+                    await PollPeripheralDataAsync(config, ct);
 
                     _recorder.Record(step.StepIndex, config.Mode.ToString(), _latestData, TotalElapsedS,
                         _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd,
-                        _currentLoadStep, _currentLoadDesc, _latestModbusValues);
+                        _currentLoadStep, _currentLoadDesc, _latestModbusValues, _latestSensorTelemetry);
                     lastCollect = now;
                 }
 
@@ -330,8 +324,10 @@ public sealed class TestSequenceEngine : IDisposable
             var now = DateTime.Now;
             if (_recorder.IsOpen && now - lastCollect >= collectInterval)
             {
+                await PollPeripheralDataAsync(config, ct);
                 _recorder.Record(loop, mode, _latestData, TotalElapsedS,
-                    _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd, 0, "");
+                    _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd, 0, "",
+                    _latestModbusValues, _latestSensorTelemetry);
                 lastCollect = now;
             }
 
@@ -397,8 +393,12 @@ public sealed class TestSequenceEngine : IDisposable
             StateChanged?.Invoke();
 
             if (_recorder.IsOpen)
+            {
+                await PollPeripheralDataAsync(config, ct);
                 _recorder.Record(1, "Torque", _latestData, TotalElapsedS,
-                    _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd, 0, "");
+                    _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd, 0, "",
+                    _latestModbusValues, _latestSensorTelemetry);
+            }
 
             CheckThresholds(config);
             await timer.WaitForNextTickAsync(ct);
@@ -423,8 +423,10 @@ public sealed class TestSequenceEngine : IDisposable
             var now = DateTime.Now;
             if (_recorder.IsOpen && now - lastCollect >= collectInterval)
             {
+                await PollPeripheralDataAsync(config, ct);
                 _recorder.Record(loop, "Position", _latestData, TotalElapsedS,
-                    _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd, 0, "");
+                    _currentVelocityCmd, _currentPositionCmd, _currentTorqueCmd, 0, "",
+                    _latestModbusValues, _latestSensorTelemetry);
                 lastCollect = now;
             }
 
@@ -432,6 +434,57 @@ public sealed class TestSequenceEngine : IDisposable
                 break;
 
             await timer.WaitForNextTickAsync(ct);
+        }
+    }
+
+    private async Task PollPeripheralDataAsync(TestConfig config, CancellationToken ct)
+    {
+        if (!config.ModbusEnabled || _modbus is null)
+        {
+            _latestModbusValues = null;
+            _latestSensorTelemetry = null;
+            return;
+        }
+
+        if (config.SensorEnabled)
+        {
+            try
+            {
+                var registerCount = config.SensorRegisterCount > 0
+                    ? config.SensorRegisterCount
+                    : TorqueSensorRegisterParser.DefaultRegisterCount;
+                var startAddress = config.SensorStartRegister;
+                var vals = await _modbus.ReadHoldingRegistersAsync(config.SensorSlaveId, startAddress, registerCount, ct);
+                _latestSensorTelemetry = TorqueSensorRegisterParser.Parse(vals);
+            }
+            catch
+            {
+                _latestSensorTelemetry = null;
+            }
+        }
+        else
+        {
+            _latestSensorTelemetry = null;
+        }
+
+        if (config.ModbusRecordRegisters.Count > 0)
+        {
+            try
+            {
+                byte recordSlaveId = config.SensorEnabled ? config.SensorSlaveId : config.DynamometerSlaveId;
+                _latestModbusValues = await _modbus.ReadHoldingRegistersAsync(
+                    recordSlaveId,
+                    config.ModbusRecordRegisters[0],
+                    (ushort)config.ModbusRecordRegisters.Count, ct);
+            }
+            catch
+            {
+                _latestModbusValues = null;
+            }
+        }
+        else
+        {
+            _latestModbusValues = null;
         }
     }
 

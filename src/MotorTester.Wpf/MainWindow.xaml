@@ -118,7 +118,7 @@
                                 <TabItem Header="耐久测试">
                                     <views:TestSequenceView DataContext="{Binding TestSequence}"/>
                                 </TabItem>
-                                <TabItem Header="测功机设置">
+                                <TabItem Header="外设设置">
                                     <views:ModbusView DataContext="{Binding Modbus}"/>
                                 </TabItem>
                                 <TabItem Header="上下电测试">

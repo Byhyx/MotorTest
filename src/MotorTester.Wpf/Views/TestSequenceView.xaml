@@ -272,10 +272,10 @@
                     </StackPanel>
                 </GroupBox>
 
-                <!-- Modbus 带载 -->
-                <GroupBox Header="Modbus 带载序列">
+                <!-- 外设联动 -->
+                <GroupBox Header="外设联动">
                     <StackPanel>
-                        <CheckBox Content="启用 Modbus 带载序列（需先在 Modbus 页面连接设备并加载 CSV）"
+                        <CheckBox Content="启用外设联动（测功机/扭矩传感器，需先在外设设置页完成配置）"
                                   IsChecked="{Binding ModbusVm.IsModbusEnabled}"
                                   IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
                                   Margin="0,0,0,4"/>

@@ -69,6 +69,13 @@ public class TestSequenceSettings
     public bool ModbusEnabled { get; set; } = false;
     public byte ModbusSlaveId { get; set; } = 1;
     public List<ushort> ModbusRecordRegisters { get; set; } = [];
+    public bool DynamometerEnabled { get; set; } = false;
+    public bool SensorEnabled { get; set; } = false;
+    public byte DynamometerSlaveId { get; set; } = 1;
+    public byte SensorSlaveId { get; set; } = 2;
+    public ushort DynamometerTorqueRegister { get; set; } = 0x1E00;
+    public ushort SensorStartRegister { get; set; } = 0x0000;
+    public ushort SensorRegisterCount { get; set; } = 6;
 }
 
 public class UiSettings

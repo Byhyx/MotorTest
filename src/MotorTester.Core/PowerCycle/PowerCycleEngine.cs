@@ -12,6 +12,19 @@ public enum PowerCycleState
     Completed, Error
 }
 
+public sealed class PowerCycleStepTimeoutException : TimeoutException
+{
+    public string StepName { get; }
+    public TimeSpan Timeout { get; }
+
+    public PowerCycleStepTimeoutException(string stepName, TimeSpan timeout)
+        : base($"{stepName} 超时（{timeout.TotalSeconds:F0} 秒）")
+    {
+        StepName = stepName;
+        Timeout = timeout;
+    }
+}
+
 public class PowerCycleEngine : IDisposable
 {
     private readonly IMotorControllerFactory _motorFactory;
@@ -37,6 +50,7 @@ public class PowerCycleEngine : IDisposable
 
     public event Action?         StateChanged;
     public event Action<string>? LogMessage;
+    public event Action<string>? TimeoutAborted;
     public event Action<string, Dictionary<string, (double Max, double Min)>>? Completed;
 
     public PowerCycleEngine(IMotorControllerFactory motorFactory, ICanOpenRouter router, IModbusClient modbus, ICanBus canBus, ISdoClient sdo)
@@ -79,9 +93,11 @@ public class PowerCycleEngine : IDisposable
 
                 // 1. 等待心跳并检查是否需要激活
                 SetState(PowerCycleState.WaitingHeartbeat, $"第 {loop + 1} 次 — 等待节点 0x{cfg.NodeId:X2} 心跳...");
-                using var hbCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                hbCts.CancelAfter(TimeSpan.FromSeconds(30));
-                var heartbeatData = await WaitHeartbeatAsync(cfg.NodeId, hbCts.Token);
+                var heartbeatData = await WaitWithTimeoutAsync(
+                    token => WaitHeartbeatAsync(cfg.NodeId, token),
+                    TimeSpan.FromSeconds(30),
+                    "等待节点心跳",
+                    ct);
 
                 // 如果心跳数据全为0，发送激活指令并等待0x7F
                 if (IsAllZero(heartbeatData))
@@ -89,9 +105,11 @@ public class PowerCycleEngine : IDisposable
                     Log("检测到心跳全0，发送激活指令...");
                     _canBus.Send(new CanFrame(cfg.NodeId, new byte[] { 0x10, 0x10 }));
                     await Task.Delay(200, ct);
-                    using var activeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    activeCts.CancelAfter(TimeSpan.FromSeconds(30));
-                    await WaitHeartbeat7FAsync(cfg.NodeId, activeCts.Token);
+                    await WaitWithTimeoutAsync(
+                        token => WaitHeartbeat7FAsync(cfg.NodeId, token),
+                        TimeSpan.FromSeconds(30),
+                        "等待激活后心跳 0x7F",
+                        ct);
                     Log("激活成功，心跳 0x7F");
                 }
                 else
@@ -115,9 +133,11 @@ public class PowerCycleEngine : IDisposable
 
                 // 3. 等待第一次 TPDO 数据
                 SetState(PowerCycleState.WaitingTpdoData, "等待 TPDO 数据...");
-                using var tpdoCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                tpdoCts.CancelAfter(TimeSpan.FromSeconds(30));
-                await WaitTpdoDataAsync(tpdoCts.Token);
+                await WaitWithTimeoutAsync(
+                    WaitTpdoDataAsync,
+                    TimeSpan.FromSeconds(30),
+                    "等待 TPDO 数据",
+                    ct);
 
                 // 4. 使能
                 SetState(PowerCycleState.EnablingMotor, "使能电机...");
@@ -125,9 +145,11 @@ public class PowerCycleEngine : IDisposable
 
                 // 5. 等待状态字为 OperationEnabled
                 SetState(PowerCycleState.WaitingEnableConfirm, "等待使能确认...");
-                using var enCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                enCts.CancelAfter(TimeSpan.FromSeconds(30));
-                await WaitMotorStateAsync(Cia402State.OperationEnabled, enCts.Token);
+                await WaitWithTimeoutAsync(
+                    token => WaitMotorStateAsync(Cia402State.OperationEnabled, token),
+                    TimeSpan.FromSeconds(30),
+                    "等待使能确认",
+                    ct);
                 Log("使能成功");
 
                 // 6. 使能后延时
@@ -166,7 +188,11 @@ public class PowerCycleEngine : IDisposable
                         await _motor.WriteControlWordAsync(cw1, ct);
                         await _motor.SetPositionAsync(cfg.TargetPosition, ct);
                         await _motor.WriteControlWordAsync(cw2, ct);
-                        await WaitPositionReachedAsync(cfg.NodeId, cfg.TargetPosition, 0x3001, cfg.PositionWindow, 30000, ct);
+                        await WaitWithTimeoutAsync(
+                            token => WaitPositionReachedAsync(cfg.NodeId, cfg.TargetPosition, 0x3001, cfg.PositionWindow, token),
+                            TimeSpan.FromSeconds(30),
+                            "等待相对位置到位",
+                            ct);
                     }
                     else
                     {
@@ -178,7 +204,11 @@ public class PowerCycleEngine : IDisposable
                         await _motor.WriteControlWordAsync(cw1, ct);
                         await _motor.SetPositionAsync(pos, ct);
                         await _motor.WriteControlWordAsync(cw2, ct);
-                        await WaitPositionReachedAsync(cfg.NodeId, pos, 0x6064, cfg.PositionWindow, 30000, ct);
+                        await WaitWithTimeoutAsync(
+                            token => WaitPositionReachedAsync(cfg.NodeId, pos, 0x6064, cfg.PositionWindow, token),
+                            TimeSpan.FromSeconds(30),
+                            "等待绝对位置到位",
+                            ct);
                     }
                 }
 
@@ -189,9 +219,11 @@ public class PowerCycleEngine : IDisposable
 
                 // 10. 等待状态字为非使能（SwitchOnDisabled 或 ReadyToSwitchOn）
                 SetState(PowerCycleState.WaitingDisableConfirm, "等待下使能确认...");
-                using var disCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                disCts.CancelAfter(TimeSpan.FromSeconds(30));
-                await WaitMotorDisabledAsync(disCts.Token);
+                await WaitWithTimeoutAsync(
+                    WaitMotorDisabledAsync,
+                    TimeSpan.FromSeconds(30),
+                    "等待下使能确认",
+                    ct);
                 Log("下使能成功");
 
                 // 11. 下使能后延时
@@ -255,6 +287,14 @@ public class PowerCycleEngine : IDisposable
                 ? CalcDiff(cfg.CompareFields)
                 : [];
             Completed?.Invoke(cfg.RecordFilePath, diffs);
+        }
+        catch (PowerCycleStepTimeoutException ex)
+        {
+            var message = $"等待超时：{ex.Message}，中止测试流程";
+            Log(message);
+            SetState(PowerCycleState.Error, message);
+            TimeoutAborted?.Invoke(message);
+            Completed?.Invoke("", []);
         }
         catch (OperationCanceledException)
         {
@@ -380,15 +420,13 @@ public class PowerCycleEngine : IDisposable
         return tcs.Task;
     }
 
-    private async Task WaitPositionReachedAsync(byte nodeId, int targetPos, ushort objIndex, int window, int timeoutMs, CancellationToken ct)
+    private async Task WaitPositionReachedAsync(byte nodeId, int targetPos, ushort objIndex, int window, CancellationToken ct)
     {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(timeoutMs);
-        while (!cts.Token.IsCancellationRequested)
+        while (!ct.IsCancellationRequested)
         {
             try
             {
-                var result = await _sdo.ReadAsync(nodeId, new OdAddress(objIndex, 0), cts.Token);
+                var result = await _sdo.ReadAsync(nodeId, new OdAddress(objIndex, 0), ct);
                 if (result.Success && result.Data.Length >= 4)
                 {
                     int currentPos = BitConverter.ToInt32(result.Data, 0);
@@ -397,7 +435,46 @@ public class PowerCycleEngine : IDisposable
                 }
             }
             catch { }
-            await Task.Delay(50, cts.Token);
+
+            await Task.Delay(50, ct);
+        }
+    }
+
+    private static async Task WaitWithTimeoutAsync(
+        Func<CancellationToken, Task> action,
+        TimeSpan timeout,
+        string stepName,
+        CancellationToken externalToken)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+        cts.CancelAfter(timeout);
+
+        try
+        {
+            await action(cts.Token);
+        }
+        catch (OperationCanceledException) when (!externalToken.IsCancellationRequested && cts.IsCancellationRequested)
+        {
+            throw new PowerCycleStepTimeoutException(stepName, timeout);
+        }
+    }
+
+    private static async Task<T> WaitWithTimeoutAsync<T>(
+        Func<CancellationToken, Task<T>> action,
+        TimeSpan timeout,
+        string stepName,
+        CancellationToken externalToken)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+        cts.CancelAfter(timeout);
+
+        try
+        {
+            return await action(cts.Token);
+        }
+        catch (OperationCanceledException) when (!externalToken.IsCancellationRequested && cts.IsCancellationRequested)
+        {
+            throw new PowerCycleStepTimeoutException(stepName, timeout);
         }
     }
 

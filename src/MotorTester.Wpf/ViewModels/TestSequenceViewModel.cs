@@ -266,10 +266,17 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 VoltageMaxThreshold  = VoltageMaxThreshold,
                 CollectionTimeS   = CollectionTimeS,
                 RecordFilePath    = IsRecordEnabled ? BuildRecordPath() : string.Empty,
-                ModbusEnabled     = _modbusVm.IsModbusEnabled && _modbusVm.LoadSteps.Count > 0,
-                ModbusSlaveId     = _modbusVm.SlaveId,
-                LoadSteps         = _modbusVm.IsModbusEnabled ? [.. _modbusVm.LoadSteps] : [],
+                ModbusEnabled     = _modbusVm.IsModbusEnabled,
+                ModbusSlaveId     = _modbusVm.DynamometerSlaveId,
+                LoadSteps         = _modbusVm.IsDynamometerEnabled ? [.. _modbusVm.LoadSteps] : [],
                 ModbusRecordRegisters = _modbusVm.IsModbusEnabled ? _modbusVm.GetRecordRegisters() : [],
+                DynamometerEnabled = _modbusVm.IsDynamometerEnabled,
+                SensorEnabled = _modbusVm.IsTorqueSensorEnabled,
+                DynamometerSlaveId = _modbusVm.DynamometerSlaveId,
+                SensorSlaveId = _modbusVm.SensorSlaveId,
+                DynamometerTorqueRegister = _modbusVm.DynamometerTorqueRegister,
+                SensorStartRegister = _modbusVm.SensorStartRegister,
+                SensorRegisterCount = _modbusVm.SensorRegisterCount,
             };
 
             _engine = new TestSequenceEngine(_motor, _timings, _modbusVm.IsModbusEnabled ? _modbus : null);
@@ -278,6 +285,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             _engine.Start(config);
 
             IsRunning = true;
+            _modbusVm.SetTestRunning(true);
             HasAlarm = false;
             AlarmText = "";
             StartTestCommand.NotifyCanExecuteChanged();
@@ -287,6 +295,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         }
         catch
         {
+            _modbusVm.SetTestRunning(false);
             ReleaseWriteLease();
             throw;
         }
@@ -301,6 +310,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         {
             ReleaseWriteLease();
             IsRunning = false;
+            _modbusVm.SetTestRunning(false);
             return;
         }
 
@@ -333,7 +343,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 case TestSequenceState.Running:
                     StateText    = "运行中";
                     PhaseProgress = e.PhaseTotalS > 0 ? e.PhaseElapsedS / e.PhaseTotalS : 0;
-                    if (_modbusVm.IsModbusEnabled && e.CompletedLoops >= 0)
+                    if (_modbusVm.IsDynamometerEnabled && e.CompletedLoops >= 0)
                         ProgressText = $"步骤 {e.CompletedLoops + 1}  {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
                     else
                         ProgressText = $"第 {e.CompletedLoops + 1} 次循环  {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
@@ -343,6 +353,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                     PhaseProgress = 0;
                     ProgressText  = "";
                     IsRunning    = false;
+                    _modbusVm.SetTestRunning(false);
                     ReleaseWriteLease();
                     StartTestCommand.NotifyCanExecuteChanged();
                     StopTestCommand.NotifyCanExecuteChanged();
@@ -441,6 +452,17 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         VoltageMinThreshold  = VoltageMinThreshold,
         VoltageMaxThreshold  = VoltageMaxThreshold,
         CollectionTimeS      = CollectionTimeS,
+        ModbusEnabled        = _modbusVm.IsModbusEnabled,
+        ModbusSlaveId        = _modbusVm.DynamometerSlaveId,
+        ModbusRecordRegisters = [.. _modbusVm.GetRecordRegisters()],
+        LoadSteps            = _modbusVm.IsDynamometerEnabled ? [.. _modbusVm.LoadSteps] : [],
+        DynamometerEnabled   = _modbusVm.IsDynamometerEnabled,
+        SensorEnabled        = _modbusVm.IsTorqueSensorEnabled,
+        DynamometerSlaveId   = _modbusVm.DynamometerSlaveId,
+        SensorSlaveId        = _modbusVm.SensorSlaveId,
+        DynamometerTorqueRegister = _modbusVm.DynamometerTorqueRegister,
+        SensorStartRegister  = _modbusVm.SensorStartRegister,
+        SensorRegisterCount  = _modbusVm.SensorRegisterCount,
     };
 
     private void ApplyProfile(TestConfig p)
@@ -467,6 +489,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         VoltageMinThreshold  = p.VoltageMinThreshold;
         VoltageMaxThreshold  = p.VoltageMaxThreshold;
         CollectionTimeS      = p.CollectionTimeS;
+        _modbusVm.ApplyFromTestConfig(p);
     }
 
     private void SaveSettings()
@@ -494,6 +517,16 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         s.VoltageMinThreshold  = VoltageMinThreshold;
         s.VoltageMaxThreshold  = VoltageMaxThreshold;
         s.CollectionTimeS    = CollectionTimeS;
+        s.ModbusEnabled = _modbusVm.IsModbusEnabled;
+        s.ModbusSlaveId = _modbusVm.DynamometerSlaveId;
+        s.ModbusRecordRegisters = [.. _modbusVm.GetRecordRegisters()];
+        s.DynamometerEnabled = _modbusVm.IsDynamometerEnabled;
+        s.SensorEnabled = _modbusVm.IsTorqueSensorEnabled;
+        s.DynamometerSlaveId = _modbusVm.DynamometerSlaveId;
+        s.SensorSlaveId = _modbusVm.SensorSlaveId;
+        s.DynamometerTorqueRegister = _modbusVm.DynamometerTorqueRegister;
+        s.SensorStartRegister = _modbusVm.SensorStartRegister;
+        s.SensorRegisterCount = _modbusVm.SensorRegisterCount;
         _ = _settings.SaveAsync();
     }
 
@@ -531,6 +564,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     {
         if (_motor is not null)
             _motor.StateChanged -= OnMotorStateChangedFromDevice;
+        _modbusVm.SetTestRunning(false);
         ReleaseWriteLease();
         DisposeEngine();
     }

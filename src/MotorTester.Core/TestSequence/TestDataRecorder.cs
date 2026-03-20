@@ -16,11 +16,13 @@ public sealed class TestDataRecorder : IDisposable
     private double _elapsedTimeS;
     private TestMode _mode = TestMode.Velocity;
     private int _modbusColumnCount;
+    private bool _includeSensorColumns;
 
     public bool IsOpen => _writer is not null;
 
     /// <param name="modbusRegisters">轮询的 Modbus 寄存器地址列表，用于生成列头</param>
-    public void Open(string filePath, TestMode mode = TestMode.Velocity, IReadOnlyList<ushort>? modbusRegisters = null)
+    public void Open(string filePath, TestMode mode = TestMode.Velocity, IReadOnlyList<ushort>? modbusRegisters = null,
+        bool includeSensorColumns = false)
     {
         Close();
         var dir = Path.GetDirectoryName(filePath);
@@ -37,11 +39,13 @@ public sealed class TestDataRecorder : IDisposable
         };
 
         _modbusColumnCount = modbusRegisters?.Count ?? 0;
+        _includeSensorColumns = includeSensorColumns;
         string modbusHeader = _modbusColumnCount > 0
             ? "," + string.Join(",", modbusRegisters!.Select(r => $"MB_0x{r:X4}"))
             : "";
+        string sensorHeader = _includeSensorColumns ? ",SensorTorque,SensorSpeed,SensorPower" : "";
 
-        _writer.WriteLine($"序号,时间,速度,用户位置,转矩,电流,{cmdHeader},母线电压,第二编码器,线圈温度,模块温度,错误码,已运行时间,负载步骤,负载描述{modbusHeader}");
+        _writer.WriteLine($"序号,时间,速度,用户位置,转矩,电流,{cmdHeader},母线电压,第二编码器,线圈温度,模块温度,错误码,已运行时间,负载步骤,负载描述{modbusHeader}{sensorHeader}");
         _recordIndex = 0;
         _elapsedTimeS = 0;
         _mode = mode;
@@ -49,7 +53,7 @@ public sealed class TestDataRecorder : IDisposable
 
     public void Record(int loop, string phase, MotorRealtimeData data, double elapsedTimeS,
         int? velocityCmd = null, int? positionCmd = null, int? torqueCmd = null,
-        int loadStep = 0, string loadDesc = "", ushort[]? modbusValues = null)
+        int loadStep = 0, string loadDesc = "", ushort[]? modbusValues = null, TorqueSensorTelemetry? sensorTelemetry = null)
     {
         if (_writer is null) return;
 
@@ -70,13 +74,22 @@ public sealed class TestDataRecorder : IDisposable
         else if (_modbusColumnCount > 0)
             modbusColumns = new string(',', _modbusColumnCount);
 
+        string sensorColumns = "";
+        if (_includeSensorColumns)
+        {
+            sensorColumns = sensorTelemetry is null
+                ? ",,,"
+                : string.Create(CultureInfo.InvariantCulture,
+                    $",{sensorTelemetry.Torque:F3},{sensorTelemetry.Speed:F3},{sensorTelemetry.Power:F3}");
+        }
+
         _writer.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"{_recordIndex},{data.Timestamp:yyyy-MM-dd HH:mm:ss.fff}," +
             $"{data.ActualVelocity},{data.UserPosition},{data.ActualTorque},{data.ActualCurrent * 0.1:F1}," +
             $"{cmdValue}," +
             $"{data.BusVoltage},{data.Encoder2Position}," +
             $"{data.CoilTemperature},{data.ModuleTemperature}," +
-            $"{data.AlarmCode},{elapsedTimeS:F1},{loadStep},{loadDesc}{modbusColumns}"));
+            $"{data.AlarmCode},{elapsedTimeS:F1},{loadStep},{loadDesc}{modbusColumns}{sensorColumns}"));
 
         if (_recordIndex % 5 == 0)
             _writer.Flush();

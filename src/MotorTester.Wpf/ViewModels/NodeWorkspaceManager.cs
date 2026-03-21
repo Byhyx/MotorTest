@@ -6,7 +6,7 @@ using MotorTester.Core.Mileage;
 using MotorTester.Core.Parameters;
 using MotorTester.Core.Protocols;
 using MotorTester.Core.Settings;
-using MotorTester.Infrastructure.Modbus;
+
 using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
@@ -187,13 +187,12 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
 
-        var modbusClient = new ModbusRtuClient();
-        var modbusVm = new ModbusViewModel(modbusClient, _dispatcher, _settings);
+        var modbusVm = new ModbusViewModel(_modbus, _dispatcher, _settings);
         var testSequence = new TestSequenceViewModel(
             _factory,
             _settings,
             _dispatcher,
-            modbusClient,
+            _modbus,
             modbusVm,
             _broker,
             _timings);

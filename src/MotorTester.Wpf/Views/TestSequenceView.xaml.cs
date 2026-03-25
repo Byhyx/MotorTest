@@ -84,4 +84,16 @@ public partial class TestSequenceView : UserControl
         if (dlg.ShowDialog() == true)
             Vm?.ImportConfigCommand.Execute(dlg.FileName);
     }
+
+    private void BrowseLoadSequence_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title  = "选择负载序列 CSV 文件",
+            Filter = "CSV 文件 (*.csv)|*.csv|所有文件 (*.*)|*.*"
+        };
+
+        if (dlg.ShowDialog() == true && Vm is { } vm)
+            vm.ModbusVm.LoadSequenceFileCommand.Execute(dlg.FileName);
+    }
 }

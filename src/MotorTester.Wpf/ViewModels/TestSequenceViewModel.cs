@@ -16,6 +16,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private readonly ISettingsService        _settings;
     private readonly IUiDispatcher           _dispatcher;
     private readonly IModbusClient           _modbus;
+    private readonly ITorqueSensorReader     _torqueSensorReader;
     private readonly ModbusViewModel         _modbusVm;
     private readonly INodeCommandBroker      _broker;
     private readonly ProtocolTimings         _timings;
@@ -91,6 +92,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         ISettingsService settings,
         IUiDispatcher dispatcher,
         IModbusClient modbus,
+        ITorqueSensorReader torqueSensorReader,
         ModbusViewModel modbusVm,
         INodeCommandBroker broker,
         ProtocolTimings timings)
@@ -99,6 +101,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _settings   = settings;
         _dispatcher = dispatcher;
         _modbus     = modbus;
+        _torqueSensorReader = torqueSensorReader;
         _modbusVm   = modbusVm;
         _broker     = broker;
         _timings    = timings;
@@ -275,11 +278,15 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 DynamometerSlaveId = _modbusVm.DynamometerSlaveId,
                 SensorSlaveId = _modbusVm.SensorSlaveId,
                 DynamometerTorqueRegister = _modbusVm.DynamometerTorqueRegister,
-                SensorStartRegister = _modbusVm.SensorStartRegister,
-                SensorRegisterCount = _modbusVm.SensorRegisterCount,
+                SensorStartRegister = TorqueSensorRegisterParser.DefaultStartAddress,
+                SensorRegisterCount = TorqueSensorRegisterParser.DefaultRegisterCount,
             };
 
-            _engine = new TestSequenceEngine(_motor, _timings, _modbusVm.IsModbusEnabled ? _modbus : null);
+            _engine = new TestSequenceEngine(
+                _motor,
+                _timings,
+                _modbusVm.IsModbusEnabled ? _modbus : null,
+                _modbusVm.IsTorqueSensorEnabled ? _torqueSensorReader : null);
             _engine.StateChanged += OnEngineStateChanged;
             _engine.ThresholdExceeded += OnThresholdExceeded;
             _engine.Start(config);
@@ -461,8 +468,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         DynamometerSlaveId   = _modbusVm.DynamometerSlaveId,
         SensorSlaveId        = _modbusVm.SensorSlaveId,
         DynamometerTorqueRegister = _modbusVm.DynamometerTorqueRegister,
-        SensorStartRegister  = _modbusVm.SensorStartRegister,
-        SensorRegisterCount  = _modbusVm.SensorRegisterCount,
+        SensorStartRegister  = TorqueSensorRegisterParser.DefaultStartAddress,
+        SensorRegisterCount  = TorqueSensorRegisterParser.DefaultRegisterCount,
     };
 
     private void ApplyProfile(TestConfig p)
@@ -517,16 +524,6 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         s.VoltageMinThreshold  = VoltageMinThreshold;
         s.VoltageMaxThreshold  = VoltageMaxThreshold;
         s.CollectionTimeS    = CollectionTimeS;
-        s.ModbusEnabled = _modbusVm.IsModbusEnabled;
-        s.ModbusSlaveId = _modbusVm.DynamometerSlaveId;
-        s.ModbusRecordRegisters = [.. _modbusVm.GetRecordRegisters()];
-        s.DynamometerEnabled = _modbusVm.IsDynamometerEnabled;
-        s.SensorEnabled = _modbusVm.IsTorqueSensorEnabled;
-        s.DynamometerSlaveId = _modbusVm.DynamometerSlaveId;
-        s.SensorSlaveId = _modbusVm.SensorSlaveId;
-        s.DynamometerTorqueRegister = _modbusVm.DynamometerTorqueRegister;
-        s.SensorStartRegister = _modbusVm.SensorStartRegister;
-        s.SensorRegisterCount = _modbusVm.SensorRegisterCount;
         _ = _settings.SaveAsync();
     }
 

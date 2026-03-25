@@ -1,6 +1,6 @@
-namespace MotorTester.Core.TestSequence;
+using MotorTester.Core.Abstractions;
 
-public sealed record TorqueSensorTelemetry(double Torque, double Speed, double Power);
+namespace MotorTester.Core.TestSequence;
 
 public static class TorqueSensorRegisterParser
 {
@@ -8,12 +8,12 @@ public static class TorqueSensorRegisterParser
     public const ushort DefaultRegisterCount = 6;
     public const ushort DefaultTorqueSetRegister = 0x1E00;
 
-    public static TorqueSensorTelemetry Parse(IReadOnlyList<ushort> registers)
+    public static TorqueSensorReading Parse(IReadOnlyList<ushort> registers)
     {
         if (registers.Count < DefaultRegisterCount)
             throw new ArgumentException($"Expected at least {DefaultRegisterCount} registers, got {registers.Count}.");
 
-        return new TorqueSensorTelemetry(
+        return new TorqueSensorReading(
             ToEngineeringValue(registers[0], registers[1]),
             ToEngineeringValue(registers[2], registers[3]),
             ToEngineeringValue(registers[4], registers[5]));

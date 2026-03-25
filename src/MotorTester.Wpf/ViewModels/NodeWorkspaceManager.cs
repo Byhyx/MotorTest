@@ -26,6 +26,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     private readonly ISdoClient _sdo;
     private readonly INmtService _nmt;
     private readonly IModbusClient _modbus;
+    private readonly ITorqueSensorReader _torqueSensorReader;
     private readonly ProtocolTimings _timings;
     private readonly ILogger<NodeWorkspaceManager> _logger;
 
@@ -47,6 +48,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         ISdoClient sdo,
         INmtService nmt,
         IModbusClient modbus,
+        ITorqueSensorReader torqueSensorReader,
         ProtocolTimings timings,
         ILogger<NodeWorkspaceManager> logger)
     {
@@ -63,6 +65,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         _sdo = sdo;
         _nmt = nmt;
         _modbus = modbus;
+        _torqueSensorReader = torqueSensorReader;
         _timings = timings;
         _logger = logger;
     }
@@ -183,16 +186,18 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
 
     private NodeWorkspaceViewModel Create(byte nodeId)
     {
-        var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _settings, _nmt, _timings);
+        var torqueSensorMonitor = new TorqueSensorRealtimeMonitor(_torqueSensorReader, _modbus, _dispatcher);
+        var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _settings, _nmt, _timings, torqueSensorMonitor);
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
 
-        var modbusVm = new ModbusViewModel(_modbus, _dispatcher, _settings);
+        var modbusVm = new ModbusViewModel(_modbus, _dispatcher, torqueSensorMonitor);
         var testSequence = new TestSequenceViewModel(
             _factory,
             _settings,
             _dispatcher,
             _modbus,
+            _torqueSensorReader,
             modbusVm,
             _broker,
             _timings);

@@ -53,7 +53,7 @@ public sealed class TestDataRecorder : IDisposable
 
     public void Record(int loop, string phase, MotorRealtimeData data, double elapsedTimeS,
         int? velocityCmd = null, int? positionCmd = null, int? torqueCmd = null,
-        int loadStep = 0, string loadDesc = "", ushort[]? modbusValues = null, TorqueSensorTelemetry? sensorTelemetry = null)
+        int loadStep = 0, string loadDesc = "", ushort[]? modbusValues = null, TorqueSensorReading? sensorTelemetry = null)
     {
         if (_writer is null) return;
 
@@ -80,7 +80,7 @@ public sealed class TestDataRecorder : IDisposable
             sensorColumns = sensorTelemetry is null
                 ? ",,,"
                 : string.Create(CultureInfo.InvariantCulture,
-                    $",{sensorTelemetry.Torque:F3},{sensorTelemetry.Speed:F3},{sensorTelemetry.Power:F3}");
+                    $",{sensorTelemetry.Value.Torque:F3},{sensorTelemetry.Value.Speed:F3},{sensorTelemetry.Value.Power:F3}");
         }
 
         _writer.WriteLine(string.Create(CultureInfo.InvariantCulture,

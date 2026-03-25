@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Configuration;
 using MotorTester.Core.Protocols;
@@ -13,22 +13,23 @@ public enum TestSequenceState
 }
 
 /// <summary>
-/// 耐久测试序列引擎
-/// - 支持速度模式（正反转循环）、位置模式（往复运动）、力矩模式
-/// - 阈值监测：电流、转矩、温度超限时触发事件
-/// - 数据采集：在指定时间内记录详细数据到 CSV
+/// 鑰愪箙娴嬭瘯搴忓垪寮曟搸
+/// - 鏀寔閫熷害妯″紡锛堟鍙嶈浆寰幆锛夈€佷綅缃ā寮忥紙寰€澶嶈繍鍔級銆佸姏鐭╂ā寮?
+/// - 闃堝€肩洃娴嬶細鐢垫祦銆佽浆鐭┿€佹俯搴﹁秴闄愭椂瑙﹀彂浜嬩欢
+/// - 鏁版嵁閲囬泦锛氬湪鎸囧畾鏃堕棿鍐呰褰曡缁嗘暟鎹埌 CSV
 /// </summary>
 public sealed class TestSequenceEngine : IDisposable
 {
     private readonly IMotorController _motor;
     private readonly IModbusClient?   _modbus;
+    private readonly ITorqueSensorReader? _torqueSensorReader;
     private readonly ProtocolTimings  _timings;
     private readonly TestDataRecorder _recorder = new();
     private MotorRealtimeData _latestData = MotorRealtimeData.Empty;
 
     private CancellationTokenSource? _cts;
     private Task _task = Task.CompletedTask;
-    private int _startFlag; // 0=空闲, 1=运行中
+    private int _startFlag; // 0=绌洪棽, 1=杩愯涓?
 
     private VelocityCycleEngine? _velocityEngine;
     private PositionCycleEngine? _positionEngine;
@@ -38,15 +39,15 @@ public sealed class TestSequenceEngine : IDisposable
     private int? _currentPositionCmd;
     private int? _currentTorqueCmd;
 
-    // 当前负载步骤信息（供记录器使用）
-    private int    _currentLoadStep;
+    // Current load-step metadata (used by recorder).
+    private int _currentLoadStep;
     private string _currentLoadDesc = "";
-    // 最近一次 Modbus 轮询值
+    // Latest Modbus polling values.
     private ushort[]? _latestModbusValues;
-    // 最近一次扭矩传感器解析值
-    private TorqueSensorTelemetry? _latestSensorTelemetry;
+    // Latest torque-sensor telemetry values.
+    private TorqueSensorReading? _latestSensorTelemetry;
 
-    // 防抖：记录各报警类型上次触发时间，同类型 30s 内不重复触发
+    // Debounce alarm notifications: same type triggers at most once per 30s.
     private static readonly TimeSpan AlarmCooldown = TimeSpan.FromSeconds(30);
     private readonly Dictionary<string, DateTime> _lastAlarmTime = new();
 
@@ -58,17 +59,22 @@ public sealed class TestSequenceEngine : IDisposable
     public bool HasThresholdAlarm { get; private set; }
     public ThresholdAlarm? LastAlarm { get; private set; }
 
-    /// <summary>状态/进度变化通知（后台线程触发，需自行 Dispatch 到 UI）</summary>
+    /// <summary>鐘舵€?杩涘害鍙樺寲閫氱煡锛堝悗鍙扮嚎绋嬭Е鍙戯紝闇€鑷 Dispatch 鍒?UI锛?/summary>
     public event Action? StateChanged;
 
-    /// <summary>阈值超限报警通知</summary>
+    /// <summary>闃堝€艰秴闄愭姤璀﹂€氱煡</summary>
     public event Action<ThresholdAlarm>? ThresholdExceeded;
 
-    public TestSequenceEngine(IMotorController motor, ProtocolTimings timings, IModbusClient? modbus = null)
+    public TestSequenceEngine(
+        IMotorController motor,
+        ProtocolTimings timings,
+        IModbusClient? modbus = null,
+        ITorqueSensorReader? torqueSensorReader = null)
     {
-        _motor   = motor;
+        _motor = motor;
         _timings = timings;
-        _modbus  = modbus;
+        _modbus = modbus;
+        _torqueSensorReader = torqueSensorReader;
         _motor.DataUpdated += OnDataUpdated;
     }
 
@@ -94,7 +100,7 @@ public sealed class TestSequenceEngine : IDisposable
         _latestSensorTelemetry = null;
         _lastAlarmTime.Clear();
 
-        // 只有设置了记录文件路径时才打开记录器
+        // 鍙湁璁剧疆浜嗚褰曟枃浠惰矾寰勬椂鎵嶆墦寮€璁板綍鍣?
         if (!string.IsNullOrWhiteSpace(config.RecordFilePath))
         {
             var recRegs = config.ModbusEnabled ? config.ModbusRecordRegisters : null;
@@ -115,7 +121,7 @@ public sealed class TestSequenceEngine : IDisposable
     {
         try
         {
-            // 确保电机已使能
+            // 纭繚鐢垫満宸蹭娇鑳?
             if (!await _motor.EnableAsync(ct))
             {
                 SetState(TestSequenceState.Idle, 0);
@@ -124,7 +130,7 @@ public sealed class TestSequenceEngine : IDisposable
 
             _runStartTime = DateTime.Now;
 
-            // 根据模式设置对应的操作模式
+            // 鏍规嵁妯″紡璁剧疆瀵瑰簲鐨勬搷浣滄ā寮?
             switch (config.Mode)
             {
                 case TestMode.Velocity:
@@ -132,7 +138,7 @@ public sealed class TestSequenceEngine : IDisposable
                     break;
                 case TestMode.Position:
                     await _motor.SetModeAsync(Cia402Mode.ProfilePosition, ct);
-                    // 设置位置模式参数
+                    // 璁剧疆浣嶇疆妯″紡鍙傛暟
                     if (config.ProfileVelocity > 0)
                         await _motor.SetProfileVelocityAsync(config.ProfileVelocity, ct);
                     if (config.AccelMs > 0)
@@ -147,7 +153,7 @@ public sealed class TestSequenceEngine : IDisposable
                     break;
             }
 
-            // 带载序列模式：按步骤驱动，每步设定负载并运行指定时间
+            // 甯﹁浇搴忓垪妯″紡锛氭寜姝ラ椹卞姩锛屾瘡姝ヨ瀹氳礋杞藉苟杩愯鎸囧畾鏃堕棿
             if (config.ModbusEnabled && config.DynamometerEnabled && _modbus is not null && config.LoadSteps.Count > 0)
             {
                 await RunLoadSequenceAsync(config, ct);
@@ -183,12 +189,12 @@ public sealed class TestSequenceEngine : IDisposable
     }
 
     /// <summary>
-    /// 带载序列模式：按 LoadSteps 顺序执行，每步写 Modbus 寄存器设定负载，
-    /// 电机按 config.Mode 持续运行 DurationS 秒后切换下一步，全部完成后结束。
+    /// 甯﹁浇搴忓垪妯″紡锛氭寜 LoadSteps 椤哄簭鎵ц锛屾瘡姝ュ啓 Modbus 瀵勫瓨鍣ㄨ瀹氳礋杞斤紝
+    /// 鐢垫満鎸?config.Mode 鎸佺画杩愯 DurationS 绉掑悗鍒囨崲涓嬩竴姝ワ紝鍏ㄩ儴瀹屾垚鍚庣粨鏉熴€?
     /// </summary>
     private async Task RunLoadSequenceAsync(TestConfig config, CancellationToken ct)
     {
-        // 先启动电机运动（根据模式）
+        // 鍏堝惎鍔ㄧ數鏈鸿繍鍔紙鏍规嵁妯″紡锛?
         switch (config.Mode)
         {
             case TestMode.Velocity:
@@ -226,20 +232,20 @@ public sealed class TestSequenceEngine : IDisposable
             _currentLoadStep = step.StepIndex;
             _currentLoadDesc = step.Description;
 
-            // 写 Modbus 寄存器设定负载
+            // 鍐?Modbus 瀵勫瓨鍣ㄨ瀹氳礋杞?
             try
             {
                 await _modbus!.WriteRegisterAsync(config.DynamometerSlaveId, step.Register, step.Value, ct);
             }
             catch (Exception ex)
             {
-                // Modbus 写失败不中断测试，记录到进度文本
-                _currentLoadDesc = $"{step.Description}[写入失败:{ex.Message}]";
+                // Modbus 鍐欏け璐ヤ笉涓柇娴嬭瘯锛岃褰曞埌杩涘害鏂囨湰
+                _currentLoadDesc = $"{step.Description}[鍐欏叆澶辫触:{ex.Message}]";
             }
 
             SetState(TestSequenceState.Running, step.DurationS);
 
-            // 等待本步骤持续时间，期间持续采集数据
+            // 绛夊緟鏈楠ゆ寔缁椂闂达紝鏈熼棿鎸佺画閲囬泦鏁版嵁
             var stepEnd = DateTime.Now.AddSeconds(step.DurationS);
             var lastCollect = DateTime.MinValue;
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_timings.TestSequencePollingMs));
@@ -271,7 +277,7 @@ public sealed class TestSequenceEngine : IDisposable
         }
     }
 
-    /// <summary>速度模式：正反转循环，每次循环 = 一次完整正反转周期</summary>
+    /// <summary>閫熷害妯″紡锛氭鍙嶈浆寰幆锛屾瘡娆″惊鐜?= 涓€娆″畬鏁存鍙嶈浆鍛ㄦ湡</summary>
     private async Task RunVelocityModeAsync(TestConfig config, CancellationToken ct)
     {
         int maxLoops = config.LoopCount <= 0 ? int.MaxValue : config.LoopCount;
@@ -289,7 +295,7 @@ public sealed class TestSequenceEngine : IDisposable
 
         for (int loop = 1; loop <= maxLoops && !ct.IsCancellationRequested; loop++)
         {
-            // 运行阶段：启动一次正反转周期，等待完成
+            // 杩愯闃舵锛氬惎鍔ㄤ竴娆℃鍙嶈浆鍛ㄦ湡锛岀瓑寰呭畬鎴?
             SetState(TestSequenceState.Running, 0);
             _velocityEngine.Start(config.VelocityRpm, config.ForwardMs, config.ReverseMs, config.VelStopMs, 1);
             await WaitForCycleCompleteAsync(ct, loop, config.CollectionTimeS, config,
@@ -305,7 +311,7 @@ public sealed class TestSequenceEngine : IDisposable
         }
     }
 
-    /// <summary>等待循环完成（通用方法）</summary>
+    /// <summary>绛夊緟寰幆瀹屾垚锛堥€氱敤鏂规硶锛?/summary>
     private async Task WaitForCycleCompleteAsync(CancellationToken ct, int loop, int collectionIntervalS,
         TestConfig config, string mode, Func<bool> isCompleted)
     {
@@ -338,7 +344,7 @@ public sealed class TestSequenceEngine : IDisposable
         }
     }
 
-    /// <summary>力矩模式：持续输出转矩，直到用户停止</summary>
+    /// <summary>鍔涚煩妯″紡锛氭寔缁緭鍑鸿浆鐭╋紝鐩村埌鐢ㄦ埛鍋滄</summary>
     private async Task RunPositionModeAsync(TestConfig config, CancellationToken ct)
     {
         int maxLoops = config.LoopCount <= 0 ? int.MaxValue : config.LoopCount;
@@ -377,7 +383,7 @@ public sealed class TestSequenceEngine : IDisposable
         }
     }
 
-    /// <summary>力矩模式：持续输出转矩，直到用户停止</summary>
+    /// <summary>鍔涚煩妯″紡锛氭寔缁緭鍑鸿浆鐭╋紝鐩村埌鐢ㄦ埛鍋滄</summary>
     private async Task RunTorqueModeAsync(TestConfig config, CancellationToken ct)
     {
         SetState(TestSequenceState.Running, 0);
@@ -406,7 +412,7 @@ public sealed class TestSequenceEngine : IDisposable
     }
 
 
-    /// <summary>等待位置运动完成</summary>
+    /// <summary>绛夊緟浣嶇疆杩愬姩瀹屾垚</summary>
     private async Task WaitForPositionCompleteAsync(CancellationToken ct, int loop, int collectionIntervalS, TestConfig config)
     {
         var collectInterval = TimeSpan.FromSeconds(Math.Max(1, collectionIntervalS));
@@ -446,16 +452,11 @@ public sealed class TestSequenceEngine : IDisposable
             return;
         }
 
-        if (config.SensorEnabled)
+        if (config.SensorEnabled && _torqueSensorReader is not null)
         {
             try
             {
-                var registerCount = config.SensorRegisterCount > 0
-                    ? config.SensorRegisterCount
-                    : TorqueSensorRegisterParser.DefaultRegisterCount;
-                var startAddress = config.SensorStartRegister;
-                var vals = await _modbus.ReadHoldingRegistersAsync(config.SensorSlaveId, startAddress, registerCount, ct);
-                _latestSensorTelemetry = TorqueSensorRegisterParser.Parse(vals);
+                _latestSensorTelemetry = await _torqueSensorReader.ReadAsync(config.SensorSlaveId, ct);
             }
             catch
             {
@@ -488,46 +489,46 @@ public sealed class TestSequenceEngine : IDisposable
         }
     }
 
-    /// <summary>检查阈值并触发报警</summary>
+    /// <summary>妫€鏌ラ槇鍊煎苟瑙﹀彂鎶ヨ</summary>
     private void CheckThresholds(TestConfig config)
     {
         var data = _latestData;
 
-        // 电流 (A) = 实际电流 × 0.1
+        // 鐢垫祦 (A) = 瀹為檯鐢垫祦 脳 0.1
         double currentA = data.ActualCurrent * 0.1;
         if (currentA > config.CurrentThreshold)
         {
-            var alarm = new ThresholdAlarm("电流", currentA, config.CurrentThreshold);
+            var alarm = new ThresholdAlarm("鐢垫祦", currentA, config.CurrentThreshold);
             TriggerAlarm(alarm);
         }
 
-        // 转矩 (%) = 实际转矩 / 10 (假设 1000 = 100%)
+        // 杞煩 (%) = 瀹為檯杞煩 / 10 (鍋囪 1000 = 100%)
         double torquePct = data.ActualTorque / 10.0;
         if (torquePct > config.TorqueThreshold)
         {
-            var alarm = new ThresholdAlarm("转矩", torquePct, config.TorqueThreshold);
+            var alarm = new ThresholdAlarm("杞煩", torquePct, config.TorqueThreshold);
             TriggerAlarm(alarm);
         }
 
-        // 温度 (℃) - 取线圈温度和模块温度的最大值
+        // 娓╁害 (鈩? - 鍙栫嚎鍦堟俯搴﹀拰妯″潡娓╁害鐨勬渶澶у€?
         double maxTemp = Math.Max(data.CoilTemperature, data.ModuleTemperature);
         if (maxTemp > config.TemperatureThreshold)
         {
-            var alarm = new ThresholdAlarm("温度", maxTemp, config.TemperatureThreshold);
+            var alarm = new ThresholdAlarm("娓╁害", maxTemp, config.TemperatureThreshold);
             TriggerAlarm(alarm);
         }
 
-        // 母线电压 (V) — BusVoltage=0 表示数据未就绪，跳过检测
+        // 姣嶇嚎鐢靛帇 (V) 鈥?BusVoltage=0 琛ㄧず鏁版嵁鏈氨缁紝璺宠繃妫€娴?
         if (data.BusVoltage > 0)
         {
             if (data.BusVoltage < config.VoltageMinThreshold)
             {
-                var alarm = new ThresholdAlarm("母线电压低", data.BusVoltage, config.VoltageMinThreshold);
+                var alarm = new ThresholdAlarm("BusVoltageLow", data.BusVoltage, config.VoltageMinThreshold);
                 TriggerAlarm(alarm);
             }
             else if (data.BusVoltage > config.VoltageMaxThreshold)
             {
-                var alarm = new ThresholdAlarm("母线电压高", data.BusVoltage, config.VoltageMaxThreshold);
+                var alarm = new ThresholdAlarm("BusVoltageHigh", data.BusVoltage, config.VoltageMaxThreshold);
                 TriggerAlarm(alarm);
             }
         }

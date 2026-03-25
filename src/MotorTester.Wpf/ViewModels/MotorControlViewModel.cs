@@ -15,6 +15,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private readonly INodeCommandBroker _broker;
     private readonly INmtService _nmt;
     private readonly ProtocolTimings _timings;
+    public TorqueSensorRealtimeMonitor TorqueSensorMonitor { get; }
     private IMotorController? _motor;
     private byte _nodeId = 1;
     private bool _firmwareVersionRead;
@@ -142,13 +143,15 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         INodeCommandBroker broker,
         ISettingsService settings,
         INmtService nmt,
-        ProtocolTimings timings)
+        ProtocolTimings timings,
+        TorqueSensorRealtimeMonitor torqueSensorMonitor)
     {
         _factory    = factory;
         _dispatcher = dispatcher;
         _broker     = broker;
         _nmt        = nmt;
         _timings    = timings;
+        TorqueSensorMonitor = torqueSensorMonitor;
 
         var cfg = settings.Current;
         NodeIdInput = cfg.Protocol.DefaultNodeId.ToString();

@@ -23,17 +23,6 @@
 
             <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
                 <DockPanel>
-                    <GroupBox DockPanel.Dock="Top" Header="通信连接">
-                        <StackPanel>
-                            <TextBlock Text="串口与波特率请在“通信设置”窗口统一配置" Style="{StaticResource HintText}" Margin="0,0,0,6"/>
-                            <TextBlock Text="{Binding StatusText}" Margin="0,0,0,4"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                <Button Content="连接" Command="{Binding ConnectCommand}" Style="{StaticResource BtnSecondary}" Width="72" Margin="0,0,6,0"/>
-                                <Button Content="断开" Command="{Binding DisconnectCommand}" Style="{StaticResource BtnSecondary}" Width="72"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </GroupBox>
-
                     <GroupBox DockPanel.Dock="Top" Header="测功机手动扭矩设定">
                         <Grid IsEnabled="{Binding IsDynamometerControlEditable}">
                             <Grid.ColumnDefinitions>
@@ -75,22 +64,6 @@
                         </Grid>
                     </GroupBox>
 
-                    <GroupBox DockPanel.Dock="Top" Header="CSV负载序列（耐久测试）">
-                        <StackPanel>
-                            <TextBlock Text="CSV 格式：Step,Register,Value,DurationS,Description"
-                                       Style="{StaticResource HintText}" Margin="0,0,0,6"/>
-                            <DockPanel Margin="0,0,0,4">
-                                <Button DockPanel.Dock="Right" Content="浏览..."
-                                        Style="{StaticResource BtnSecondary}"
-                                        Width="64" Click="BrowseLoadSequence_Click" Margin="6,0,0,0"/>
-                                <TextBox Text="{Binding LoadSequencePath, Mode=OneWay}"
-                                         IsReadOnly="True"/>
-                            </DockPanel>
-                            <TextBlock Text="{Binding LoadSequenceStatus}"
-                                       Foreground="{StaticResource AccentBlue}" FontSize="11" Margin="0,2"/>
-                        </StackPanel>
-                    </GroupBox>
-
                     <GroupBox DockPanel.Dock="Top" Header="操作结果">
                         <TextBox Text="{Binding ReadResult, Mode=OneWay}"
                                  IsReadOnly="True" TextWrapping="Wrap"
@@ -114,62 +87,13 @@
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4"/>
                             <TextBox Grid.Row="0" Grid.Column="1"
                                      Text="{Binding SensorSlaveId, UpdateSourceTrigger=PropertyChanged}"
                                      Margin="0,4"/>
-
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="起始寄存器" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="1" Grid.Column="1"
-                                     Text="{Binding SensorStartRegister, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,4"/>
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="寄存器数量" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="2" Grid.Column="1"
-                                     Text="{Binding SensorRegisterCount, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,4"/>
-
-                            <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
-                                    Content="读取扭矩/转速/功率"
-                                    Command="{Binding ReadSensorTelemetryCommand}"
-                                    Style="{StaticResource BtnSecondary}" Margin="0,6,0,4"/>
-
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="反馈" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SensorFeedbackText}" Margin="0,4"/>
-
-                            <TextBlock Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,6,0,0">
-                                <Run Text="扭矩 "/><Run Text="{Binding SensorTorque, StringFormat=F3}"/>
-                                <Run Text="    转速 "/><Run Text="{Binding SensorSpeed, StringFormat=F3}"/>
-                                <Run Text="    功率 "/><Run Text="{Binding SensorPower, StringFormat=F3}"/>
-                            </TextBlock>
                         </Grid>
-                    </GroupBox>
-
-                    <GroupBox DockPanel.Dock="Top" Header="步骤预览">
-                        <DataGrid ItemsSource="{Binding LoadSteps}"
-                                  AutoGenerateColumns="False"
-                                  IsReadOnly="True"
-                                  CanUserAddRows="False"
-                                  Height="200">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="步骤" Binding="{Binding StepIndex}" Width="52"/>
-                                <DataGridTextColumn Header="寄存器" Width="90">
-                                    <DataGridTextColumn.Binding>
-                                        <Binding Path="Register" StringFormat="0x{0:X4}"/>
-                                    </DataGridTextColumn.Binding>
-                                </DataGridTextColumn>
-                                <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="72"/>
-                                <DataGridTextColumn Header="时长(s)" Binding="{Binding DurationS}" Width="72"/>
-                                <DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="*"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
                     </GroupBox>
 
                     <GroupBox DockPanel.Dock="Top" Header="采集时记录寄存器（CSV）">
@@ -220,3 +144,4 @@
         </Grid>
     </DockPanel>
 </UserControl>
+

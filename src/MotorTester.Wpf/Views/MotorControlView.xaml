@@ -88,10 +88,10 @@
 
                                 <!-- 子模式选择 -->
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <RadioButton Content="直接控制" Margin="0,0,12,0"
-                                               IsChecked="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Direct, Mode=TwoWay}"/>
                                     <RadioButton Content="JOG 点动" Margin="0,0,12,0"
                                                IsChecked="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Jog, Mode=TwoWay}"/>
+                                    <RadioButton Content="直接控制" Margin="0,0,12,0"
+                                               IsChecked="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Direct, Mode=TwoWay}"/>
                                     <RadioButton Content="正反转循环"
                                                IsChecked="{Binding VelSubMode, Converter={StaticResource ModeVisConverter}, ConverterParameter=Cycle, Mode=TwoWay}"/>
                                 </StackPanel>

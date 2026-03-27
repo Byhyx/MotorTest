@@ -1,8 +1,16 @@
+using System.Globalization;
+using System.Text;
+using Microsoft.VisualBasic.FileIO;
+
 namespace MotorTester.Core.Parameters;
 
 /// <summary>从 CSV 文件加载参数定义</summary>
 public static class CsvParameterParser
 {
+    private static readonly UTF8Encoding Utf8Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    static CsvParameterParser() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
     /// <summary>
     /// 解析 CSV 文件，返回参数定义列表。
     /// 文件不存在或格式错误时抛出异常。
@@ -12,22 +20,37 @@ public static class CsvParameterParser
         if (!File.Exists(filePath))
             throw new FileNotFoundException($"参数表文件未找到: {filePath}");
 
-        var lines = File.ReadAllLines(filePath);
-        if (lines.Length < 2)
-            throw new InvalidDataException("参数表文件内容为空或缺少数据行");
-
         var result = new List<ParameterDefinition>();
-        // 跳过表头（第0行）
-        for (int i = 1; i < lines.Length; i++)
+        var encoding = DetectEncoding(filePath);
+
+        try
         {
-            var line = lines[i].Trim();
-            if (string.IsNullOrEmpty(line)) continue;
+            using var parser = new TextFieldParser(filePath, encoding)
+            {
+                TextFieldType = FieldType.Delimited,
+                HasFieldsEnclosedInQuotes = true,
+                TrimWhiteSpace = false
+            };
+            parser.SetDelimiters(",");
 
-            var cols = SplitCsvLine(line);
-            if (cols.Length < 10)
-                throw new InvalidDataException($"第 {i + 1} 行列数不足（期望10列）: {line}");
+            if (parser.EndOfData)
+                throw new InvalidDataException("参数表文件内容为空或缺少数据行");
 
-            result.Add(ParseRow(cols, i + 1));
+            _ = parser.ReadFields(); // header
+
+            while (!parser.EndOfData)
+            {
+                var cols = parser.ReadFields() ?? [];
+                if (cols.Length == 0 || cols.All(string.IsNullOrWhiteSpace))
+                    continue;
+
+                int lineNumber = (int)parser.LineNumber;
+                result.Add(ParseRow(cols, lineNumber));
+            }
+        }
+        catch (MalformedLineException ex)
+        {
+            throw new InvalidDataException($"CSV 格式错误（行 {ex.LineNumber}）: {ex.Message}", ex);
         }
 
         return result;
@@ -35,51 +58,85 @@ public static class CsvParameterParser
 
     private static ParameterDefinition ParseRow(string[] cols, int lineNumber)
     {
-        if (!TryParseHexOrDec(cols[0], out long indexLong))
-            throw new InvalidDataException($"第 {lineNumber} 行 Index 无效: {cols[0]}");
-        if (!TryParseHexOrDec(cols[1], out long subLong))
-            throw new InvalidDataException($"第 {lineNumber} 行 SubIndex 无效: {cols[1]}");
+        string indexText = GetColumn(cols, 0);
+        string subIndexText = GetColumn(cols, 1);
+
+        if (!TryParseHexOrDec(indexText, out long indexLong))
+            throw new InvalidDataException($"第 {lineNumber} 行 Index 无效: {indexText}");
+        if (!TryParseHexOrDec(subIndexText, out long subLong))
+            throw new InvalidDataException($"第 {lineNumber} 行 SubIndex 无效: {subIndexText}");
+
+        string name = GetColumn(cols, 2).Trim();
+        string dataTypeText = GetColumn(cols, 3).Trim();
+        string accessText = GetColumn(cols, 4).Trim();
+        string effectText = GetColumn(cols, 5).Trim();
+
+        string remark = cols.Length > 10
+            ? string.Join(",", cols.Skip(10)).Trim()
+            : "";
 
         return new ParameterDefinition
         {
             Index        = (ushort)indexLong,
             SubIndex     = (byte)subLong,
-            Name         = cols[2].Trim(),
-            DataType     = ParseDataType(cols[3].Trim(), lineNumber),
-            Access       = ParseAccess(cols[4].Trim(), lineNumber),
-            Effect       = ParseEffect(cols[5].Trim(), lineNumber),
-            MinValue     = ParseOptionalLong(cols[6]),
-            MaxValue     = ParseOptionalLong(cols[7]),
-            DefaultValue = ParseOptionalLong(cols[8]),
-            Unit         = cols[9].Trim(),
+            Name         = string.IsNullOrWhiteSpace(name) ? $"0x{indexLong:X4}" : name,
+            DataType     = ParseDataType(dataTypeText, lineNumber),
+            Access       = ParseAccess(accessText, lineNumber),
+            Effect       = ParseEffect(effectText, lineNumber),
+            MinValue     = ParseOptionalLong(GetColumn(cols, 6)),
+            MaxValue     = ParseOptionalLong(GetColumn(cols, 7)),
+            DefaultValue = ParseOptionalLong(GetColumn(cols, 8)),
+            Unit         = GetColumn(cols, 9).Trim(),
+            Remark       = remark,
         };
     }
 
-    private static ParameterDataType ParseDataType(string s, int line) => s.ToLowerInvariant() switch
+    private static ParameterDataType ParseDataType(string s, int line)
     {
-        "int8"   => ParameterDataType.Int8,
-        "uint8"  => ParameterDataType.UInt8,
-        "int16"  => ParameterDataType.Int16,
-        "uint16" => ParameterDataType.UInt16,
-        "int32"  => ParameterDataType.Int32,
-        "uint32" => ParameterDataType.UInt32,
-        _ => throw new InvalidDataException($"第 {line} 行 DataType 无效: {s}")
-    };
+        if (string.IsNullOrWhiteSpace(s))
+            return ParameterDataType.Int32;
 
-    private static ParameterAccess ParseAccess(string s, int line) => s.ToUpperInvariant() switch
-    {
-        "RO" => ParameterAccess.ReadOnly,
-        "WO" => ParameterAccess.WriteOnly,
-        "RW" => ParameterAccess.ReadWrite,
-        _ => throw new InvalidDataException($"第 {line} 行 Access 无效: {s}")
-    };
+        string normalized = s.Trim().ToLowerInvariant().Replace(" ", "");
+        return normalized switch
+        {
+            "int8"  or "i8"  or "s8"  => ParameterDataType.Int8,
+            "uint8" or "u8"           => ParameterDataType.UInt8,
+            "int16" or "i16" or "s16" => ParameterDataType.Int16,
+            "uint16" or "u16"         => ParameterDataType.UInt16,
+            "int32" or "i32" or "s32" => ParameterDataType.Int32,
+            "uint32" or "u32"         => ParameterDataType.UInt32,
+            _ => throw new InvalidDataException($"第 {line} 行 DataType 无效: {s}")
+        };
+    }
 
-    private static ParameterEffect ParseEffect(string s, int line) => s.ToLowerInvariant() switch
+    private static ParameterAccess ParseAccess(string s, int line)
     {
-        "immediate"   => ParameterEffect.Immediate,
-        "powercycle"  => ParameterEffect.PowerCycle,
-        _ => throw new InvalidDataException($"第 {line} 行 Effect 无效: {s}")
-    };
+        if (string.IsNullOrWhiteSpace(s))
+            return ParameterAccess.ReadWrite;
+
+        string normalized = s.Trim().ToUpperInvariant().Replace(" ", "");
+        return normalized switch
+        {
+            "RO" or "R" or "READONLY"  => ParameterAccess.ReadOnly,
+            "WO" or "W" or "WRITEONLY" => ParameterAccess.WriteOnly,
+            "RW" or "R/W" or "READWRITE" => ParameterAccess.ReadWrite,
+            _ => throw new InvalidDataException($"第 {line} 行 Access 无效: {s}")
+        };
+    }
+
+    private static ParameterEffect ParseEffect(string s, int line)
+    {
+        if (string.IsNullOrWhiteSpace(s))
+            return ParameterEffect.Immediate;
+
+        string normalized = s.Trim().ToLowerInvariant().Replace(" ", "").Replace("-", "").Replace("_", "");
+        return normalized switch
+        {
+            "immediate" or "instant" => ParameterEffect.Immediate,
+            "powercycle" or "poweron" => ParameterEffect.PowerCycle,
+            _ => throw new InvalidDataException($"第 {line} 行 Effect 无效: {s}")
+        };
+    }
 
     private static long? ParseOptionalLong(string s)
     {
@@ -92,33 +149,27 @@ public static class CsvParameterParser
     {
         s = s.Trim();
         if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            return long.TryParse(s[2..], System.Globalization.NumberStyles.HexNumber, null, out value);
-        return long.TryParse(s, out value);
+            return long.TryParse(s[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+
+        return long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
     }
 
-    /// <summary>简单 CSV 行分割，支持双引号包裹的字段</summary>
-    private static string[] SplitCsvLine(string line)
-    {
-        var fields = new List<string>();
-        var current = new System.Text.StringBuilder();
-        bool inQuotes = false;
+    private static string GetColumn(string[] cols, int index) => index < cols.Length ? cols[index] : "";
 
-        for (int i = 0; i < line.Length; i++)
+    private static Encoding DetectEncoding(string filePath)
+    {
+        var bytes = File.ReadAllBytes(filePath);
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            return Utf8Strict;
+
+        try
         {
-            char c = line[i];
-            if (c == '"')
-            {
-                if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
-                { current.Append('"'); i++; }
-                else
-                { inQuotes = !inQuotes; }
-            }
-            else if (c == ',' && !inQuotes)
-            { fields.Add(current.ToString()); current.Clear(); }
-            else
-            { current.Append(c); }
+            _ = Utf8Strict.GetString(bytes);
+            return Utf8Strict;
         }
-        fields.Add(current.ToString());
-        return [.. fields];
+        catch (DecoderFallbackException)
+        {
+            return Encoding.GetEncoding("GB18030");
+        }
     }
 }

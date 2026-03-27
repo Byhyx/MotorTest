@@ -33,10 +33,14 @@ public partial class PdoChannelViewModel : ObservableObject
     [ObservableProperty] private bool _isSyncMode = true;
     [ObservableProperty] private byte _syncFrames = 1;
     [ObservableProperty] private ushort _asyncIntervalMs = 100;
+    [ObservableProperty] private uint _cobId;
     public ObservableCollection<PdoMapping> Mappings { get; } = [];
     public string ChannelName { get; init; } = "";
     public byte ChannelNumber { get; init; }
     public bool IsTpdo { get; init; }
+    public string CobIdDisplay => $"0x{CobId:X5}";
+
+    partial void OnCobIdChanged(uint value) => OnPropertyChanged(nameof(CobIdDisplay));
 }
 
 public partial class PdoConfigViewModel : ObservableObject
@@ -70,8 +74,20 @@ public partial class PdoConfigViewModel : ObservableObject
 
         for (byte i = 1; i <= 4; i++)
         {
-            TpdoChannels.Add(new PdoChannelViewModel { ChannelName = $"TPDO{i}", ChannelNumber = i, IsTpdo = true });
-            RpdoChannels.Add(new PdoChannelViewModel { ChannelName = $"RPDO{i}", ChannelNumber = i, IsTpdo = false });
+            TpdoChannels.Add(new PdoChannelViewModel
+            {
+                ChannelName = $"TPDO{i}",
+                ChannelNumber = i,
+                IsTpdo = true,
+                CobId = GetDefaultCobId(isTpdo: true, channelNumber: i, nodeId: _nodeId)
+            });
+            RpdoChannels.Add(new PdoChannelViewModel
+            {
+                ChannelName = $"RPDO{i}",
+                ChannelNumber = i,
+                IsTpdo = false,
+                CobId = GetDefaultCobId(isTpdo: false, channelNumber: i, nodeId: _nodeId)
+            });
         }
 
         LoadMappableObjects();
@@ -225,8 +241,9 @@ public partial class PdoConfigViewModel : ObservableObject
             var cobResult = await _sdo.ReadAsync(_nodeId, new OdAddress(commIdx, 0x01));
             if (!cobResult.Success) continue;
 
-            uint cobId = BitConverter.ToUInt32(cobResult.Data!, 0);
-            ch.IsEnabled = (cobId & 0x80000000) == 0;
+            uint rawCobId = BitConverter.ToUInt32(cobResult.Data!, 0);
+            ch.CobId = rawCobId & 0x7FFFFFFF;
+            ch.IsEnabled = (rawCobId & 0x80000000) == 0;
 
             var typeResult = await _sdo.ReadAsync(_nodeId, new OdAddress(commIdx, 0x02));
             if (typeResult.Success)
@@ -278,8 +295,9 @@ public partial class PdoConfigViewModel : ObservableObject
             var cobResult = await _sdo.ReadAsync(_nodeId, new OdAddress(commIdx, 0x01));
             if (!cobResult.Success) continue;
 
-            uint cobId = BitConverter.ToUInt32(cobResult.Data!, 0);
-            ch.IsEnabled = (cobId & 0x80000000) == 0;
+            uint rawCobId = BitConverter.ToUInt32(cobResult.Data!, 0);
+            ch.CobId = rawCobId & 0x7FFFFFFF;
+            ch.IsEnabled = (rawCobId & 0x80000000) == 0;
 
             var typeResult = await _sdo.ReadAsync(_nodeId, new OdAddress(commIdx, 0x02));
             if (typeResult.Success)
@@ -314,5 +332,14 @@ public partial class PdoConfigViewModel : ObservableObject
                 });
             }
         }
+    }
+
+    private static uint GetDefaultCobId(bool isTpdo, byte channelNumber, byte nodeId)
+    {
+        uint baseId = isTpdo
+            ? (uint)(0x180 + ((channelNumber - 1) * 0x100))
+            : (uint)(0x200 + ((channelNumber - 1) * 0x100));
+
+        return baseId + nodeId;
     }
 }

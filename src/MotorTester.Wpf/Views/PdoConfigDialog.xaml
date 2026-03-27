@@ -86,6 +86,10 @@
                                                     <StackPanel Grid.Row="0" Orientation="Horizontal">
                                                         <CheckBox Content="{Binding ChannelName}" IsChecked="{Binding IsEnabled}"
                                                                   FontWeight="SemiBold" Margin="0,0,16,0"/>
+                                                        <TextBlock Text="COB-ID:" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding CobIdDisplay}" Margin="0,0,16,0"
+                                                                   VerticalAlignment="Center"
+                                                                   Foreground="{StaticResource TextSecondary}"/>
                                                         <RadioButton Content="同步" IsChecked="{Binding IsSyncMode}" GroupName="{Binding ChannelName}" Margin="0,0,8,0"/>
                                                         <TextBlock Text="帧数:" Margin="0,0,4,0" VerticalAlignment="Center"/>
                                                         <TextBox Text="{Binding SyncFrames}" Width="40" Margin="0,0,16,0"
@@ -141,6 +145,10 @@
                                                     <StackPanel Grid.Row="0" Orientation="Horizontal">
                                                         <CheckBox Content="{Binding ChannelName}" IsChecked="{Binding IsEnabled}"
                                                                   FontWeight="SemiBold" Margin="0,0,16,0"/>
+                                                        <TextBlock Text="COB-ID:" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding CobIdDisplay}" Margin="0,0,16,0"
+                                                                   VerticalAlignment="Center"
+                                                                   Foreground="{StaticResource TextSecondary}"/>
                                                         <RadioButton Content="同步" IsChecked="{Binding IsSyncMode}" GroupName="{Binding ChannelName}" Margin="0,0,8,0"/>
                                                         <TextBlock Text="帧数:" Margin="0,0,4,0" VerticalAlignment="Center"/>
                                                         <TextBox Text="{Binding SyncFrames}" Width="40" Margin="0,0,16,0"

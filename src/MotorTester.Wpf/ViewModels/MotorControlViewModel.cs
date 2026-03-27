@@ -92,7 +92,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     // ── 速度子模式：Direct / Jog / Cycle ────────────────────
     public enum VelSubModeEnum { Direct, Jog, Cycle }
-    [ObservableProperty] private VelSubModeEnum _velSubMode = VelSubModeEnum.Direct;
+    [ObservableProperty] private VelSubModeEnum _velSubMode = VelSubModeEnum.Jog;
 
     // ── 控制输入：速度正反转循环 ─────────────────────────────
     [ObservableProperty] private string _velCycleForwardMs = "";

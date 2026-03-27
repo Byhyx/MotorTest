@@ -73,6 +73,58 @@
                     </StackPanel>
                 </Grid>
 
+                <Border BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="8" Margin="0,0,0,6">
+                    <StackPanel>
+                        <TextBlock Text="工程量设置（用于双轴和量纲优化）" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="55"/>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="70"/>
+                                <ColumnDefinition Width="70"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="通道" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="Y轴" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="数值类型" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="3" Text="Scale" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="4" Text="Offset" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="通道1" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Row="1" Grid.Column="1" Content="右轴" IsChecked="{Binding UseRightAxis1}" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Row="1" Grid.Column="2" Content="有符号" IsChecked="{Binding IsSigned1}" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding Scale1}" Width="60" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="1" Grid.Column="4" Text="{Binding Offset1}" Width="60" VerticalAlignment="Center"/>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="通道2" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Row="2" Grid.Column="1" Content="右轴" IsChecked="{Binding UseRightAxis2}" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Row="2" Grid.Column="2" Content="有符号" IsChecked="{Binding IsSigned2}" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Scale2}" Width="60" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="2" Grid.Column="4" Text="{Binding Offset2}" Width="60" VerticalAlignment="Center"/>
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="通道3" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Row="3" Grid.Column="1" Content="右轴" IsChecked="{Binding UseRightAxis3}" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Row="3" Grid.Column="2" Content="有符号" IsChecked="{Binding IsSigned3}" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding Scale3}" Width="60" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="3" Grid.Column="4" Text="{Binding Offset3}" Width="60" VerticalAlignment="Center"/>
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="通道4" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Row="4" Grid.Column="1" Content="右轴" IsChecked="{Binding UseRightAxis4}" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Row="4" Grid.Column="2" Content="有符号" IsChecked="{Binding IsSigned4}" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="4" Grid.Column="3" Text="{Binding Scale4}" Width="60" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="4" Grid.Column="4" Text="{Binding Offset4}" Width="60" VerticalAlignment="Center"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                     <Button Content="开始" Command="{Binding StartCommand}"
                             Style="{StaticResource BtnSuccess}" Width="60" Margin="0,0,4,0"/>
@@ -83,6 +135,7 @@
                     <Button Content="自适应" Command="{Binding AutoFitCommand}"
                             Style="{StaticResource BtnSecondary}" Width="77" Margin="0,0,12,0"/>
                     <CheckBox Content="自动滚动" IsChecked="{Binding AutoScroll}" VerticalAlignment="Center"/>
+                    <CheckBox Content="抗尖峰自适应(P1~P99)" IsChecked="{Binding RobustAutoFit}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                 </StackPanel>
                 <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource TextSecondary}" FontSize="12"/>
             </StackPanel>

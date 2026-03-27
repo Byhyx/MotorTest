@@ -42,6 +42,7 @@ public partial class ParameterItem : ObservableObject
     };
     public string DefaultText => Definition.DefaultValue?.ToString() ?? "-";
     public string Unit        => Definition.Unit;
+    public string Remark      => Definition.Remark;
     public bool   CanWrite    => Definition.Access != ParameterAccess.ReadOnly;
     public bool   CanRead     => Definition.Access != ParameterAccess.WriteOnly;
 
@@ -254,11 +255,24 @@ public partial class ParameterViewModel : ObservableObject
         try
         {
             var sb = new StringBuilder();
-            sb.AppendLine("地址,名称,当前值,生效方式,权限,范围,默认值,单位");
+            sb.AppendLine("地址,名称,当前值,生效方式,权限,范围,默认值,单位,备注");
             foreach (var item in Items)
-                sb.AppendLine($"{item.Address},{item.Name},{item.CurrentValue}," +
-                              $"{item.EffectText},{item.AccessText},{item.RangeText}," +
-                              $"{item.DefaultText},{item.Unit}");
+            {
+                var fields = new[]
+                {
+                    item.Address,
+                    item.Name,
+                    item.CurrentValue,
+                    item.EffectText,
+                    item.AccessText,
+                    item.RangeText,
+                    item.DefaultText,
+                    item.Unit,
+                    item.Remark
+                };
+
+                sb.AppendLine(string.Join(",", fields.Select(EscapeCsvField)));
+            }
             File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
             StatusText = $"已导出 {Items.Count} 条参数到 {Path.GetFileName(filePath)}";
         }
@@ -345,6 +359,16 @@ public partial class ParameterViewModel : ObservableObject
         if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             return long.TryParse(s[2..], System.Globalization.NumberStyles.HexNumber, null, out value);
         return false;
+    }
+
+    private static string EscapeCsvField(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+
+        string escaped = value.Replace("\"", "\"\"");
+        return escaped.IndexOfAny([',', '"', '\r', '\n']) >= 0
+            ? $"\"{escaped}\""
+            : escaped;
     }
 
     private bool TryAcquire(NodeTaskKind kind, string owner, out IDisposable lease)

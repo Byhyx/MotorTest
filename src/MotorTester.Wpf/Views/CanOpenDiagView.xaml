@@ -216,6 +216,7 @@
                                 Style="{StaticResource BtnPrimary}" Width="99" Margin="0,0,8,0" Click="Button_Click_1"/>
                         <CheckBox Content="滤波" IsChecked="{Binding FilterEnabled}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <Button Content="滤波ID配置" Command="{Binding OpenFilterConfigCommand}" Style="{StaticResource BtnSecondary}" Width="90" Margin="0,0,12,0" Click="Button_Click"/>
+                        <Button Content="批量发送" Command="{Binding OpenBatchSendCommand}" Style="{StaticResource BtnSecondary}" Width="80" Margin="0,0,12,0"/>
                         <CheckBox Content="保存" IsChecked="{Binding IsSavingToFile}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <CheckBox Content="自动滚动" IsChecked="{Binding AutoScroll}" VerticalAlignment="Center"/>
                     </StackPanel>

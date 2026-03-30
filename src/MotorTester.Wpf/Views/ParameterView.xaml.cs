@@ -8,32 +8,40 @@ namespace MotorTester.Wpf.Views;
 
 public partial class ParameterView : UserControl
 {
-    public ParameterView() => InitializeComponent();
+    public ParameterView()
+    {
+        InitializeComponent();
+    }
 
     private ParameterViewModel? Vm => DataContext as ParameterViewModel;
 
-    // ── 导出 / 导入 ──────────────────────────────────────────
-
     private void ExportCsv_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new SaveFileDialog { Title = "导出参数 CSV", Filter = "CSV 文件|*.csv", FileName = "parameters.csv" };
-        if (dlg.ShowDialog() == true) Vm?.ExportCsvCommand.Execute(dlg.FileName);
+        var dlg = new SaveFileDialog
+        {
+            Title = "导出参数 CSV",
+            Filter = "CSV 文件|*.csv",
+            FileName = "parameters.csv"
+        };
+        if (dlg.ShowDialog() == true)
+            Vm?.ExportCsvCommand.Execute(dlg.FileName);
     }
 
     private void ImportEds_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Title = "导入 EDS 文件", Filter = "EDS 文件|*.eds|所有文件|*.*" };
-        if (dlg.ShowDialog() == true) Vm?.ImportEdsCommand.Execute(dlg.FileName);
+        var dlg = new OpenFileDialog
+        {
+            Title = "导入 EDS 文件",
+            Filter = "EDS 文件|*.eds|所有文件|*.*"
+        };
+        if (dlg.ShowDialog() == true)
+            Vm?.ImportEdsCommand.Execute(dlg.FileName);
     }
 
     private void PdoConfig_Click(object sender, RoutedEventArgs e)
     {
         Vm?.OpenPdoConfigCommand.Execute(null);
     }
-
-    // ── 单元格编辑：Enter 确认写入，Escape 取消 ─────────────
-
-    // true 表示本次 CellEditEnding 是由 Enter 键主动触发，不应被拦截
     private bool _enterCommitting;
     private bool _cancellingEdit;
 
@@ -68,9 +76,8 @@ public partial class ParameterView : UserControl
             return;
         }
 
-        if (_cancellingEdit) return;   // 防止重入
+        if (_cancellingEdit) return;
 
-        // 其他路径（点击其他行、Tab、失焦等）：取消并回滚
         if (e.Row.Item is ParameterItem item)
             item.RollbackWrite();
 
@@ -79,3 +86,4 @@ public partial class ParameterView : UserControl
         _cancellingEdit = false;
     }
 }
+

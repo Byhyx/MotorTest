@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Parameters;
+using MotorTester.Core.Protocols;
 using MotorTester.Wpf.Concurrency;
 
 namespace MotorTester.Wpf.ViewModels;
@@ -76,6 +77,7 @@ public partial class ParameterItem : ObservableObject
 
 public partial class ParameterViewModel : ObservableObject
 {
+
     private readonly ParameterService _service;
     private readonly IUiDispatcher    _dispatcher;
     private readonly INodeCommandBroker _broker;

@@ -228,7 +228,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _modbus,
             _dispatcher,
             _torqueTelemetryCache);
-        var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _settings, _nmt, _timings, torqueSensorMonitor);
+        var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _sdo, _settings, _nmt, _timings, torqueSensorMonitor);
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
 

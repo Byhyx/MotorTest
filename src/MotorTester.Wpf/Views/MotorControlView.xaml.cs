@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
@@ -38,5 +39,26 @@ public partial class MotorControlView : UserControl
     {
         if (e.LeftButton == MouseButtonState.Pressed)
             Vm?.JogStopCommand.Execute(null);
+    }
+
+    private async void ZeroBySdo_Click(object sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+
+        if (Vm.IsZeroPasswordVerifiedInSession)
+        {
+            await Vm.ZeroBySdoWithPasswordAsync(string.Empty);
+            return;
+        }
+
+        var dlg = new PasswordPromptWindow("请输入找零密码")
+        {
+            Owner = Window.GetWindow(this)
+        };
+
+        if (dlg.ShowDialog() != true)
+            return;
+
+        await Vm.ZeroBySdoWithPasswordAsync(dlg.PasswordText);
     }
 }

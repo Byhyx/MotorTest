@@ -13,6 +13,7 @@ namespace MotorTester.Wpf.Views;
 public partial class CanOpenDiagView : UserControl
 {
     private readonly DispatcherTimer _refreshTimer;
+    private BatchSendWindow? _batchSendWindow;
 
     public CanOpenDiagView()
     {
@@ -58,6 +59,8 @@ public partial class CanOpenDiagView : UserControl
             vm2.FilterConfigRequested += OnFilterConfigRequested;
             vm2.FrameTrendRequested -= OnFrameTrendRequested;
             vm2.FrameTrendRequested += OnFrameTrendRequested;
+            vm2.BatchSendRequested -= OnBatchSendRequested;
+            vm2.BatchSendRequested += OnBatchSendRequested;
         }
         if (ConnectionVm is { } vm3)
         {
@@ -76,6 +79,7 @@ public partial class CanOpenDiagView : UserControl
             vm2.SaveFileDialogRequested -= OnSaveFileDialogRequested;
             vm2.FilterConfigRequested -= OnFilterConfigRequested;
             vm2.FrameTrendRequested -= OnFrameTrendRequested;
+            vm2.BatchSendRequested -= OnBatchSendRequested;
         }
         if (ConnectionVm is { } vm3)
         {
@@ -125,6 +129,21 @@ public partial class CanOpenDiagView : UserControl
         var vm = new FrameTrendViewModel(canBus);
         var window = new FrameTrendWindow { DataContext = vm, Owner = System.Windows.Window.GetWindow(this) };
         window.Show();
+    }
+
+    private void OnBatchSendRequested()
+    {
+        if (_batchSendWindow is { IsLoaded: true })
+        {
+            _batchSendWindow.Activate();
+            return;
+        }
+
+        var canBus = ((App)App.Current).Services.GetRequiredService<MotorTester.Core.Abstractions.ICanBus>();
+        var vm = new BatchSendViewModel(canBus);
+        _batchSendWindow = new BatchSendWindow(vm) { Owner = System.Windows.Window.GetWindow(this) };
+        _batchSendWindow.Closed += (_, _) => _batchSendWindow = null;
+        _batchSendWindow.Show();
     }
 
     private static void OnImportConfig()

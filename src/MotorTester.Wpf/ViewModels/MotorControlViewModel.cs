@@ -13,8 +13,11 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private readonly IMotorControllerFactory _factory;
     private readonly IUiDispatcher _dispatcher;
     private readonly INodeCommandBroker _broker;
+    private readonly ISdoClient _sdo;
     private readonly INmtService _nmt;
     private readonly ProtocolTimings _timings;
+    private const string ZeroOperationPassword = "22222777";
+    private static bool _zeroPasswordVerifiedInSession;
     public TorqueSensorRealtimeMonitor TorqueSensorMonitor { get; }
     private IMotorController? _motor;
     private byte _nodeId = 1;
@@ -141,6 +144,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         IMotorControllerFactory factory,
         IUiDispatcher dispatcher,
         INodeCommandBroker broker,
+        ISdoClient sdo,
         ISettingsService settings,
         INmtService nmt,
         ProtocolTimings timings,
@@ -149,6 +153,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         _factory    = factory;
         _dispatcher = dispatcher;
         _broker     = broker;
+        _sdo        = sdo;
         _nmt        = nmt;
         _timings    = timings;
         TorqueSensorMonitor = torqueSensorMonitor;
@@ -179,6 +184,42 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     }
 
     // ── 节点切换 ────────────────────────────────────────────
+
+    public bool IsZeroPasswordVerifiedInSession => _zeroPasswordVerifiedInSession;
+
+    public async Task ZeroBySdoWithPasswordAsync(string password)
+    {
+        if (!_zeroPasswordVerifiedInSession &&
+            !string.Equals(password, ZeroOperationPassword, StringComparison.Ordinal))
+        {
+            AppendLog("密码错误，已取消找零");
+            return;
+        }
+
+        _zeroPasswordVerifiedInSession = true;
+
+        if (!TryAcquireWrite("MotorControl.ZeroBySdo", out var writeLease))
+            return;
+
+        using var _ = writeLease;
+        AppendLog("正在执行找零...");
+        try
+        {
+            var addr = new OdAddress(0x4000, 0x00);
+            var result = await _sdo.WriteAsync(_nodeId, addr, [0x01]);
+
+            if (!result.Success)
+                result = await _sdo.WriteAsync(_nodeId, addr, BitConverter.GetBytes(1u));
+
+            AppendLog(result.Success
+                ? "找零命令已发送"
+                : $"找零失败: Abort=0x{(uint)result.AbortCode:X8}");
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"找零异常: {ex.Message}");
+        }
+    }
 
     [RelayCommand]
     private void ApplyNodeId()

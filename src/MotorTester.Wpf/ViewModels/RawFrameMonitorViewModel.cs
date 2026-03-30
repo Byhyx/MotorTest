@@ -45,6 +45,7 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
     public event Action? SaveFileDialogRequested;
     public event Action? FilterConfigRequested;
     public event Action? FrameTrendRequested;
+    public event Action? BatchSendRequested;
 
     public RawFrameMonitorViewModel(ICanBus canBus, ISettingsService settings)
     {
@@ -174,6 +175,9 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void OpenFrameTrend() => FrameTrendRequested?.Invoke();
+
+    [RelayCommand]
+    private void OpenBatchSend() => BatchSendRequested?.Invoke();
 
     public void SetSaveFilePath(string? path)
     {

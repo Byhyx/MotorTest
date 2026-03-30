@@ -90,8 +90,11 @@
                                 <ColumnDefinition Width="4"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0" Text="{Binding ActivationType, UpdateSourceTrigger=PropertyChanged}"
-                                     FontFamily="{StaticResource FontMono}"/>
+                            <ComboBox Grid.Column="0"
+                                      ItemsSource="{Binding ActivationTypeOptions}"
+                                      SelectedItem="{Binding SelectedActivationType, Mode=TwoWay}"
+                                      DisplayMemberPath="Display"
+                                      FontFamily="{StaticResource FontMono}"/>
                             <Button Grid.Column="2" Content="读取" Command="{Binding ReadActivationTypeCommand}"
                                     Style="{StaticResource BtnSecondary}" Width="52"/>
                             <Button Grid.Column="4" Content="写入" Command="{Binding WriteActivationTypeCommand}"

@@ -1,3 +1,4 @@
+﻿using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -9,8 +10,11 @@ namespace MotorTester.Wpf.ViewModels;
 
 public partial class ModbusViewModel : ObservableObject, IDisposable
 {
+    private const int MaxOperationLogLines = 300;
+
     private readonly IModbusClient _modbus;
     private readonly IUiDispatcher _dispatcher;
+    private readonly Queue<string> _operationLogLines = new();
     private bool _syncingCombinedEnable;
 
     [ObservableProperty] private bool _isModbusEnabled;
@@ -23,6 +27,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isConnected;
     [ObservableProperty] private string _statusText = "未连接";
     [ObservableProperty] private bool _isTestRunning;
+    [ObservableProperty] private bool _pauseSensorPollingDuringTest = true;
 
     [ObservableProperty] private string _readAddress = "";
     [ObservableProperty] private string _readCount = "";
@@ -64,6 +69,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         _syncingCombinedEnable = false;
 
         SensorMonitor.SetConfiguration(IsTorqueSensorEnabled, SensorSlaveId);
+        SensorMonitor.SetExternalPause(false);
         _modbus.StatusChanged += OnStatusChanged;
         UpdatePeripheralAvailability();
     }
@@ -76,11 +82,11 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             var addr = ParseUshort(ReadAddress);
             var count = ushort.Parse(ReadCount);
             var vals = await _modbus.ReadHoldingRegistersAsync(SlaveId, addr, count);
-            ReadResult = string.Join("  ", vals.Select((v, i) => $"[0x{(addr + i):X4}] {v} (0x{v:X4})"));
+            AppendOperationResult(string.Join("  ", vals.Select((v, i) => $"[0x{(addr + i):X4}] {v} (0x{v:X4})")));
         }
         catch (Exception ex)
         {
-            ReadResult = $"错误: {ex.Message}";
+            AppendOperationResult($"错误: {ex.Message}");
         }
     }
 
@@ -92,30 +98,54 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             var addr = ParseUshort(WriteAddress);
             var value = ParseUshort(WriteValue);
             await _modbus.WriteRegisterAsync(SlaveId, addr, value);
-            ReadResult = $"写入成功: [0x{addr:X4}] = {value}";
+            AppendOperationResult($"写入成功: [0x{addr:X4}] = {value}");
         }
         catch (Exception ex)
         {
-            ReadResult = $"错误: {ex.Message}";
+            AppendOperationResult($"错误: {ex.Message}");
         }
     }
 
     [RelayCommand(CanExecute = nameof(CanWriteDynamometerTorque))]
     private async Task WriteDynamometerTorqueAsync()
     {
-        try
+        const int maxAttempts = 3;
+        Exception? lastError = null;
+
+        var torque = (ushort)Math.Clamp(ManualTorqueValue, 0, 255);
+        ManualTorqueValue = torque;
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            var torque = (ushort)Math.Clamp(ManualTorqueValue, 0, 255);
-            ManualTorqueValue = torque;
-            await _modbus.WriteRegisterAsync(DynamometerSlaveId, DynamometerTorqueRegister, torque);
-            WriteAddress = $"0x{DynamometerTorqueRegister:X4}";
-            WriteValue = torque.ToString();
-            ReadResult = $"测功机扭矩写入成功: slave={DynamometerSlaveId}, reg=0x{DynamometerTorqueRegister:X4}, value={torque}";
+            try
+            {
+                await _modbus.WriteRegisterAsync(
+                    DynamometerSlaveId,
+                    DynamometerTorqueRegister,
+                    torque,
+                    ModbusPriority.High,
+                    CancellationToken.None);
+
+                WriteAddress = $"0x{DynamometerTorqueRegister:X4}";
+                WriteValue = torque.ToString();
+                AppendOperationResult(attempt == 1
+                    ? $"测功机扭矩写入成功: slave={DynamometerSlaveId}, reg=0x{DynamometerTorqueRegister:X4}, value={torque}"
+                    : $"测功机扭矩写入成功(重试{attempt - 1}次): slave={DynamometerSlaveId}, reg=0x{DynamometerTorqueRegister:X4}, value={torque}");
+                return;
+            }
+            catch (Exception ex) when (IsTransientModbusWriteError(ex) && attempt < maxAttempts)
+            {
+                lastError = ex;
+                await Task.Delay(80 * attempt);
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                break;
+            }
         }
-        catch (Exception ex)
-        {
-            ReadResult = $"测功机扭矩写入失败: {ex.Message}";
-        }
+
+        AppendOperationResult($"测功机扭矩写入失败: {lastError?.Message ?? "未知错误"}");
     }
 
     [RelayCommand]
@@ -140,6 +170,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
     public void SetTestRunning(bool running)
     {
         IsTestRunning = running;
+        SensorMonitor.SetExternalPause(running && PauseSensorPollingDuringTest);
         RefreshCommandStates();
         UpdatePeripheralAvailability();
     }
@@ -254,6 +285,11 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         WriteValue = clamped.ToString();
     }
 
+    partial void OnPauseSensorPollingDuringTestChanged(bool value)
+    {
+        SensorMonitor.SetExternalPause(IsTestRunning && value);
+    }
+
     private void SyncCombinedEnable()
     {
         var combined = IsDynamometerEnabled || IsTorqueSensorEnabled;
@@ -306,6 +342,22 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             return ushort.Parse(s[2..], System.Globalization.NumberStyles.HexNumber);
 
         return ushort.Parse(s);
+    }
+
+    private static bool IsTransientModbusWriteError(Exception ex)
+        => ex is TimeoutException or InvalidDataException or IOException;
+
+    private void AppendOperationResult(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return;
+
+        var line = $"[{DateTime.Now:HH:mm:ss}] {message}";
+        _operationLogLines.Enqueue(line);
+        while (_operationLogLines.Count > MaxOperationLogLines)
+            _operationLogLines.Dequeue();
+
+        ReadResult = string.Join(Environment.NewLine, _operationLogLines);
     }
 
     public void Dispose()

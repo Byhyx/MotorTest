@@ -1,7 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "mcp__workflow3__workflow3"
+      "mcp__workflow3__workflow3",
+      "Bash(dotnet build:*)",
+      "Bash(dotnet clean:*)"
     ]
   }
 }

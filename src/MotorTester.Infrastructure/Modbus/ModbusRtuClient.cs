@@ -5,12 +5,12 @@ namespace MotorTester.Infrastructure.Modbus;
 
 /// <summary>
 /// Modbus RTU 客户端实现（手写帧，无第三方依赖）
-/// 支持 FC03 / FC04 / FC06 / FC10
+/// 支持 FC03 / FC04 / FC06 / FC10，支持优先级队列
 /// </summary>
 public sealed class ModbusRtuClient : IModbusClient, IDisposable
 {
     private SerialPort? _port;
-    private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly ModbusRequestQueue _queue = new();
     private ModbusConnectionStatus _status = ModbusConnectionStatus.Disconnected;
 
     public ModbusConnectionStatus Status => _status;
@@ -58,13 +58,13 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
 
     // ── 公共读写 API ─────────────────────────────────────────────────────────
 
-    public Task<ushort[]> ReadHoldingRegistersAsync(byte slaveId, ushort startAddress, ushort count, CancellationToken ct = default)
-        => ReadRegistersAsync(0x03, slaveId, startAddress, count, ct);
+    public Task<ushort[]> ReadHoldingRegistersAsync(byte slaveId, ushort startAddress, ushort count, ModbusPriority priority, CancellationToken ct)
+        => ReadRegistersAsync(0x03, slaveId, startAddress, count, priority, ct);
 
-    public Task<ushort[]> ReadInputRegistersAsync(byte slaveId, ushort startAddress, ushort count, CancellationToken ct = default)
-        => ReadRegistersAsync(0x04, slaveId, startAddress, count, ct);
+    public Task<ushort[]> ReadInputRegistersAsync(byte slaveId, ushort startAddress, ushort count, ModbusPriority priority, CancellationToken ct)
+        => ReadRegistersAsync(0x04, slaveId, startAddress, count, priority, ct);
 
-    public async Task WriteRegisterAsync(byte slaveId, ushort address, ushort value, CancellationToken ct = default)
+    public async Task WriteRegisterAsync(byte slaveId, ushort address, ushort value, ModbusPriority priority, CancellationToken ct)
     {
         // FC06: 写单个寄存器
         var req = new byte[8];
@@ -76,16 +76,14 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
         req[5] = (byte)(value & 0xFF);
         AppendCrc(req, 6);
 
-        await _lock.WaitAsync(ct);
-        try
+        using (await _queue.EnqueueAsync(priority, ct))
         {
             var resp = await SendReceiveAsync(req, 8, ct);
             ValidateEcho(req, resp, 8);
         }
-        finally { _lock.Release(); }
     }
 
-    public async Task WriteRegistersAsync(byte slaveId, ushort startAddress, ushort[] values, CancellationToken ct = default)
+    public async Task WriteRegistersAsync(byte slaveId, ushort startAddress, ushort[] values, ModbusPriority priority, CancellationToken ct)
     {
         // FC16: 写多个寄存器
         int byteCount = values.Length * 2;
@@ -104,29 +102,25 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
         }
         AppendCrc(req, req.Length - 2);
 
-        await _lock.WaitAsync(ct);
-        try
+        using (await _queue.EnqueueAsync(priority, ct))
         {
             await SendReceiveAsync(req, 8, ct);
         }
-        finally { _lock.Release(); }
     }
 
     public async Task SendRawAsync(byte[] data, CancellationToken ct = default)
     {
         EnsureConnected();
-        await _lock.WaitAsync(ct);
-        try
+        using (await _queue.EnqueueAsync(ModbusPriority.Normal, ct))
         {
             _port!.DiscardInBuffer();
             _port.Write(data, 0, data.Length);
         }
-        finally { _lock.Release(); }
     }
 
     // ── 内部实现 ─────────────────────────────────────────────────────────────
 
-    private async Task<ushort[]> ReadRegistersAsync(byte fc, byte slaveId, ushort startAddress, ushort count, CancellationToken ct)
+    private async Task<ushort[]> ReadRegistersAsync(byte fc, byte slaveId, ushort startAddress, ushort count, ModbusPriority priority, CancellationToken ct)
     {
         var req = new byte[8];
         req[0] = slaveId;
@@ -139,8 +133,7 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
 
         int expectedLen = 5 + count * 2;
 
-        await _lock.WaitAsync(ct);
-        try
+        using (await _queue.EnqueueAsync(priority, ct))
         {
             var resp = await SendReceiveAsync(req, expectedLen, ct);
             ValidateResponse(resp, slaveId, fc, expectedLen);
@@ -150,7 +143,6 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
                 result[i] = (ushort)((resp[3 + i * 2] << 8) | resp[4 + i * 2]);
             return result;
         }
-        finally { _lock.Release(); }
     }
 
     private async Task<byte[]> SendReceiveAsync(byte[] request, int expectedLen, CancellationToken ct)

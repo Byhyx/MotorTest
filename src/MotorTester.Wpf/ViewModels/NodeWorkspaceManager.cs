@@ -27,6 +27,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     private readonly INmtService _nmt;
     private readonly IModbusClient _modbus;
     private readonly ITorqueSensorReader _torqueSensorReader;
+    private readonly ITorqueTelemetryCache _torqueTelemetryCache;
     private readonly ProtocolTimings _timings;
     private readonly ILogger<NodeWorkspaceManager> _logger;
 
@@ -49,6 +50,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         INmtService nmt,
         IModbusClient modbus,
         ITorqueSensorReader torqueSensorReader,
+        ITorqueTelemetryCache torqueTelemetryCache,
         ProtocolTimings timings,
         ILogger<NodeWorkspaceManager> logger)
     {
@@ -66,6 +68,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         _nmt = nmt;
         _modbus = modbus;
         _torqueSensorReader = torqueSensorReader;
+        _torqueTelemetryCache = torqueTelemetryCache;
         _timings = timings;
         _logger = logger;
     }
@@ -168,25 +171,63 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             await workspace.StopAllTasksAsync();
             _broker.ForceReleaseAll(nodeId);
         }
+
+        await WriteControlWordAfterStopAsync(nodeId);
     }
 
     public async Task StopAllAsync()
     {
         var tasks = new List<Task>();
+        var nodeIds = new List<byte>();
         lock (_syncRoot)
         {
             foreach (var w in Workspaces)
             {
                 tasks.Add(w.StopAllTasksAsync());
                 _broker.ForceReleaseAll(w.NodeId);
+                nodeIds.Add(w.NodeId);
             }
         }
         await Task.WhenAll(tasks);
+
+        foreach (var nodeId in nodeIds)
+            await WriteControlWordAfterStopAsync(nodeId);
+    }
+
+    private async Task WriteControlWordAfterStopAsync(byte nodeId)
+    {
+        if (nodeId == 0) return;
+
+        try
+        {
+            var result = await _sdo.WriteAsync(
+                nodeId,
+                Cia402ObjectDictionary.ControlWord,
+                BitConverter.GetBytes((ushort)0x0002));
+
+            if (!result.Success)
+            {
+                _logger.LogWarning(
+                    "Stop flow: failed to write control word 0x0002 to node 0x{NodeId:X2}, abort=0x{AbortCode:X8}",
+                    nodeId,
+                    (uint)result.AbortCode);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Stop flow: exception while writing control word 0x0002 to node 0x{NodeId:X2}",
+                nodeId);
+        }
     }
 
     private NodeWorkspaceViewModel Create(byte nodeId)
     {
-        var torqueSensorMonitor = new TorqueSensorRealtimeMonitor(_torqueSensorReader, _modbus, _dispatcher);
+        var torqueSensorMonitor = new TorqueSensorRealtimeMonitor(
+            _torqueSensorReader,
+            _modbus,
+            _dispatcher,
+            _torqueTelemetryCache);
         var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _settings, _nmt, _timings, torqueSensorMonitor);
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
@@ -198,6 +239,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _dispatcher,
             _modbus,
             _torqueSensorReader,
+            _torqueTelemetryCache,
             modbusVm,
             _broker,
             _timings);

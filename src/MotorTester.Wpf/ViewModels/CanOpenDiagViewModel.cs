@@ -30,18 +30,18 @@ public partial class NodeStateItem : ObservableObject
     {
         if (IsTimeout)
         {
-            StateText = "超时离线";
+            StateText = "\u8D85\u65F6\u79BB\u7EBF";
             StateColor = "#757575";
             return;
         }
 
         StateText = State switch
         {
-            NmtState.Operational    => "运行节点",
-            NmtState.PreOperational => "预操作",
-            NmtState.Stopped        => "停止节点",
-            NmtState.Initializing   => "未激活",
-            _                       => "未知"
+            NmtState.Operational    => "\u8FD0\u884C\u8282\u70B9",
+            NmtState.PreOperational => "\u9884\u64CD\u4F5C",
+            NmtState.Stopped        => "\u505C\u6B62\u8282\u70B9",
+            NmtState.Initializing   => "\u672A\u6FC0\u6D3B",
+            _                       => "\u672A\u77E5"
         };
         StateColor = State switch
         {
@@ -56,6 +56,24 @@ public partial class NodeStateItem : ObservableObject
 
 public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
 {
+    public sealed class ActivationTypeOption
+    {
+        public string Display { get; }
+        public byte Value { get; }
+        public bool IsIllegal { get; }
+
+        private ActivationTypeOption(string display, byte value, bool isIllegal)
+        {
+            Display = display;
+            Value = value;
+            IsIllegal = isIllegal;
+        }
+
+        public static ActivationTypeOption Manual() => new("\u624B\u52A8\u6FC0\u6D3B(FF)", 0xFF, false);
+        public static ActivationTypeOption Auto() => new("\u81EA\u52A8\u6FC0\u6D3B(55)", 0x55, false);
+        public static ActivationTypeOption Illegal(byte value) => new($"\u975E\u6CD5\u503C({value:X2})", value, true);
+    }
+
     private readonly INmtService   _nmt;
     private readonly ISdoClient    _sdo;
     private readonly INodeManager  _nodeManager;
@@ -95,7 +113,13 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _sdoResult  = "";
 
     // --- 激活类型 ---
-    [ObservableProperty] private string _activationType = "";
+    public ObservableCollection<ActivationTypeOption> ActivationTypeOptions { get; } =
+    [
+        ActivationTypeOption.Manual(),
+        ActivationTypeOption.Auto()
+    ];
+    [ObservableProperty] private ActivationTypeOption? _selectedActivationType;
+    private ActivationTypeOption? _illegalActivationTypeOption;
     private byte _pendingWriteNodeId;
 
     public CanOpenDiagViewModel(
@@ -121,6 +145,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         SdoNodeId = cfg.DefaultNodeId.ToString("X");
         SdoIndex = cfg.DefaultSdoIndex;
         SdoSub = cfg.DefaultSdoSub;
+        SelectedActivationType = ActivationTypeOptions.FirstOrDefault(x => x.Value == 0xFF);
 
         _nmt.NodeStateChanged      += OnNodeStateChanged;
         _nodeManager.NodeTimeout   += OnNodeTimeout;
@@ -128,7 +153,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         _canBus.FrameReceived      += OnFrameReceived;
     }
 
-    // ── NMT 命令 ──────────────────────────────────────────────
+    // --- NMT 命令 ---
 
     [RelayCommand]
     private void SendNmtStart() => SendNmt(NmtCommand.StartRemoteNode);
@@ -149,7 +174,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     private void ActivateSingleMotor(byte nodeId)
     {
         _canBus.Send(new CanFrame(nodeId, new byte[] { 0x10, 0x10 }));
-        AppendMonitorLog($"[激活] 节点 0x{nodeId:X2}");
+        AppendMonitorLog($"[\u6FC0\u6D3B] \u8282\u70B9 0x{nodeId:X2}");
     }
 
     [RelayCommand]
@@ -159,7 +184,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         {
             _canBus.Send(new CanFrame(node.NodeId, new byte[] { 0x10, 0x10 }));
         }
-        AppendMonitorLog($"[全部激活] 已发送 {NodeStates.Count} 个节点");
+        AppendMonitorLog($"[\u5168\u90E8\u6FC0\u6D3B] \u5DF2\u53D1\u9001 {NodeStates.Count} \u4E2A\u8282\u70B9");
     }
 
     [RelayCommand]
@@ -188,7 +213,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ExportLog() => ExportLogRequested?.Invoke(MonitorLog);
 
-    // ── 心跳监控 ──────────────────────────────────────────────
+    // --- 心跳监控 ---
 
     [RelayCommand]
     private void StartMonitor()
@@ -196,7 +221,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         if (!TryParseHexByte(MonitorNodeId, out byte nodeId)) return;
         if (!int.TryParse(MonitorTimeout, out int ms)) return;
         _nodeManager.StartMonitoring(nodeId, ms);
-        AppendMonitorLog($"[开始监控] 节点 0x{nodeId:X2}，超时 {ms}ms");
+        AppendMonitorLog($"[\u5F00\u59CB\u76D1\u63A7] \u8282\u70B9 0x{nodeId:X2}\uFF0C\u8D85\u65F6 {ms}ms");
     }
 
     [RelayCommand]
@@ -204,16 +229,16 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     {
         if (!TryParseHexByte(MonitorNodeId, out byte nodeId)) return;
         _nodeManager.StopMonitoring(nodeId);
-        AppendMonitorLog($"[停止监控] 节点 0x{nodeId:X2}");
+        AppendMonitorLog($"[\u505C\u6B62\u76D1\u63A7] \u8282\u70B9 0x{nodeId:X2}");
     }
 
-    // ── SDO ───────────────────────────────────────────────────
+    // --- SDO ---
 
     [RelayCommand]
     private async Task SdoReadAsync()
     {
         if (!TryParseAddr(out byte nodeId, out var addr)) return;
-        SdoResult = "读取中...";
+        SdoResult = "\u8BFB\u53D6\u4E2D...";
         var result = await _sdo.ReadAsync(nodeId, addr);
         SdoResult = result.Success
             ? $"OK: {BitConverter.ToString(result.Data!)}"
@@ -225,8 +250,8 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     {
         if (!TryParseAddr(out byte nodeId, out var addr)) return;
         var bytes = ParseHexBytes(SdoWriteData);
-        if (bytes is null) { SdoResult = "数据格式错误（示例：01 02 03 04）"; return; }
-        SdoResult = "写入中...";
+        if (bytes is null) { SdoResult = "\u6570\u636E\u683C\u5F0F\u9519\u8BEF\uFF08\u793A\u4F8B\uFF1A01 02 03 04\uFF09"; return; }
+        SdoResult = "\u5199\u5165\u4E2D...";
         var result = await _sdo.WriteAsync(nodeId, addr, bytes);
         SdoResult = result.Success ? "OK" : $"Abort: 0x{(uint)result.AbortCode:X8}";
     }
@@ -244,11 +269,19 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     private async Task WriteActivationTypeAsync()
     {
         if (SelectedNode is null) return;
-        if (!byte.TryParse(ActivationType, System.Globalization.NumberStyles.HexNumber, null, out byte value))
+        if (SelectedActivationType is null)
         {
-            AppendMonitorLog("[激活类型] 输入格式错误");
+            AppendMonitorLog("[\u6FC0\u6D3B\u7C7B\u578B] \u8BF7\u5148\u9009\u62E9\u6FC0\u6D3B\u7C7B\u578B");
             return;
         }
+
+        if (SelectedActivationType.IsIllegal)
+        {
+            AppendMonitorLog("[\u6FC0\u6D3B\u7C7B\u578B] \u5F53\u524D\u4E3A\u975E\u6CD5\u503C\uFF0C\u8BF7\u5207\u6362\u4E3A\u624B\u52A8\u6FC0\u6D3B(FF)\u6216\u81EA\u52A8\u6FC0\u6D3B(55)");
+            return;
+        }
+
+        byte value = SelectedActivationType.Value;
         byte nodeId = SelectedNode.NodeId;
         _pendingWriteNodeId = nodeId;
         _canBus.Send(new CanFrame(nodeId, new byte[] { 0x30, 0x00, 0x30, 0x01, value, 0x00, 0x00, 0x00 }));
@@ -261,11 +294,11 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         if (SelectedNode is null) return;
         byte nodeId = SelectedNode.NodeId;
         _canBus.Send(new CanFrame((ushort)(0x600 + nodeId), new byte[] { 0x2F, 0x08, 0x20, 0x00, 0x01, 0x00, 0x00, 0x00 }));
-        AppendMonitorLog($"[软复位] 节点 0x{nodeId:X2}");
+        AppendMonitorLog($"[\u8F6F\u590D\u4F4D] \u8282\u70B9 0x{nodeId:X2}");
         await Task.CompletedTask;
     }
 
-    // ── 内部辅助 ──────────────────────────────────────────────
+    // --- 内部辅助 ---
 
     private void OnFrameReceived(CanFrame frame)
     {
@@ -275,15 +308,40 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         {
             if (frame.Data[0] == 0x40 && frame.Data[1] == 0x00 && frame.Data[2] == 0x33 && frame.Data[3] == 0x01)
             {
-                _dispatcher.Invoke(() => ActivationType = frame.Data[4].ToString("X2"));
+                _dispatcher.Invoke(() => ApplyActivationTypeFromRaw(frame.Data[4]));
             }
             else if (frame.Data[0] == 0x40 && frame.Data[1] == 0x00 && frame.Data[2] == 0x31 && frame.Data[3] == 0x01
                      && _pendingWriteNodeId == SelectedNode.NodeId)
             {
                 _pendingWriteNodeId = 0;
-                AppendMonitorLog($"[激活类型] 写入成功 节点 0x{SelectedNode.NodeId:X2}");
+                AppendMonitorLog($"[\u6FC0\u6D3B\u7C7B\u578B] \u5199\u5165\u6210\u529F \u8282\u70B9 0x{SelectedNode.NodeId:X2}");
             }
         }
+    }
+
+    partial void OnSelectedActivationTypeChanged(ActivationTypeOption? value)
+    {
+        if (value is null || value.IsIllegal || _illegalActivationTypeOption is null) return;
+
+        ActivationTypeOptions.Remove(_illegalActivationTypeOption);
+        _illegalActivationTypeOption = null;
+    }
+
+    private void ApplyActivationTypeFromRaw(byte value)
+    {
+        var matched = ActivationTypeOptions.FirstOrDefault(x => !x.IsIllegal && x.Value == value);
+        if (matched is not null)
+        {
+            SelectedActivationType = matched;
+            return;
+        }
+
+        if (_illegalActivationTypeOption is not null)
+            ActivationTypeOptions.Remove(_illegalActivationTypeOption);
+
+        _illegalActivationTypeOption = ActivationTypeOption.Illegal(value);
+        ActivationTypeOptions.Insert(0, _illegalActivationTypeOption);
+        SelectedActivationType = _illegalActivationTypeOption;
     }
 
     private void OnNodeStateChanged(byte nodeId, NmtState state)
@@ -315,7 +373,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
                 item.IsTimeout = true;
         });
         _workspaceManager.SetNodeOnlineStatus(nodeId, false);
-        AppendMonitorLog($"[超时] 节点 0x{nodeId:X2}");
+        AppendMonitorLog($"[\u8D85\u65F6] \u8282\u70B9 0x{nodeId:X2}");
     }
 
     private void OnNodeRecovered(byte nodeId)
@@ -327,7 +385,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
                 item.IsTimeout = false;
         });
         _workspaceManager.SetNodeOnlineStatus(nodeId, true);
-        AppendMonitorLog($"[恢复] 节点 0x{nodeId:X2}");
+        AppendMonitorLog($"[\u6062\u590D] \u8282\u70B9 0x{nodeId:X2}");
     }
 
     private void AppendMonitorLog(string msg)
@@ -378,3 +436,4 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         _canBus.FrameReceived -= OnFrameReceived;
     }
 }
+

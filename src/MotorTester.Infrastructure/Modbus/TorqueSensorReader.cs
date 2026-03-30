@@ -22,6 +22,7 @@ public sealed class TorqueSensorReader : ITorqueSensorReader
             slaveId,
             TorqueSensorRegisterParser.DefaultStartAddress,
             TorqueSensorRegisterParser.DefaultRegisterCount,
+            ModbusPriority.Normal,
             ct);
 
         return TorqueSensorRegisterParser.Parse(registers);

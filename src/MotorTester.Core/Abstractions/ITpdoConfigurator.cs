@@ -11,6 +11,9 @@ public interface ITpdoConfigurator
 
 public class TpdoConfig
 {
+    /// <summary>指定 COB-ID（不含 bit31 禁用位），为空时沿用原有默认规则</summary>
+    public uint? CobId { get; set; }
+
     /// <summary>传输类型：0xFF = 异步事件驱动，0xFE = 事件驱动，1~240 = 同步</summary>
     public byte TransmissionType { get; set; } = 0xFF;
 

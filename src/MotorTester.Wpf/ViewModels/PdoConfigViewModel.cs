@@ -1,8 +1,11 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Parameters;
 using MotorTester.Core.Protocols;
 
 namespace MotorTester.Wpf.ViewModels;
@@ -34,17 +37,53 @@ public partial class PdoChannelViewModel : ObservableObject
     [ObservableProperty] private byte _syncFrames = 1;
     [ObservableProperty] private ushort _asyncIntervalMs = 100;
     [ObservableProperty] private uint _cobId;
+    [ObservableProperty] private string _cobIdInput = "";
     public ObservableCollection<PdoMapping> Mappings { get; } = [];
     public string ChannelName { get; init; } = "";
     public byte ChannelNumber { get; init; }
     public bool IsTpdo { get; init; }
     public string CobIdDisplay => $"0x{CobId:X5}";
 
-    partial void OnCobIdChanged(uint value) => OnPropertyChanged(nameof(CobIdDisplay));
+    partial void OnCobIdChanged(uint value)
+    {
+        CobIdInput = $"0x{value:X5}";
+        OnPropertyChanged(nameof(CobIdDisplay));
+    }
+
+    public bool TryApplyCobIdInput(out string error)
+    {
+        if (TryParseCobId(CobIdInput, out var parsed))
+        {
+            CobId = parsed;
+            error = "";
+            return true;
+        }
+
+        error = $"{ChannelName} COB-ID 无效: {CobIdInput}";
+        return false;
+    }
+
+    private static bool TryParseCobId(string? text, out uint cobId)
+    {
+        cobId = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+
+        text = text.Trim();
+        NumberStyles style = NumberStyles.Integer;
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            text = text[2..];
+            style = NumberStyles.AllowHexSpecifier;
+        }
+
+        return uint.TryParse(text, style, CultureInfo.InvariantCulture, out cobId)
+               && cobId <= 0x7FFFFFFF;
+    }
 }
 
 public partial class PdoConfigViewModel : ObservableObject
 {
+    private const string UnknownObjectName = "未命名对象";
     private readonly ITpdoConfigurator _tpdoConfig;
     private readonly IRpdoConfigurator _rpdoConfig;
     private readonly ISdoClient _sdo;
@@ -53,7 +92,6 @@ public partial class PdoConfigViewModel : ObservableObject
 
     [ObservableProperty] private string _statusText = "就绪";
     [ObservableProperty] private MappableObject? _selectedObject;
-    [ObservableProperty] private PdoChannelViewModel? _selectedChannel;
 
     public ObservableCollection<MappableObject> MappableObjects { get; } = [];
     public ObservableCollection<PdoChannelViewModel> TpdoChannels { get; } = [];
@@ -64,7 +102,8 @@ public partial class PdoConfigViewModel : ObservableObject
         IRpdoConfigurator rpdoConfig,
         ISdoClient sdo,
         INmtService nmt,
-        byte nodeId)
+        byte nodeId,
+        IReadOnlyList<ParameterDefinition>? edsDefinitions = null)
     {
         _tpdoConfig = tpdoConfig;
         _rpdoConfig = rpdoConfig;
@@ -90,14 +129,53 @@ public partial class PdoConfigViewModel : ObservableObject
             });
         }
 
-        LoadMappableObjects();
+        if (edsDefinitions is { Count: > 0 })
+        {
+            var objects = BuildMappableObjectsFromEds(edsDefinitions);
+            var defaultObjects = LoadMappableObjectsFromCsv(GetDefaultMappableObjectsPath());
+            var merged = MergeMappableObjects(objects, defaultObjects);
+            if (objects.Count > 0)
+            {
+                ReplaceMappableObjects(merged);
+                int fallbackCount = merged.Count - objects.Count;
+                StatusText = fallbackCount > 0
+                    ? $"已从参数管理复用 EDS 对象 {objects.Count} 条，并补充默认对象 {fallbackCount} 条"
+                    : $"已从参数管理复用 EDS 对象，共 {objects.Count} 条";
+            }
+            else
+            {
+                ReloadDefaultObjects();
+            }
+        }
+        else
+        {
+            ReloadDefaultObjects();
+        }
     }
 
-    private void LoadMappableObjects()
+    [RelayCommand]
+    private void ReloadDefaultObjects()
     {
-        var csvPath = Path.Combine(AppContext.BaseDirectory, "pdo_mappable_objects.csv");
-        if (!File.Exists(csvPath)) return;
+        var csvPath = GetDefaultMappableObjectsPath();
+        var objects = LoadMappableObjectsFromCsv(csvPath);
+        ReplaceMappableObjects(objects);
+        StatusText = objects.Count > 0
+            ? $"已加载默认对象列表，共 {objects.Count} 条"
+            : "默认对象列表不存在或为空";
+    }
 
+    private void ReplaceMappableObjects(IReadOnlyList<MappableObject> objects)
+    {
+        MappableObjects.Clear();
+        foreach (var obj in objects)
+            MappableObjects.Add(obj);
+    }
+
+    private static IReadOnlyList<MappableObject> LoadMappableObjectsFromCsv(string csvPath)
+    {
+        if (!File.Exists(csvPath)) return [];
+
+        var result = new List<MappableObject>();
         foreach (var line in File.ReadLines(csvPath).Skip(1))
         {
             var parts = line.Split(',');
@@ -110,7 +188,7 @@ public partial class PdoConfigViewModel : ObservableObject
             if (!byte.TryParse(parts[1].Trim(), out var subIndex)) continue;
             if (!byte.TryParse(parts[5].Trim(), out var bitLen)) continue;
 
-            MappableObjects.Add(new MappableObject
+            result.Add(new MappableObject
             {
                 Index = index,
                 SubIndex = subIndex,
@@ -120,53 +198,146 @@ public partial class PdoConfigViewModel : ObservableObject
                 BitLength = bitLen
             });
         }
+
+        return result
+            .OrderBy(o => o.Index)
+            .ThenBy(o => o.SubIndex)
+            .ToList();
     }
 
-    [RelayCommand]
-    private void SelectChannel(PdoChannelViewModel? channel)
+    private static IReadOnlyList<MappableObject> MergeMappableObjects(
+        IReadOnlyList<MappableObject> primary,
+        IReadOnlyList<MappableObject> fallback)
     {
-        SelectedChannel = channel;
-        StatusText = channel != null ? $"已选择 {channel.ChannelName}" : "未选择通道";
+        var map = new Dictionary<(ushort Index, byte SubIndex), MappableObject>();
+
+        foreach (var obj in primary)
+            map[(obj.Index, obj.SubIndex)] = obj;
+
+        foreach (var obj in fallback)
+        {
+            var key = (obj.Index, obj.SubIndex);
+            if (!map.ContainsKey(key))
+                map[key] = obj;
+        }
+
+        return map.Values
+            .OrderBy(o => o.Index)
+            .ThenBy(o => o.SubIndex)
+            .ToList();
     }
 
-    [RelayCommand]
-    private void AddMapping()
+    private static string GetDefaultMappableObjectsPath()
+        => Path.Combine(AppContext.BaseDirectory, "pdo_mappable_objects.csv");
+
+    private static IReadOnlyList<MappableObject> BuildMappableObjectsFromEds(IReadOnlyList<ParameterDefinition> definitions)
     {
-        if (SelectedObject == null || SelectedChannel == null) return;
-        if (SelectedChannel.Mappings.Count >= 8)
+        return definitions
+            .GroupBy(d => (d.Index, d.SubIndex))
+            .Select(g => g.First())
+            .Select(def => new MappableObject
+            {
+                Index = def.Index,
+                SubIndex = def.SubIndex,
+                Name = def.Name,
+                DataType = FormatDataType(def.DataType),
+                MappingType = GetMappingType(def.Access),
+                BitLength = (byte)(def.ByteLength * 8)
+            })
+            .OrderBy(o => o.Index)
+            .ThenBy(o => o.SubIndex)
+            .ToList();
+    }
+
+    private static string FormatDataType(ParameterDataType dataType) => dataType switch
+    {
+        ParameterDataType.Int8 => "S8",
+        ParameterDataType.UInt8 => "U8",
+        ParameterDataType.Int16 => "S16",
+        ParameterDataType.UInt16 => "U16",
+        ParameterDataType.Int32 => "S32",
+        ParameterDataType.UInt32 => "U32",
+        _ => dataType.ToString()
+    };
+
+    private static string GetMappingType(ParameterAccess access) => access switch
+    {
+        ParameterAccess.ReadOnly => "TPDO",
+        ParameterAccess.WriteOnly => "RPDO",
+        _ => "TPDO/RPDO"
+    };
+
+    [RelayCommand]
+    private void AddMappingToChannel(PdoChannelViewModel? channel)
+    {
+        if (channel == null)
+        {
+            StatusText = "未找到目标通道";
+            return;
+        }
+
+        if (SelectedObject == null)
+        {
+            StatusText = "请先在左侧列表选择一个映射对象";
+            return;
+        }
+
+        if (channel.Mappings.Count >= 8)
         {
             StatusText = "每个PDO通道最多支持8个映射";
             return;
         }
 
-        var totalBits = SelectedChannel.Mappings.Sum(m => m.BitLength) + SelectedObject.BitLength;
+        var totalBits = channel.Mappings.Sum(m => m.BitLength) + SelectedObject.BitLength;
         if (totalBits > 64)
         {
             StatusText = "PDO映射总长度不能超过64位";
+            MessageBox.Show(
+                $"{channel.ChannelName} 映射总长度超过8字节（64位），请调整映射后再试。",
+                "PDO配置校验",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
             return;
         }
 
-        SelectedChannel.Mappings.Add(new PdoMapping
+        channel.Mappings.Add(new PdoMapping
         {
             Index = SelectedObject.Index,
             SubIndex = SelectedObject.SubIndex,
             BitLength = SelectedObject.BitLength,
             Name = SelectedObject.Name
         });
-        StatusText = $"已添加 {SelectedObject.Name} 到 {SelectedChannel.ChannelName}";
+        StatusText = $"已添加 {SelectedObject.Name} 到 {channel.ChannelName}";
     }
 
     [RelayCommand]
     private void RemoveMapping(PdoMapping? mapping)
     {
-        if (mapping == null || SelectedChannel == null) return;
-        SelectedChannel.Mappings.Remove(mapping);
-        StatusText = $"已移除 {mapping.Name}";
+        if (mapping == null) return;
+
+        var ownerChannel = TpdoChannels
+            .Concat(RpdoChannels)
+            .FirstOrDefault(ch => ch.Mappings.Contains(mapping));
+
+        if (ownerChannel == null)
+        {
+            StatusText = "删除失败：未找到映射所属通道";
+            return;
+        }
+
+        ownerChannel.Mappings.Remove(mapping);
+        StatusText = $"已从 {ownerChannel.ChannelName} 移除 {mapping.Name}";
     }
 
     [RelayCommand]
     private async Task ApplyConfigAsync()
     {
+        if (!ValidateEnabledChannelsCobId())
+            return;
+
+        if (!ValidateEnabledChannelsByteLength())
+            return;
+
         StatusText = "正在切换到Pre-Operational状态...";
         _nmt.SendCommand(NmtCommand.EnterPreOperational, _nodeId);
         await Task.Delay(100);
@@ -178,6 +349,7 @@ public partial class PdoConfigViewModel : ObservableObject
         {
             var config = new TpdoConfig
             {
+                CobId = ch.CobId,
                 TransmissionType = ch.IsSyncMode ? ch.SyncFrames : (byte)0xFF,
                 EventTimerMs = ch.IsSyncMode ? (ushort)0 : ch.AsyncIntervalMs,
                 Mappings = ch.Mappings.Select(m => (m.Index, m.SubIndex, m.BitLength)).ToList()
@@ -197,6 +369,7 @@ public partial class PdoConfigViewModel : ObservableObject
         {
             var config = new RpdoConfig
             {
+                CobId = ch.CobId,
                 TransmissionType = ch.IsSyncMode ? ch.SyncFrames : (byte)0xFF,
                 Mappings = ch.Mappings.Select(m => (m.Index, m.SubIndex, m.BitLength)).ToList()
             };
@@ -219,6 +392,44 @@ public partial class PdoConfigViewModel : ObservableObject
             StatusText = $"PDO配置完成，共 {successCount} 个通道";
         else
             StatusText = $"PDO配置完成，{successCount} 个成功，{failCount} 个失败";
+    }
+
+    private bool ValidateEnabledChannelsCobId()
+    {
+        foreach (var channel in TpdoChannels.Where(c => c.IsEnabled).Concat(RpdoChannels.Where(c => c.IsEnabled)))
+        {
+            if (channel.TryApplyCobIdInput(out var error))
+                continue;
+
+            StatusText = error;
+            MessageBox.Show(
+                $"{error}\n请输入十六进制(例如 0x180)或十进制，范围 0 ~ 0x7FFFFFFF。",
+                "PDO配置校验",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool ValidateEnabledChannelsByteLength()
+    {
+        foreach (var channel in TpdoChannels.Where(c => c.IsEnabled).Concat(RpdoChannels.Where(c => c.IsEnabled)))
+        {
+            int totalBits = channel.Mappings.Sum(m => m.BitLength);
+            if (totalBits <= 64) continue;
+
+            StatusText = $"{channel.ChannelName} 映射总长度不能超过64位";
+            MessageBox.Show(
+                $"{channel.ChannelName} 当前映射长度为 {totalBits} 位，超过8字节（64位）限制，无法应用配置。",
+                "PDO配置校验",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
+
+        return true;
     }
 
     [RelayCommand]
@@ -278,7 +489,7 @@ public partial class PdoConfigViewModel : ObservableObject
                     Index = idx,
                     SubIndex = sub,
                     BitLength = bits,
-                    Name = obj?.Name ?? "未知对象"
+                    Name = obj?.Name ?? $"{UnknownObjectName} 0x{idx:X4}:{sub:X2}"
                 });
             }
         }
@@ -328,7 +539,7 @@ public partial class PdoConfigViewModel : ObservableObject
                     Index = idx,
                     SubIndex = sub,
                     BitLength = bits,
-                    Name = obj?.Name ?? "未知对象"
+                    Name = obj?.Name ?? $"{UnknownObjectName} 0x{idx:X4}:{sub:X2}"
                 });
             }
         }

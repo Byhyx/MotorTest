@@ -17,6 +17,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher           _dispatcher;
     private readonly IModbusClient           _modbus;
     private readonly ITorqueSensorReader     _torqueSensorReader;
+    private readonly ITorqueTelemetryCache   _torqueTelemetryCache;
     private readonly ModbusViewModel         _modbusVm;
     private readonly INodeCommandBroker      _broker;
     private readonly ProtocolTimings         _timings;
@@ -93,6 +94,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         IModbusClient modbus,
         ITorqueSensorReader torqueSensorReader,
+        ITorqueTelemetryCache torqueTelemetryCache,
         ModbusViewModel modbusVm,
         INodeCommandBroker broker,
         ProtocolTimings timings)
@@ -102,6 +104,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher;
         _modbus     = modbus;
         _torqueSensorReader = torqueSensorReader;
+        _torqueTelemetryCache = torqueTelemetryCache;
         _modbusVm   = modbusVm;
         _broker     = broker;
         _timings    = timings;
@@ -286,6 +289,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 _motor,
                 _timings,
                 _modbusVm.IsModbusEnabled ? _modbus : null,
+                _modbusVm.IsTorqueSensorEnabled ? _torqueTelemetryCache : null,
                 _modbusVm.IsTorqueSensorEnabled ? _torqueSensorReader : null);
             _engine.StateChanged += OnEngineStateChanged;
             _engine.ThresholdExceeded += OnThresholdExceeded;

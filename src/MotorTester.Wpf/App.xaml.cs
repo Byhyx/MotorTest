@@ -42,6 +42,7 @@ public partial class App : Application
         sc.AddSingleton<ICanBus, ZlgCanBus>();
         sc.AddSingleton<IModbusClient, ModbusRtuClient>();
         sc.AddSingleton<ITorqueSensorReader, TorqueSensorReader>();
+        sc.AddSingleton<ITorqueTelemetryCache, TorqueTelemetryCache>();
         sc.AddSingleton<ICanOpenRouter, CanOpenRouter>();
         sc.AddSingleton<INmtService, NmtService>();
         sc.AddSingleton<ISdoClient>(sp => new SdoClient(

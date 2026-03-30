@@ -19,19 +19,10 @@ public sealed class TpdoConfigurator : ITpdoConfigurator
         ushort commIdx    = (ushort)(CommParamBase    + tpdoNumber - 1);
         ushort mappingIdx = (ushort)(MappingParamBase + tpdoNumber - 1);
 
-        // 1. 读取当前COB-ID，如果失败则使用默认值
-        uint cobId;
-        var readResult = await _sdo.ReadAsync(nodeId, new OdAddress(commIdx, 0x01), ct);
-        if (readResult.Success && readResult.Data != null && readResult.Data.Length >= 4)
-        {
-            cobId = BitConverter.ToUInt32(readResult.Data, 0) & 0x7FFFFFFF; // 清除bit31
-        }
-        else
-        {
-            // 默认COB-ID: TPDO1=0x180, TPDO2=0x280, TPDO3=0x380, TPDO4=0x480
-            uint baseId = tpdoNumber switch { 1 => 0x180u, 2 => 0x280u, 3 => 0x380u, _ => 0x480u };
-            cobId = baseId + nodeId;
-        }
+        // 1. 计算目标 COB-ID（优先使用配置值；未指定时沿用原有默认规则）
+        uint cobId = config.CobId.HasValue
+            ? (config.CobId.Value & 0x7FFFFFFF)
+            : await ResolveCobIdAsync(nodeId, tpdoNumber, commIdx, ct);
 
         // 禁用 TPDO
         if (!await WriteU32(nodeId, new OdAddress(commIdx, 0x01), cobId | 0x80000000, ct)) return false;
@@ -79,5 +70,20 @@ public sealed class TpdoConfigurator : ITpdoConfigurator
     {
         var r = await _sdo.WriteAsync(nodeId, addr, BitConverter.GetBytes(value), ct);
         return r.Success;
+    }
+
+    private async Task<uint> ResolveCobIdAsync(byte nodeId, byte tpdoNumber, ushort commIdx, CancellationToken ct)
+    {
+        var readResult = await _sdo.ReadAsync(nodeId, new OdAddress(commIdx, 0x01), ct);
+        if (readResult.Success && readResult.Data != null && readResult.Data.Length >= 4)
+        {
+            uint cobId = BitConverter.ToUInt32(readResult.Data, 0) & 0x7FFFFFFF;
+            if (cobId != 0)
+                return cobId;
+        }
+
+        // 默认COB-ID: TPDO1=0x180, TPDO2=0x280, TPDO3=0x380, TPDO4=0x480
+        uint baseId = tpdoNumber switch { 1 => 0x180u, 2 => 0x280u, 3 => 0x380u, _ => 0x480u };
+        return baseId + nodeId;
     }
 }

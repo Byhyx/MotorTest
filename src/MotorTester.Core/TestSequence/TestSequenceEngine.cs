@@ -22,6 +22,7 @@ public sealed class TestSequenceEngine : IDisposable
 {
     private readonly IMotorController _motor;
     private readonly IModbusClient?   _modbus;
+    private readonly ITorqueTelemetryCache? _torqueTelemetryCache;
     private readonly ITorqueSensorReader? _torqueSensorReader;
     private readonly ProtocolTimings  _timings;
     private readonly TestDataRecorder _recorder = new();
@@ -49,6 +50,7 @@ public sealed class TestSequenceEngine : IDisposable
 
     // Debounce alarm notifications: same type triggers at most once per 30s.
     private static readonly TimeSpan AlarmCooldown = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan SensorTelemetryCacheMaxAge = TimeSpan.FromMilliseconds(600);
     private readonly Dictionary<string, DateTime> _lastAlarmTime = new();
 
     public TestSequenceState State { get; private set; } = TestSequenceState.Idle;
@@ -69,11 +71,13 @@ public sealed class TestSequenceEngine : IDisposable
         IMotorController motor,
         ProtocolTimings timings,
         IModbusClient? modbus = null,
+        ITorqueTelemetryCache? torqueTelemetryCache = null,
         ITorqueSensorReader? torqueSensorReader = null)
     {
         _motor = motor;
         _timings = timings;
         _modbus = modbus;
+        _torqueTelemetryCache = torqueTelemetryCache;
         _torqueSensorReader = torqueSensorReader;
         _motor.DataUpdated += OnDataUpdated;
     }
@@ -235,12 +239,13 @@ public sealed class TestSequenceEngine : IDisposable
             // 鍐?Modbus 瀵勫瓨鍣ㄨ瀹氳礋杞?
             try
             {
-                await _modbus!.WriteRegisterAsync(config.DynamometerSlaveId, step.Register, step.Value, ct);
+                var stepSlaveId = step.SlaveId == 0 ? config.DynamometerSlaveId : step.SlaveId;
+                await _modbus!.WriteRegisterAsync(stepSlaveId, step.Register, step.Value, ModbusPriority.High, ct);
             }
             catch (Exception ex)
             {
                 // Modbus 鍐欏け璐ヤ笉涓柇娴嬭瘯锛岃褰曞埌杩涘害鏂囨湰
-                _currentLoadDesc = $"{step.Description}[鍐欏叆澶辫触:{ex.Message}]";
+                _currentLoadDesc = $"{step.Description}[写入失败:{ex.Message}]";
             }
 
             SetState(TestSequenceState.Running, step.DurationS);
@@ -452,13 +457,26 @@ public sealed class TestSequenceEngine : IDisposable
             return;
         }
 
-        if (config.SensorEnabled && _torqueSensorReader is not null)
+        if (config.SensorEnabled)
         {
-            try
+            if (_torqueTelemetryCache is not null
+                && _torqueTelemetryCache.TryGetLatest(config.SensorSlaveId, out var cachedReading, out var sampledAtUtc)
+                && DateTime.UtcNow - sampledAtUtc <= SensorTelemetryCacheMaxAge)
             {
-                _latestSensorTelemetry = await _torqueSensorReader.ReadAsync(config.SensorSlaveId, ct);
+                _latestSensorTelemetry = cachedReading;
             }
-            catch
+            else if (_torqueSensorReader is not null)
+            {
+                try
+                {
+                    _latestSensorTelemetry = await _torqueSensorReader.ReadAsync(config.SensorSlaveId, ct);
+                }
+                catch
+                {
+                    _latestSensorTelemetry = null;
+                }
+            }
+            else
             {
                 _latestSensorTelemetry = null;
             }
@@ -476,7 +494,7 @@ public sealed class TestSequenceEngine : IDisposable
                 _latestModbusValues = await _modbus.ReadHoldingRegistersAsync(
                     recordSlaveId,
                     config.ModbusRecordRegisters[0],
-                    (ushort)config.ModbusRecordRegisters.Count, ct);
+                    (ushort)config.ModbusRecordRegisters.Count, ModbusPriority.Normal, ct);
             }
             catch
             {

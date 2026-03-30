@@ -61,8 +61,8 @@
 
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBlock Text="PDO通道配置" FontWeight="SemiBold" Margin="0,0,16,0"/>
-                        <Button Content="添加到选中通道" Command="{Binding AddMappingCommand}"
-                                Style="{StaticResource BtnPrimary}" Width="120" Margin="0,0,6,0"/>
+                        <Button Content="默认对象" Command="{Binding ReloadDefaultObjectsCommand}"
+                                Style="{StaticResource BtnSecondary}" Width="90" Margin="0,0,6,0"/>
                         <Button Content="读取当前配置" Command="{Binding ReadConfigCommand}"
                                 Style="{StaticResource BtnSecondary}" Width="110"/>
                     </StackPanel>
@@ -87,9 +87,9 @@
                                                         <CheckBox Content="{Binding ChannelName}" IsChecked="{Binding IsEnabled}"
                                                                   FontWeight="SemiBold" Margin="0,0,16,0"/>
                                                         <TextBlock Text="COB-ID:" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="{Binding CobIdDisplay}" Margin="0,0,16,0"
-                                                                   VerticalAlignment="Center"
-                                                                   Foreground="{StaticResource TextSecondary}"/>
+                                                        <TextBox Text="{Binding CobIdInput, UpdateSourceTrigger=LostFocus}"
+                                                                 Width="90" Margin="0,0,16,0"
+                                                                 ToolTip="支持 0x 十六进制或十进制"/>
                                                         <RadioButton Content="同步" IsChecked="{Binding IsSyncMode}" GroupName="{Binding ChannelName}" Margin="0,0,8,0"/>
                                                         <TextBlock Text="帧数:" Margin="0,0,4,0" VerticalAlignment="Center"/>
                                                         <TextBox Text="{Binding SyncFrames}" Width="40" Margin="0,0,16,0"
@@ -101,10 +101,10 @@
                                                                  IsEnabled="{Binding IsSyncMode, Converter={StaticResource InverseBoolConverter}}"/>
                                                     </StackPanel>
 
-                                                    <Button Grid.Row="1" Content="选择此通道" Margin="0,6,0,6"
-                                                            Command="{Binding DataContext.SelectChannelCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    <Button Grid.Row="1" Content="加入此通道" Margin="0,6,0,6"
+                                                            Command="{Binding DataContext.AddMappingToChannelCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
-                                                            Style="{StaticResource BtnSecondary}" Width="100" HorizontalAlignment="Left"/>
+                                                            Style="{StaticResource BtnPrimary}" Width="100" HorizontalAlignment="Left"/>
 
                                                     <ListBox Grid.Row="2" ItemsSource="{Binding Mappings}" Height="80">
                                                         <ListBox.ItemTemplate>
@@ -146,9 +146,9 @@
                                                         <CheckBox Content="{Binding ChannelName}" IsChecked="{Binding IsEnabled}"
                                                                   FontWeight="SemiBold" Margin="0,0,16,0"/>
                                                         <TextBlock Text="COB-ID:" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="{Binding CobIdDisplay}" Margin="0,0,16,0"
-                                                                   VerticalAlignment="Center"
-                                                                   Foreground="{StaticResource TextSecondary}"/>
+                                                        <TextBox Text="{Binding CobIdInput, UpdateSourceTrigger=LostFocus}"
+                                                                 Width="90" Margin="0,0,16,0"
+                                                                 ToolTip="支持 0x 十六进制或十进制"/>
                                                         <RadioButton Content="同步" IsChecked="{Binding IsSyncMode}" GroupName="{Binding ChannelName}" Margin="0,0,8,0"/>
                                                         <TextBlock Text="帧数:" Margin="0,0,4,0" VerticalAlignment="Center"/>
                                                         <TextBox Text="{Binding SyncFrames}" Width="40" Margin="0,0,16,0"
@@ -160,10 +160,10 @@
                                                                  IsEnabled="{Binding IsSyncMode, Converter={StaticResource InverseBoolConverter}}"/>
                                                     </StackPanel>
 
-                                                    <Button Grid.Row="1" Content="选择此通道" Margin="0,6,0,6"
-                                                            Command="{Binding DataContext.SelectChannelCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    <Button Grid.Row="1" Content="加入此通道" Margin="0,6,0,6"
+                                                            Command="{Binding DataContext.AddMappingToChannelCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
-                                                            Style="{StaticResource BtnSecondary}" Width="100" HorizontalAlignment="Left"/>
+                                                            Style="{StaticResource BtnPrimary}" Width="100" HorizontalAlignment="Left"/>
 
                                                     <ListBox Grid.Row="2" ItemsSource="{Binding Mappings}" Height="80">
                                                         <ListBox.ItemTemplate>

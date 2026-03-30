@@ -23,29 +23,9 @@ public sealed class RpdoConfigurator : IRpdoConfigurator
         ushort commIdx    = (ushort)(CommParamBase    + rpdoNumber - 1);
         ushort mappingIdx = (ushort)(MappingParamBase + rpdoNumber - 1);
 
-        uint cobId;
-        var readResult = await _sdo.ReadAsync(nodeId, new OdAddress(commIdx, 0x01), ct);
-        _logger.LogDebug("RPDO{RpdoNumber} 读取COB-ID NodeId=0x{NodeId:X2} Success={Success}",
-            rpdoNumber, nodeId, readResult.Success);
-
-        if (readResult.Success && readResult.Data != null && readResult.Data.Length >= 4)
-        {
-            uint rawCobId = BitConverter.ToUInt32(readResult.Data, 0);
-            cobId = rawCobId & 0x7FFFFFFF;
-
-            if (cobId == 0)
-            {
-                uint baseId = rpdoNumber switch { 1 => 0x200u, 2 => 0x300u, 3 => 0x400u, _ => 0x500u };
-                cobId = baseId + nodeId;
-                _logger.LogDebug("RPDO{RpdoNumber} COB-ID为0，使用默认 0x{CobId:X8}", rpdoNumber, cobId);
-            }
-        }
-        else
-        {
-            uint baseId = rpdoNumber switch { 1 => 0x200u, 2 => 0x300u, 3 => 0x400u, _ => 0x500u };
-            cobId = baseId + nodeId;
-            _logger.LogDebug("RPDO{RpdoNumber} 读取失败，使用默认COB-ID 0x{CobId:X8}", rpdoNumber, cobId);
-        }
+        uint cobId = config.CobId.HasValue
+            ? (config.CobId.Value & 0x7FFFFFFF)
+            : await ResolveCobIdAsync(nodeId, rpdoNumber, commIdx, ct);
 
         _logger.LogDebug("RPDO{RpdoNumber} 禁用 NodeId=0x{NodeId:X2}", rpdoNumber, nodeId);
         if (!await WriteU32(nodeId, new OdAddress(commIdx, 0x01), cobId | 0x80000000, ct)) return false;
@@ -76,5 +56,34 @@ public sealed class RpdoConfigurator : IRpdoConfigurator
     {
         var r = await _sdo.WriteAsync(nodeId, addr, BitConverter.GetBytes(value), ct);
         return r.Success;
+    }
+
+    private async Task<uint> ResolveCobIdAsync(byte nodeId, byte rpdoNumber, ushort commIdx, CancellationToken ct)
+    {
+        var readResult = await _sdo.ReadAsync(nodeId, new OdAddress(commIdx, 0x01), ct);
+        _logger.LogDebug("RPDO{RpdoNumber} 读取COB-ID NodeId=0x{NodeId:X2} Success={Success}",
+            rpdoNumber, nodeId, readResult.Success);
+
+        if (readResult.Success && readResult.Data != null && readResult.Data.Length >= 4)
+        {
+            uint rawCobId = BitConverter.ToUInt32(readResult.Data, 0);
+            uint cobId = rawCobId & 0x7FFFFFFF;
+            if (cobId != 0)
+                return cobId;
+
+            uint defaultCobId = GetDefaultCobId(rpdoNumber, nodeId);
+            _logger.LogDebug("RPDO{RpdoNumber} COB-ID为0，使用默认 0x{CobId:X8}", rpdoNumber, defaultCobId);
+            return defaultCobId;
+        }
+
+        uint fallbackCobId = GetDefaultCobId(rpdoNumber, nodeId);
+        _logger.LogDebug("RPDO{RpdoNumber} 读取失败，使用默认COB-ID 0x{CobId:X8}", rpdoNumber, fallbackCobId);
+        return fallbackCobId;
+    }
+
+    private static uint GetDefaultCobId(byte rpdoNumber, byte nodeId)
+    {
+        uint baseId = rpdoNumber switch { 1 => 0x200u, 2 => 0x300u, 3 => 0x400u, _ => 0x500u };
+        return baseId + nodeId;
     }
 }

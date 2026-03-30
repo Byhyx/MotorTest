@@ -1,11 +1,12 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace MotorTester.Core.TestSequence;
 
 /// <summary>
-/// 解析负载序列 CSV 文件
-/// 格式：Step,Register,Value,DurationS,Description
-/// Register 支持十六进制（0x0100）或十进制
+/// 解析负载序列 CSV 文件。
+/// 新格式：Step,SlaveId,Register,Value,DurationS,Description
+/// 兼容旧格式：Step,Register,Value,DurationS,Description（默认 SlaveId=1）
+/// Register/Value/SlaveId 支持十六进制（0x 前缀）或十进制。
 /// </summary>
 public static class LoadSequenceParser
 {
@@ -17,21 +18,14 @@ public static class LoadSequenceParser
         foreach (var line in lines)
         {
             var trimmed = line.Trim();
-            if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith('#') || trimmed.StartsWith("Step"))
+            if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith('#') || trimmed.StartsWith("Step", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             var parts = ParseCsvLine(trimmed);
             if (parts.Length < 4)
-                throw new FormatException($"格式错误（需要至少4列）：{line}");
+                throw new FormatException($"格式错误（至少需要 4 列）: {line}");
 
-            steps.Add(new LoadSequenceStep
-            {
-                StepIndex   = int.Parse(parts[0].Trim()),
-                Register    = ParseUshort(parts[1].Trim()),
-                Value       = ParseUshort(parts[2].Trim()),
-                DurationS   = int.Parse(parts[3].Trim()),
-                Description = parts.Length > 4 ? parts[4].Trim() : ""
-            });
+            steps.Add(ParseStep(parts));
         }
 
         if (steps.Count == 0)
@@ -40,23 +34,63 @@ public static class LoadSequenceParser
         return steps;
     }
 
+    private static LoadSequenceStep ParseStep(string[] parts)
+    {
+        // 新格式：Step,SlaveId,Register,Value,DurationS,Description
+        if (parts.Length >= 5 && TryParseByte(parts[1].Trim(), out var slaveId))
+        {
+            if (slaveId == 0)
+                slaveId = 1;
+
+            return new LoadSequenceStep
+            {
+                StepIndex = int.Parse(parts[0].Trim(), CultureInfo.InvariantCulture),
+                SlaveId = slaveId,
+                Register = ParseUshort(parts[2].Trim()),
+                Value = ParseUshort(parts[3].Trim()),
+                DurationS = int.Parse(parts[4].Trim(), CultureInfo.InvariantCulture),
+                Description = parts.Length > 5 ? parts[5].Trim() : string.Empty
+            };
+        }
+
+        // 旧格式：Step,Register,Value,DurationS,Description
+        return new LoadSequenceStep
+        {
+            StepIndex = int.Parse(parts[0].Trim(), CultureInfo.InvariantCulture),
+            SlaveId = 1,
+            Register = ParseUshort(parts[1].Trim()),
+            Value = ParseUshort(parts[2].Trim()),
+            DurationS = int.Parse(parts[3].Trim(), CultureInfo.InvariantCulture),
+            Description = parts.Length > 4 ? parts[4].Trim() : string.Empty
+        };
+    }
+
+    private static bool TryParseByte(string s, out byte value)
+    {
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return byte.TryParse(s[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+
+        return byte.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+    }
+
     private static ushort ParseUshort(string s)
     {
         if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            return ushort.Parse(s[2..], NumberStyles.HexNumber);
-        return ushort.Parse(s);
+            return ushort.Parse(s[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+        return ushort.Parse(s, NumberStyles.Integer, CultureInfo.InvariantCulture);
     }
 
-    /// <summary>解析 CSV 行，支持带引号的字段</summary>
+    /// <summary>解析 CSV 行，支持带引号字段</summary>
     private static string[] ParseCsvLine(string line)
     {
         var fields = new List<string>();
         var current = new System.Text.StringBuilder();
-        bool inQuotes = false;
+        var inQuotes = false;
 
-        for (int i = 0; i < line.Length; i++)
+        for (var i = 0; i < line.Length; i++)
         {
-            char c = line[i];
+            var c = line[i];
             if (c == '"')
             {
                 inQuotes = !inQuotes;
@@ -71,6 +105,7 @@ public static class LoadSequenceParser
                 current.Append(c);
             }
         }
+
         fields.Add(current.ToString());
         return fields.ToArray();
     }

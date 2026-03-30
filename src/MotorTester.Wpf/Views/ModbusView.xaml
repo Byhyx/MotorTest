@@ -67,7 +67,9 @@
                     <GroupBox DockPanel.Dock="Top" Header="操作结果">
                         <TextBox Text="{Binding ReadResult, Mode=OneWay}"
                                  IsReadOnly="True" TextWrapping="Wrap"
-                                 MinHeight="70"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Height="120"
                                  Background="{StaticResource BgInputDisabled}"
                                  BorderThickness="0"
                                  FontFamily="{StaticResource FontMono}" FontSize="11"/>
@@ -87,12 +89,18 @@
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4"/>
                             <TextBox Grid.Row="0" Grid.Column="1"
                                      Text="{Binding SensorSlaveId, UpdateSourceTrigger=PropertyChanged}"
                                      Margin="0,4"/>
+
+                            <CheckBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                      Margin="0,4,0,0"
+                                      Content="测试运行时暂停实时读取"
+                                      IsChecked="{Binding PauseSensorPollingDuringTest}"/>
                         </Grid>
                     </GroupBox>
 

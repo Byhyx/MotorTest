@@ -9,15 +9,18 @@ namespace MotorTester.Wpf.ViewModels;
 /// </summary>
 public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
 {
-    private const int PollIntervalMs = 100;
+    private const int PollIntervalMs = 200;
+    private const int ReadTimeoutMs = 500;
     private const string StatusDisabled = "未启用";
     private const string StatusDisconnected = "未连接";
+    private const string StatusPaused = "已暂停";
     private const string StatusReading = "读取中";
     private const string StatusFailed = "读取失败";
 
     private readonly ITorqueSensorReader _reader;
     private readonly IModbusClient _modbus;
     private readonly IUiDispatcher _dispatcher;
+    private readonly ITorqueTelemetryCache _telemetryCache;
     private readonly object _syncRoot = new();
 
     private CancellationTokenSource? _pollCts;
@@ -26,6 +29,7 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
     [ObservableProperty] private bool _isSensorEnabled;
     [ObservableProperty] private byte _slaveId = 2;
     [ObservableProperty] private bool _isPolling;
+    [ObservableProperty] private bool _isExternallyPaused;
     [ObservableProperty] private bool _hasValue;
     [ObservableProperty] private double _torque;
     [ObservableProperty] private double _speed;
@@ -34,11 +38,16 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
 
     public bool IsVisible => IsSensorEnabled;
 
-    public TorqueSensorRealtimeMonitor(ITorqueSensorReader reader, IModbusClient modbus, IUiDispatcher dispatcher)
+    public TorqueSensorRealtimeMonitor(
+        ITorqueSensorReader reader,
+        IModbusClient modbus,
+        IUiDispatcher dispatcher,
+        ITorqueTelemetryCache telemetryCache)
     {
         _reader = reader;
         _modbus = modbus;
         _dispatcher = dispatcher;
+        _telemetryCache = telemetryCache;
         _modbus.StatusChanged += OnModbusStatusChanged;
         RefreshPollingState();
     }
@@ -62,6 +71,12 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
         RefreshPollingState();
     }
 
+    public void SetExternalPause(bool paused)
+    {
+        _dispatcher.Invoke(() => IsExternallyPaused = paused);
+        RefreshPollingState();
+    }
+
     private void OnModbusStatusChanged(ModbusConnectionStatus _)
     {
         RefreshPollingState();
@@ -71,7 +86,9 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
     {
         lock (_syncRoot)
         {
-            var shouldPoll = IsSensorEnabled && _modbus.Status == ModbusConnectionStatus.Connected;
+            var shouldPoll = IsSensorEnabled
+                && _modbus.Status == ModbusConnectionStatus.Connected
+                && !IsExternallyPaused;
             if (shouldPoll)
                 StartPollingLocked();
             else
@@ -118,6 +135,10 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
             {
                 StatusText = StatusDisconnected;
             }
+            else if (IsExternallyPaused)
+            {
+                StatusText = StatusPaused;
+            }
         });
     }
 
@@ -129,9 +150,13 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                readCts.CancelAfter(ReadTimeoutMs);
+
                 try
                 {
-                    var reading = await _reader.ReadAsync(SlaveId, ct);
+                    var reading = await _reader.ReadAsync(SlaveId, readCts.Token);
+                    _telemetryCache.Update(SlaveId, reading, DateTime.UtcNow);
                     _dispatcher.Invoke(() =>
                     {
                         Torque = reading.Torque;
@@ -140,6 +165,10 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
                         HasValue = true;
                         StatusText = StatusReading;
                     });
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    // 读取超时，跳过本次
                 }
                 catch (OperationCanceledException)
                 {

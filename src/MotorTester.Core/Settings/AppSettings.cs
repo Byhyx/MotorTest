@@ -85,7 +85,7 @@ public class UiSettings
     public int ChartSampleIntervalMs { get; set; } = 50;
     public int ChartRefreshIntervalMs { get; set; } = 33;
     public int ChartStatIntervalMs { get; set; } = 250;
-    public int ChartAutoFitIntervalMs { get; set; } = 250;
+    public int ChartAutoFitIntervalMs { get; set; } = 100;
     public double ChartPointDensity { get; set; } = 1.3;
 }
 

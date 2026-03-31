@@ -61,7 +61,7 @@ Ui:
   ChartSampleIntervalMs: 50
   ChartRefreshIntervalMs: 33
   ChartStatIntervalMs: 250
-  ChartAutoFitIntervalMs: 250
+  ChartAutoFitIntervalMs: 100
   ChartPointDensity: 1.3
 
 # Motor control settings

@@ -30,6 +30,13 @@ public partial class TrendChartView : UserControl
     private bool _suppressAutoFitOff;
     private DateTime _lastAxisFitUtc = DateTime.MinValue;
     private DateTime _lastStatUpdateUtc = DateTime.MinValue;
+    private (double Min, double Max)? _leftDisplayRange;
+    private (double Min, double Max)? _rightDisplayRange;
+
+    private const double AxisExpandAlpha = 0.55;
+    private const double AxisShrinkAlpha = 0.18;
+    private const double AxisCenterAlpha = 0.35;
+    private const double AxisCenterDeadbandRatio = 0.01;
 
     private static readonly OxyColor[] Palette =
     [
@@ -87,6 +94,8 @@ public partial class TrendChartView : UserControl
     private void AutoFitBtn_Checked(object sender, RoutedEventArgs e)
     {
         _lastAxisFitUtc = DateTime.MinValue;
+        _leftDisplayRange = null;
+        _rightDisplayRange = null;
 
         _suppressAutoFitOff = true;
         RefreshChart();
@@ -283,8 +292,8 @@ public partial class TrendChartView : UserControl
             if (needAxisReset && (DateTime.UtcNow - _lastAxisFitUtc).TotalMilliseconds >= Vm.ChartAutoFitIntervalMs)
             {
                 _suppressAutoFitOff = true;
-                if (leftMin <= leftMax) ApplyAxisRange(_leftAxis, leftMin, leftMax);
-                if (rightMin <= rightMax) ApplyAxisRange(_rightAxis, rightMin, rightMax);
+                if (leftMin <= leftMax) SmoothApplyAxisRange(_leftAxis, leftMin, leftMax, ref _leftDisplayRange);
+                if (rightMin <= rightMax) SmoothApplyAxisRange(_rightAxis, rightMin, rightMax, ref _rightDisplayRange);
                 if (_seriesMap.Values.FirstOrDefault(s => s.IsVisible && s.Points.Count > 1) is { } anySeries)
                     _timeAxis.Zoom(anySeries.Points[0].X, anySeries.Points[^1].X);
                 _lastAxisFitUtc = DateTime.UtcNow;
@@ -306,6 +315,48 @@ public partial class TrendChartView : UserControl
             _renderPending = false;
         }
     }
+
+    private static bool SmoothApplyAxisRange(LinearAxis axis, double rawMin, double rawMax, ref (double Min, double Max)? displayRange)
+    {
+        if (rawMin > rawMax) return false;
+
+        double targetPad = (rawMax - rawMin) * 0.05;
+        if (targetPad < 0.1) targetPad = 0.1;
+
+        double targetMin = rawMin - targetPad;
+        double targetMax = rawMax + targetPad;
+
+        if (!displayRange.HasValue)
+        {
+            axis.Zoom(targetMin, targetMax);
+            displayRange = (targetMin, targetMax);
+            return true;
+        }
+
+        var current = displayRange.Value;
+        double currentSpan = Math.Max(1e-6, current.Max - current.Min);
+        double targetSpan = Math.Max(1e-6, targetMax - targetMin);
+
+        double spanAlpha = targetSpan > currentSpan ? AxisExpandAlpha : AxisShrinkAlpha;
+        double nextSpan = Lerp(currentSpan, targetSpan, spanAlpha);
+
+        double currentCenter = (current.Min + current.Max) * 0.5;
+        double targetCenter = (targetMin + targetMax) * 0.5;
+        double deadband = currentSpan * AxisCenterDeadbandRatio;
+        double nextCenter = Math.Abs(targetCenter - currentCenter) <= deadband
+            ? currentCenter
+            : Lerp(currentCenter, targetCenter, AxisCenterAlpha);
+
+        double nextMin = nextCenter - nextSpan * 0.5;
+        double nextMax = nextCenter + nextSpan * 0.5;
+
+        axis.Zoom(nextMin, nextMax);
+        displayRange = (nextMin, nextMax);
+        return true;
+    }
+
+    private static double Lerp(double from, double to, double alpha)
+        => from + (to - from) * Math.Clamp(alpha, 0.0, 1.0);
 
     private static void ApplyAxisRange(LinearAxis axis, double min, double max)
     {

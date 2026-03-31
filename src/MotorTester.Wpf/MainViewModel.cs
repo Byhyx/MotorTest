@@ -7,6 +7,7 @@ namespace MotorTester.Wpf;
 public partial class MainViewModel : ObservableObject
 {
     private readonly INodeWorkspaceManager _workspaceManager;
+    private NodeWorkspaceViewModel? _lastActiveWorkspace;
 
     public ConnectionViewModel Connection { get; }
     public RawFrameMonitorViewModel RawFrameMonitor { get; }
@@ -42,5 +43,14 @@ public partial class MainViewModel : ObservableObject
     private void OnActiveNodeIdChanged(byte nodeId)
     {
         SelectedWorkspace = _workspaceManager.GetOrAdd(nodeId);
+    }
+
+    partial void OnSelectedWorkspaceChanged(NodeWorkspaceViewModel? value)
+    {
+        if (_lastActiveWorkspace is not null && !ReferenceEquals(_lastActiveWorkspace, value))
+            _lastActiveWorkspace.TrendChart.SetUiActive(false);
+
+        value?.TrendChart.SetUiActive(true);
+        _lastActiveWorkspace = value;
     }
 }

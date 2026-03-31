@@ -1,4 +1,5 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
+using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
@@ -8,68 +9,73 @@ using MotorTester.Core.Trend;
 
 namespace MotorTester.Wpf.ViewModels;
 
-/// <summary>趋势图通道项（含可见性开关）</summary>
 public partial class TrendChannelItem : ObservableObject
 {
-    public TrendChannel Channel     { get; }
-    public string       DisplayName { get; }
-    public string       Unit        { get; }
-    public bool         RightAxis   { get; }
-    public string       AxisLabel   { get; }  // "←左轴" 或 "右轴→"
+    public TrendChannel Channel { get; }
+    public string DisplayName { get; }
+    public string Unit { get; }
+    public bool RightAxis { get; }
+    public string AxisLabel { get; }
 
-    [ObservableProperty] private bool   _isVisible;
+    [ObservableProperty] private bool _isVisible;
     [ObservableProperty] private string _statText = "";
 
     public TrendChannelItem(TrendChannel ch)
     {
-        Channel     = ch;
-        var meta    = TrendChannelMeta.All[ch];
+        Channel = ch;
+        var meta = TrendChannelMeta.All[ch];
         DisplayName = meta.DisplayName;
-        Unit        = meta.Unit;
-        RightAxis   = meta.RightAxis;
-        AxisLabel   = meta.RightAxis ? " 右轴→" : " ←左轴";
-        _isVisible  = meta.DefaultVisible;
+        Unit = meta.Unit;
+        RightAxis = meta.RightAxis;
+        AxisLabel = meta.RightAxis ? " Right->" : " <-Left";
+        _isVisible = meta.DefaultVisible;
     }
 }
 
 public partial class TrendChartViewModel : ObservableObject, IDisposable
 {
     private readonly IMotorControllerFactory _factory;
-    private readonly ISettingsService        _settings;
-    private readonly IUiDispatcher           _dispatcher;
-    private readonly MileageRepository       _mileageRepo;
+    private readonly ISettingsService _settings;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly MileageRepository _mileageRepo;
 
-    private IMotorController?  _motor;
-    private TrendSampler?      _sampler;
+    private IMotorController? _motor;
+    private TrendSampler? _sampler;
     private MileageCalculator? _mileage;
+
     private CancellationTokenSource _chartTimerCts = new();
     private Task _chartTimerTask = Task.CompletedTask;
+    private bool _chartTimerRunning;
 
-    // ── 节点配置 ────────────────────────────────────────────
-    [ObservableProperty] private string _nodeIdInput  = "1";
-    [ObservableProperty] private string _activeNodeId = "未连接";
+    private readonly int _chartRefreshIntervalMs;
 
-    // ── 采集周期 ─────────────────────────────────────────────
+    private long _scheduledRefreshCount;
+    private long _renderedRefreshCount;
+    private long _reportedScheduledBase;
+    private long _reportedRenderedBase;
+    private long _extraDropCount;
+    private DateTime _lastPerfReportUtc = DateTime.UtcNow;
+    private double _renderCostSumMs;
+    private int _renderCostSamples;
+
+    [ObservableProperty] private string _nodeIdInput = "1";
+    [ObservableProperty] private string _activeNodeId = "Not connected";
     [ObservableProperty] private int _sampleIntervalMs;
-
-    partial void OnSampleIntervalMsChanged(int value)
-    {
-        if (_sampler is not null) _sampler.IntervalMs = value;
-        _settings.Current.Ui.ChartSampleIntervalMs = value;
-        _ = _settings.SaveAsync();
-    }
-
-    // ── 里程 ─────────────────────────────────────────────────
     [ObservableProperty] private string _mileageText = "0.000000 km";
+    [ObservableProperty] private bool _isRecording;
+    [ObservableProperty] private bool _isUiActive;
+    [ObservableProperty] private string _renderPerfText = "FPS 0.0 | Render 0.0ms | Drop 0";
 
-    // ── 通道列表 ─────────────────────────────────────────────
+    public int ChartMaxPoints { get; }
+    public int ChartStatIntervalMs { get; }
+    public int ChartAutoFitIntervalMs { get; }
+    public double ChartPointDensity { get; }
+
     public ObservableCollection<TrendChannelItem> Channels { get; } =
         new(Enum.GetValues<TrendChannel>().Select(ch => new TrendChannelItem(ch)));
 
-    // ── 图表刷新触发（View 订阅此事件重绘）─────────────────
     public event Action? ChartRefreshRequested;
 
-    // ── 当前缓冲（供 View 读取）──────────────────────────────
     public TrendDataBuffer? Buffer => _sampler?.Buffer;
 
     public TrendChartViewModel(
@@ -78,14 +84,19 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         MileageRepository mileageRepo)
     {
-        _factory     = factory;
-        _settings    = settings;
-        _dispatcher  = dispatcher;
+        _factory = factory;
+        _settings = settings;
+        _dispatcher = dispatcher;
         _mileageRepo = mileageRepo;
 
-        _sampleIntervalMs = settings.Current.Ui.ChartSampleIntervalMs;
+        var ui = settings.Current.Ui;
+        _sampleIntervalMs = ui.ChartSampleIntervalMs;
+        _chartRefreshIntervalMs = Math.Clamp(ui.ChartRefreshIntervalMs, 16, 1000);
+        ChartStatIntervalMs = Math.Clamp(ui.ChartStatIntervalMs, 100, 2000);
+        ChartAutoFitIntervalMs = Math.Clamp(ui.ChartAutoFitIntervalMs, 100, 2000);
+        ChartMaxPoints = Math.Clamp(ui.ChartMaxPoints, 300, 5000);
+        ChartPointDensity = double.IsFinite(ui.ChartPointDensity) ? Math.Clamp(ui.ChartPointDensity, 0.5, 3.0) : 1.3;
 
-        // 加载已保存里程
         var saved = mileageRepo.Load();
         if (saved.TryGetValue(1, out var km))
         {
@@ -95,19 +106,37 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         }
     }
 
-    // ── 节点切换 ────────────────────────────────────────────
+    partial void OnSampleIntervalMsChanged(int value)
+    {
+        if (_sampler is not null) _sampler.IntervalMs = value;
+        _settings.Current.Ui.ChartSampleIntervalMs = value;
+        _ = _settings.SaveAsync();
+    }
+
+    partial void OnIsRecordingChanged(bool value)
+    {
+        StartRecordingCommand.NotifyCanExecuteChanged();
+        StopRecordingCommand.NotifyCanExecuteChanged();
+    }
+
+    public void SetUiActive(bool isActive)
+    {
+        if (IsUiActive == isActive) return;
+        IsUiActive = isActive;
+        if (isActive) StartChartTimer();
+        else StopChartTimer();
+    }
 
     [RelayCommand]
     private void ApplyNodeId()
     {
-        var input = NodeIdInput.Trim();
+        string input = NodeIdInput.Trim();
         bool ok = input.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
             ? byte.TryParse(input[2..], System.Globalization.NumberStyles.HexNumber, null, out var id1) && SetNode(id1)
             : byte.TryParse(input, out var id2) && SetNode(id2);
-        if (!ok) ActiveNodeId = "节点 ID 无效";
+        if (!ok) ActiveNodeId = "Invalid node id";
     }
 
-    /// <summary>由外部（MainViewModel）统一设置节点 ID</summary>
     public void SetNodeId(byte nodeId)
     {
         NodeIdInput = nodeId.ToString();
@@ -118,30 +147,30 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     {
         if (nodeId == 0) return false;
 
-        // 保存旧节点里程
         SaveMileage();
 
-        // 清理旧订阅
         if (_motor is not null) _motor.DataUpdated -= OnDataUpdated;
         _sampler?.Dispose();
 
-        _motor   = _factory.Create(nodeId);
+        _motor = _factory.Create(nodeId);
         _sampler = new TrendSampler(_motor, SampleIntervalMs);
         _mileage = new MileageCalculator(_settings.Current.Mileage);
         IsRecording = false;
         StartRecordingCommand.NotifyCanExecuteChanged();
         StopRecordingCommand.NotifyCanExecuteChanged();
 
-        // 加载该节点已保存里程
         var saved = _mileageRepo.Load();
         if (saved.TryGetValue(nodeId, out var km)) _mileage.SetTotal(km);
 
         _motor.DataUpdated += OnDataUpdated;
-        ActiveNodeId = $"节点 0x{nodeId:X2}";
+        ActiveNodeId = $"Node 0x{nodeId:X2}";
 
-        // 启动图表刷新定时器（首次或切换节点时重启）
-        StopChartTimer();
-        StartChartTimer();
+        if (IsUiActive)
+        {
+            StopChartTimer();
+            StartChartTimer();
+        }
+
         return true;
     }
 
@@ -150,45 +179,45 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         _mileage?.Feed(data.AbsolutePosition);
     }
 
-    // ── 图表刷新定时器（200ms，与数据采集解耦）────────────────
-
     private void StartChartTimer()
     {
+        if (_chartTimerRunning || _sampler is null) return;
+        _chartTimerRunning = true;
         _chartTimerCts = new CancellationTokenSource();
         _chartTimerTask = RunChartTimerAsync(_chartTimerCts.Token);
     }
 
     private void StopChartTimer()
     {
+        if (!_chartTimerRunning) return;
         _chartTimerCts.Cancel();
+        _chartTimerRunning = false;
     }
 
     private async Task RunChartTimerAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_chartRefreshIntervalMs));
         try
         {
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
-                // InvokeAsync：不阻塞后台 timer 线程，UI 繁忙时自动排队
+                if (!IsUiActive) continue;
+                Interlocked.Increment(ref _scheduledRefreshCount);
+
                 await _dispatcher.InvokeAsync(() =>
                 {
                     MileageText = $"{_mileage?.TotalKm ?? 0:F6} km";
                     ChartRefreshRequested?.Invoke();
-                })
-                                  .ConfigureAwait(false);
+                }).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) { }
-    }
-
-    // ── 采集状态 ─────────────────────────────────────────────
-    [ObservableProperty] private bool _isRecording;
-
-    partial void OnIsRecordingChanged(bool value)
-    {
-        StartRecordingCommand.NotifyCanExecuteChanged();
-        StopRecordingCommand.NotifyCanExecuteChanged();
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _chartTimerRunning = false;
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanStartRecording))]
@@ -210,8 +239,6 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
 
     private bool CanStopRecording() => IsRecording;
 
-    // ── 里程操作 ─────────────────────────────────────────────
-
     [RelayCommand]
     private void ResetMileage()
     {
@@ -224,6 +251,46 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     {
         _sampler?.Buffer.Clear();
         ChartRefreshRequested?.Invoke();
+    }
+
+    public void ReportRenderResult(double renderMs, int visibleChannels, int renderedPoints, bool droppedFrame = false)
+    {
+        if (droppedFrame)
+        {
+            Interlocked.Increment(ref _extraDropCount);
+        }
+        else
+        {
+            Interlocked.Increment(ref _renderedRefreshCount);
+            if (double.IsFinite(renderMs) && renderMs >= 0)
+            {
+                _renderCostSumMs += renderMs;
+                _renderCostSamples++;
+            }
+        }
+
+        var now = DateTime.UtcNow;
+        double elapsedS = (now - _lastPerfReportUtc).TotalSeconds;
+        if (elapsedS < 1.0) return;
+
+        long scheduled = Interlocked.Read(ref _scheduledRefreshCount);
+        long rendered = Interlocked.Read(ref _renderedRefreshCount);
+        long extraDrop = Interlocked.Exchange(ref _extraDropCount, 0);
+
+        long deltaScheduled = scheduled - _reportedScheduledBase;
+        long deltaRendered = rendered - _reportedRenderedBase;
+        long dropped = Math.Max(0, deltaScheduled - deltaRendered) + extraDrop;
+
+        double fps = deltaRendered / Math.Max(elapsedS, 0.001);
+        double avgRenderMs = _renderCostSamples > 0 ? _renderCostSumMs / _renderCostSamples : 0;
+
+        RenderPerfText = $"FPS {fps:F1} | Render {avgRenderMs:F1}ms | Drop {dropped} | Ch {visibleChannels} | Pts {renderedPoints}";
+
+        _reportedScheduledBase = scheduled;
+        _reportedRenderedBase = rendered;
+        _lastPerfReportUtc = now;
+        _renderCostSumMs = 0;
+        _renderCostSamples = 0;
     }
 
     public void SaveMileage()

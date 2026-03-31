@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
 
@@ -28,6 +29,11 @@ public sealed class MotorController : IMotorController, IDisposable
     private volatile Cia402State _state = Cia402State.Unknown;
     private MotorRealtimeData _lastData = MotorRealtimeData.Empty;
     private readonly object _dataLock = new();
+    private readonly DateTime _monoBaseUtc = DateTime.UtcNow;
+    private readonly Stopwatch _monoClock = Stopwatch.StartNew();
+    private long _tpdoCycleAnchorStamp;
+    private DateTime _tpdoCycleAnchorTimeUtc;
+    private const int TpdoCycleAlignWindowMs = 25;
 
     public Cia402State State => _state;
     public event Action<Cia402State>? StateChanged;
@@ -299,7 +305,7 @@ public sealed class MotorController : IMotorController, IDisposable
         MotorRealtimeData data;
         lock (_dataLock)
         {
-            data = _lastData with { StatusWord = sw, State = newState, Timestamp = DateTime.Now };
+            data = _lastData with { StatusWord = sw, State = newState, Timestamp = GetMonotonicNowUtc() };
             _lastData = data;
         }
         DataUpdated?.Invoke(data);
@@ -320,12 +326,13 @@ public sealed class MotorController : IMotorController, IDisposable
         {
             lock (_dataLock)
             {
+                var ts = ResolveAlignedTpdoTimestamp(id);
                 data = _lastData with
                 {
                     ActualVelocity   = BitConverter.ToInt16(d, 0),
                     AbsolutePosition = BitConverter.ToInt32(d, 2),
                     ActualTorque     = BitConverter.ToInt16(d, 6),
-                    Timestamp        = DateTime.Now
+                    Timestamp        = ts
                 };
                 _lastData = data;
             }
@@ -335,12 +342,13 @@ public sealed class MotorController : IMotorController, IDisposable
         {
             lock (_dataLock)
             {
+                var ts = ResolveAlignedTpdoTimestamp(id);
                 data = _lastData with
                 {
                     ActualCurrent = BitConverter.ToInt16(d, 0),
                     BusVoltage    = BitConverter.ToUInt16(d, 2),
                     AlarmCode     = BitConverter.ToUInt32(d, 4),
-                    Timestamp     = DateTime.Now
+                    Timestamp     = ts
                 };
                 _lastData = data;
             }
@@ -350,12 +358,13 @@ public sealed class MotorController : IMotorController, IDisposable
         {
             lock (_dataLock)
             {
+                var ts = ResolveAlignedTpdoTimestamp(id);
                 data = _lastData with
                 {
                     CoilTemperature   = BitConverter.ToUInt16(d, 0),
                     ModuleTemperature = BitConverter.ToUInt16(d, 2),
                     Encoder2Position  = BitConverter.ToUInt32(d, 4),
-                    Timestamp         = DateTime.Now
+                    Timestamp         = ts
                 };
                 _lastData = data;
             }
@@ -367,13 +376,14 @@ public sealed class MotorController : IMotorController, IDisposable
             var newState = Cia402StatusWord.Decode(sw);
             lock (_dataLock)
             {
+                var ts = ResolveAlignedTpdoTimestamp(id);
                 data = _lastData with
                 {
                     StatusWord   = sw,
                     State        = newState,
                     ActualMode   = d[2],
                     UserPosition = BitConverter.ToInt32(d, 3),
-                    Timestamp    = DateTime.Now
+                    Timestamp    = ts
                 };
                 _lastData = data;
             }
@@ -385,6 +395,27 @@ public sealed class MotorController : IMotorController, IDisposable
             }
         }
     }
+
+    private DateTime GetMonotonicNowUtc() => _monoBaseUtc + _monoClock.Elapsed;
+
+    private DateTime ResolveAlignedTpdoTimestamp(uint cobId)
+    {
+        long nowStamp = Stopwatch.GetTimestamp();
+        bool startNewCycle = _tpdoCycleAnchorStamp == 0
+                             || cobId == 0x180u + _nodeId
+                             || ElapsedMs(_tpdoCycleAnchorStamp, nowStamp) > TpdoCycleAlignWindowMs;
+
+        if (startNewCycle)
+        {
+            _tpdoCycleAnchorStamp = nowStamp;
+            _tpdoCycleAnchorTimeUtc = GetMonotonicNowUtc();
+        }
+
+        return _tpdoCycleAnchorTimeUtc;
+    }
+
+    private static double ElapsedMs(long startStamp, long endStamp)
+        => (endStamp - startStamp) * 1000.0 / Stopwatch.Frequency;
 
     private async Task<bool> WriteU8(ushort index, byte sub, byte value, CancellationToken ct)
         => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), [value], ct)).Success;

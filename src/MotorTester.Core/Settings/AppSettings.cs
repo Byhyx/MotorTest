@@ -80,9 +80,13 @@ public class TestSequenceSettings
 
 public class UiSettings
 {
-    public int ChartMaxPoints { get; set; } = 600;
+    public int ChartMaxPoints { get; set; } = 1500;
     public int LogMaxLines { get; set; } = 10000;
     public int ChartSampleIntervalMs { get; set; } = 50;
+    public int ChartRefreshIntervalMs { get; set; } = 33;
+    public int ChartStatIntervalMs { get; set; } = 250;
+    public int ChartAutoFitIntervalMs { get; set; } = 250;
+    public double ChartPointDensity { get; set; } = 1.3;
 }
 
 public class MotorControlSettings

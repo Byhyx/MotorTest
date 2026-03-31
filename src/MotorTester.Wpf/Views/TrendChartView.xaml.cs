@@ -1,3 +1,4 @@
+﻿using System.Diagnostics;
 using OxyPlot;
 using OxyPlot.Axes;
 using OxyPlot.Series;
@@ -13,30 +14,30 @@ namespace MotorTester.Wpf.Views;
 public partial class TrendChartView : UserControl
 {
     private readonly ILogger<TrendChartView>? _logger;
-    private PlotModel    _model    = new();
-    private LinearAxis   _leftAxis = new();
-    private LinearAxis   _rightAxis= new();
+    private PlotModel _model = new();
+    private LinearAxis _leftAxis = new();
+    private LinearAxis _rightAxis = new();
     private DateTimeAxis _timeAxis = new();
 
-    private readonly Dictionary<TrendChannel, LineSeries>       _seriesMap  = new();
+    private readonly Dictionary<TrendChannel, LineSeries> _seriesMap = new();
     private readonly Dictionary<TrendChannel, TrendChannelItem> _channelMap = new();
+    private TrendChartViewModel? _boundVm;
 
-    // 预分配复用数组，避免每帧 new
-    private const int RealtimePoints = 600;
-    private readonly TrendPoint[]   _snapBuf = new TrendPoint[RealtimePoints];
-    private readonly DataPoint[]    _dpBuf   = new DataPoint[RealtimePoints];
+    private TrendPoint[] _snapBuf = Array.Empty<TrendPoint>();
+    private DataPoint[] _dpBuf = Array.Empty<DataPoint>();
 
-    // 跳帧保护：上一帧渲染未完成时跳过
     private bool _renderPending;
-
-    // 自适应模式写入轴范围时屏蔽用户交互检测
     private bool _suppressAutoFitOff;
+    private DateTime _lastAxisFitUtc = DateTime.MinValue;
+    private DateTime _lastStatUpdateUtc = DateTime.MinValue;
+    private (double Min, double Max)? _lastLeftRange;
+    private (double Min, double Max)? _lastRightRange;
 
     private static readonly OxyColor[] Palette =
     [
         OxyColors.SteelBlue, OxyColors.OrangeRed, OxyColors.SeaGreen,
-        OxyColors.Purple,    OxyColors.Goldenrod,  OxyColors.Teal,
-        OxyColors.Crimson,   OxyColors.SlateGray,  OxyColors.DarkOrange,
+        OxyColors.Purple, OxyColors.Goldenrod, OxyColors.Teal,
+        OxyColors.Crimson, OxyColors.SlateGray, OxyColors.DarkOrange,
     ];
 
     public TrendChartView()
@@ -47,9 +48,12 @@ public partial class TrendChartView : UserControl
         {
             _logger = ((App)Application.Current).Services.GetService(typeof(ILogger<TrendChartView>)) as ILogger<TrendChartView>;
         }
-        catch { /* 日志服务不可用时继续运行 */ }
+        catch
+        {
+        }
 
         DataContextChanged += (_, _) => OnVmChanged();
+        IsVisibleChanged += (_, _) => _boundVm?.SetUiActive(IsVisible);
         SetupPlotController();
     }
 
@@ -57,19 +61,13 @@ public partial class TrendChartView : UserControl
     {
         var controller = new PlotController();
 
-        // 左键拖动平移
         controller.UnbindMouseDown(OxyMouseButton.Left);
         controller.BindMouseDown(OxyMouseButton.Left, OxyPlot.PlotCommands.PanAt);
-
-        // 滚轮缩放
         controller.BindMouseWheel(OxyPlot.PlotCommands.ZoomWheel);
-
-        // 右键框选缩放
         controller.BindMouseDown(OxyMouseButton.Right, OxyPlot.PlotCommands.ZoomRectangle);
 
         PlotView.Controller = controller;
 
-        // 用户拖动/缩放时自动关闭自适应（监听 PlotView 鼠标事件）
         PlotView.PreviewMouseDown += OnPlotMouseDown;
         PlotView.PreviewMouseWheel += OnPlotMouseWheel;
     }
@@ -90,6 +88,10 @@ public partial class TrendChartView : UserControl
 
     private void AutoFitBtn_Checked(object sender, RoutedEventArgs e)
     {
+        _lastAxisFitUtc = DateTime.MinValue;
+        _lastLeftRange = null;
+        _lastRightRange = null;
+
         _suppressAutoFitOff = true;
         RefreshChart();
         _suppressAutoFitOff = false;
@@ -99,9 +101,18 @@ public partial class TrendChartView : UserControl
 
     private void OnVmChanged()
     {
-        if (Vm is null) return;
-        Vm.ChartRefreshRequested -= RefreshChart;
-        Vm.ChartRefreshRequested += RefreshChart;
+        if (_boundVm is not null)
+        {
+            _boundVm.ChartRefreshRequested -= RefreshChart;
+            _boundVm.SetUiActive(false);
+        }
+
+        _boundVm = Vm;
+        if (_boundVm is null) return;
+
+        _boundVm.ChartRefreshRequested -= RefreshChart;
+        _boundVm.ChartRefreshRequested += RefreshChart;
+        _boundVm.SetUiActive(IsVisible);
         BuildModel();
     }
 
@@ -111,22 +122,24 @@ public partial class TrendChartView : UserControl
 
         _timeAxis = new DateTimeAxis
         {
-            Position           = AxisPosition.Bottom,
-            StringFormat       = "HH:mm:ss",
+            Position = AxisPosition.Bottom,
+            StringFormat = "HH:mm:ss",
             MajorGridlineStyle = LineStyle.Dot,
             MajorGridlineColor = OxyColor.FromArgb(60, 0, 0, 0),
         };
+
         _leftAxis = new LinearAxis
         {
-            Position           = AxisPosition.Left,
-            Key                = "Left",
+            Position = AxisPosition.Left,
+            Key = "Left",
             MajorGridlineStyle = LineStyle.Dot,
             MajorGridlineColor = OxyColor.FromArgb(40, 0, 0, 0),
         };
+
         _rightAxis = new LinearAxis
         {
             Position = AxisPosition.Right,
-            Key      = "Right",
+            Key = "Right",
         };
 
         _model.Axes.Add(_timeAxis);
@@ -149,46 +162,95 @@ public partial class TrendChartView : UserControl
         {
             var series = new LineSeries
             {
-                Title               = $"{item.DisplayName} ({item.Unit})",
-                Tag                 = item.Channel,
-                Color               = Palette[colorIdx++ % Palette.Length],
-                StrokeThickness     = 1.5,
-                YAxisKey            = item.RightAxis ? "Right" : "Left",
-                IsVisible           = item.IsVisible,
+                Title = $"{item.DisplayName} ({item.Unit})",
+                Tag = item.Channel,
+                Color = Palette[colorIdx++ % Palette.Length],
+                StrokeThickness = 1.5,
+                YAxisKey = item.RightAxis ? "Right" : "Left",
+                IsVisible = item.IsVisible,
                 TrackerFormatString = "{0}\n{2:HH:mm:ss.fff}\n{4:F2}",
             };
+
             _model.Series.Add(series);
-            _seriesMap[item.Channel]  = series;
+            _seriesMap[item.Channel] = series;
             _channelMap[item.Channel] = item;
         }
     }
 
+    private int ResolveTargetPoints()
+    {
+        int maxPoints = Vm?.ChartMaxPoints ?? 600;
+        double density = Vm?.ChartPointDensity ?? 1.3;
+        double width = PlotView.ActualWidth;
+
+        int pixelBased = width > 32
+            ? (int)Math.Round(width * density)
+            : maxPoints;
+
+        return Math.Clamp(pixelBased, 120, maxPoints);
+    }
+
+    private void EnsurePointBuffers(int size)
+    {
+        if (_snapBuf.Length < size)
+            _snapBuf = new TrendPoint[size];
+
+        if (_dpBuf.Length < size)
+            _dpBuf = new DataPoint[size];
+    }
+
     private void RefreshChart()
     {
-        // 跳帧保护：上一帧还在渲染，直接跳过
-        if (_renderPending) return;
+        if (_renderPending)
+        {
+            Vm?.ReportRenderResult(0, 0, 0, droppedFrame: true);
+            return;
+        }
+
         if (Vm?.Buffer is null) return;
 
         _renderPending = true;
+        var sw = Stopwatch.StartNew();
+
         try
         {
-            // 每帧全量覆盖600点，消除 RemoveRange O(n) 内存移动
+            int targetPoints = ResolveTargetPoints();
+            EnsurePointBuffers(targetPoints);
+
             bool needAxisReset = AutoFitBtn.IsChecked == true;
-            double leftMin = double.MaxValue, leftMax = double.MinValue;
-            double rightMin = double.MaxValue, rightMax = double.MinValue;
+            bool updateStats = (DateTime.UtcNow - _lastStatUpdateUtc).TotalMilliseconds >= Vm.ChartStatIntervalMs;
+
+            double leftMin = double.MaxValue;
+            double leftMax = double.MinValue;
+            double rightMin = double.MaxValue;
+            double rightMax = double.MinValue;
+
+            int visibleChannels = 0;
+            int renderedPoints = 0;
 
             foreach (var (ch, series) in _seriesMap)
             {
                 var item = _channelMap[ch];
                 series.IsVisible = item.IsVisible;
 
-                if (!series.IsVisible) { series.Points.Clear(); continue; }
+                if (!series.IsVisible)
+                {
+                    if (series.Points.Count > 0) series.Points.Clear();
+                    continue;
+                }
 
-                int filled = Vm.Buffer.GetRecentSnapshotInto(ch, RealtimePoints, _snapBuf);
-                if (filled == 0) continue;
+                visibleChannels++;
 
-                // 写入预分配 DataPoint 数组，同时计算统计
-                double sMin = double.MaxValue, sMax = double.MinValue;
+                int filled = Vm.Buffer.GetRecentSnapshotInto(ch, targetPoints, _snapBuf);
+                if (filled <= 0)
+                {
+                    if (series.Points.Count > 0) series.Points.Clear();
+                    continue;
+                }
+
+                double sMin = double.MaxValue;
+                double sMax = double.MinValue;
+
                 for (int i = 0; i < filled; i++)
                 {
                     double v = _snapBuf[i].Value;
@@ -197,47 +259,83 @@ public partial class TrendChartView : UserControl
                     if (v > sMax) sMax = v;
                 }
 
-                // 全量覆盖：Clear + AddRange，无内存移动
                 series.Points.Clear();
                 series.Points.AddRange(new ArraySegment<DataPoint>(_dpBuf, 0, filled));
+                renderedPoints += filled;
 
-                item.StatText = $"max {sMax:F2}  min {sMin:F2}";
+                if (updateStats)
+                    item.StatText = $"max {sMax:F2}  min {sMin:F2}";
 
                 if (needAxisReset)
                 {
-                    if (item.RightAxis) { if (sMin < rightMin) rightMin = sMin; if (sMax > rightMax) rightMax = sMax; }
-                    else                { if (sMin < leftMin)  leftMin  = sMin; if (sMax > leftMax)  leftMax  = sMax; }
+                    if (item.RightAxis)
+                    {
+                        if (sMin < rightMin) rightMin = sMin;
+                        if (sMax > rightMax) rightMax = sMax;
+                    }
+                    else
+                    {
+                        if (sMin < leftMin) leftMin = sMin;
+                        if (sMax > leftMax) leftMax = sMax;
+                    }
                 }
             }
 
-            // 自适应轴范围：用收集到的 min/max 直接设置，避免 ResetAllAxes 全量扫描
-            if (needAxisReset)
+            if (updateStats)
+                _lastStatUpdateUtc = DateTime.UtcNow;
+
+            if (needAxisReset && (DateTime.UtcNow - _lastAxisFitUtc).TotalMilliseconds >= Vm.ChartAutoFitIntervalMs)
             {
                 _suppressAutoFitOff = true;
-                ApplyAxisRange(_leftAxis,  leftMin,  leftMax);
-                ApplyAxisRange(_rightAxis, rightMin, rightMax);
-                // 时间轴跟随最新点，用 Zoom() 强制解锁用户交互后的锁定状态
-                if (_seriesMap.Values.FirstOrDefault(s => s.IsVisible && s.Points.Count > 0)
-                    is { } anySeries)
+                bool axisChanged = false;
+
+                axisChanged |= TryApplyAxisRange(_leftAxis, leftMin, leftMax, ref _lastLeftRange);
+                axisChanged |= TryApplyAxisRange(_rightAxis, rightMin, rightMax, ref _lastRightRange);
+
+                if (axisChanged && _seriesMap.Values.FirstOrDefault(s => s.IsVisible && s.Points.Count > 0) is { } anySeries)
                 {
-                    double tMin = anySeries.Points[0].X;
-                    double tMax = anySeries.Points[^1].X;
-                    _timeAxis.Zoom(tMin, tMax);
+                    _timeAxis.Zoom(anySeries.Points[0].X, anySeries.Points[^1].X);
+                    _lastAxisFitUtc = DateTime.UtcNow;
                 }
+
                 _suppressAutoFitOff = false;
             }
 
-            // false = 标记脏，由 WPF 渲染帧合并处理，不强制同步渲染
             _model.InvalidatePlot(false);
+
+            sw.Stop();
+            Vm.ReportRenderResult(sw.Elapsed.TotalMilliseconds, visibleChannels, renderedPoints);
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "TrendChart刷新异常");
+            _logger?.LogError(ex, "TrendChart refresh exception");
         }
         finally
         {
             _renderPending = false;
         }
+    }
+
+    private static bool TryApplyAxisRange(LinearAxis axis, double min, double max, ref (double Min, double Max)? lastRange)
+    {
+        if (min > max) return false;
+        if (!ShouldApplyRange(lastRange, min, max)) return false;
+
+        ApplyAxisRange(axis, min, max);
+        lastRange = (min, max);
+        return true;
+    }
+
+    private static bool ShouldApplyRange((double Min, double Max)? lastRange, double min, double max)
+    {
+        if (!lastRange.HasValue) return true;
+
+        var last = lastRange.Value;
+        double span = Math.Max(1e-6, last.Max - last.Min);
+        double minDelta = Math.Abs(min - last.Min) / span;
+        double maxDelta = Math.Abs(max - last.Max) / span;
+
+        return minDelta > 0.08 || maxDelta > 0.08;
     }
 
     private static void ApplyAxisRange(LinearAxis axis, double min, double max)
@@ -248,5 +346,5 @@ public partial class TrendChartView : UserControl
         axis.Zoom(min - pad, max + pad);
     }
 
-    private void Channel_Changed(object sender, System.Windows.RoutedEventArgs e) => RefreshChart();
+    private void Channel_Changed(object sender, RoutedEventArgs e) => RefreshChart();
 }

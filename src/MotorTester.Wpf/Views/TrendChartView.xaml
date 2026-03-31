@@ -1,4 +1,4 @@
-<UserControl x:Class="MotorTester.Wpf.Views.TrendChartView"
+﻿<UserControl x:Class="MotorTester.Wpf.Views.TrendChartView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:oxy="http://oxyplot.org/wpf"
@@ -10,6 +10,7 @@
             <Setter Property="Foreground" Value="#202124"/>
         </Style>
     </UserControl.Resources>
+
     <Grid Margin="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -18,12 +19,10 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 工具栏 -->
         <Border Grid.Row="0" Background="{StaticResource BgCard}"
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                 CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
             <WrapPanel>
-                <!-- 采集周期 -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="采集周期" Style="{StaticResource FieldLabel}"/>
                     <TextBox Text="{Binding SampleIntervalMs, UpdateSourceTrigger=LostFocus}"
@@ -31,7 +30,6 @@
                     <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
                 </StackPanel>
 
-                <!-- 记录控制 -->
                 <Button Content="▶ 开始记录" Command="{Binding StartRecordingCommand}"
                         Style="{StaticResource BtnSuccess}"
                         Width="88" Margin="0,0,6,0"/>
@@ -39,11 +37,10 @@
                         Style="{StaticResource BtnDanger}"
                         Width="88" Margin="0,0,16,0"/>
 
-                <!-- 自适应 + 清空 -->
                 <ToggleButton x:Name="AutoFitBtn" Content="自适应"
                               Style="{StaticResource TrendAutoFitToggleStyle}"
                               Width="64" Margin="0,0,6,0"
-                              IsChecked="True"
+                              IsChecked="False"
                               Checked="AutoFitBtn_Checked"/>
                 <Button Content="配置TPDO"
                         Command="{Binding DataContext.MotorControl.ConfigureTpdoCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"
@@ -54,7 +51,6 @@
             </WrapPanel>
         </Border>
 
-        <!-- 通道选择 -->
         <Border Grid.Row="1" Background="{StaticResource BgCard}"
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                 CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
@@ -91,14 +87,12 @@
             </ItemsControl>
         </Border>
 
-        <!-- OxyPlot 图表 -->
         <Border Grid.Row="2" Background="{StaticResource BgCard}"
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                 CornerRadius="3">
             <oxy:PlotView x:Name="PlotView" Background="Transparent"/>
         </Border>
 
-        <!-- 里程栏 -->
         <Border Grid.Row="3" Background="{StaticResource BgCard}"
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                 CornerRadius="3" Padding="12,6" Margin="0,6,0,0">
@@ -109,6 +103,10 @@
                            Foreground="{StaticResource AccentBlue}" Margin="8,0,20,0"/>
                 <Button Content="清零" Command="{Binding ResetMileageCommand}"
                         Style="{StaticResource BtnDanger}" Width="52"/>
+                <TextBlock Text="{Binding RenderPerfText}"
+                           FontFamily="{StaticResource FontMono}" FontSize="11"
+                           Foreground="{StaticResource TextSecondary}" Margin="16,0,0,0"
+                           VerticalAlignment="Center"/>
             </StackPanel>
         </Border>
     </Grid>

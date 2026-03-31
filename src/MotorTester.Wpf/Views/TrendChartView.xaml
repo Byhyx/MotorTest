@@ -40,7 +40,7 @@
                 <ToggleButton x:Name="AutoFitBtn" Content="自适应"
                               Style="{StaticResource TrendAutoFitToggleStyle}"
                               Width="64" Margin="0,0,6,0"
-                              IsChecked="False"
+                              IsChecked="True"
                               Checked="AutoFitBtn_Checked"/>
                 <Button Content="配置TPDO"
                         Command="{Binding DataContext.MotorControl.ConfigureTpdoCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"

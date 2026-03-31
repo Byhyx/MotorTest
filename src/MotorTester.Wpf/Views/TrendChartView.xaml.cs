@@ -30,8 +30,6 @@ public partial class TrendChartView : UserControl
     private bool _suppressAutoFitOff;
     private DateTime _lastAxisFitUtc = DateTime.MinValue;
     private DateTime _lastStatUpdateUtc = DateTime.MinValue;
-    private (double Min, double Max)? _lastLeftRange;
-    private (double Min, double Max)? _lastRightRange;
 
     private static readonly OxyColor[] Palette =
     [
@@ -89,8 +87,6 @@ public partial class TrendChartView : UserControl
     private void AutoFitBtn_Checked(object sender, RoutedEventArgs e)
     {
         _lastAxisFitUtc = DateTime.MinValue;
-        _lastLeftRange = null;
-        _lastRightRange = null;
 
         _suppressAutoFitOff = true;
         RefreshChart();
@@ -287,16 +283,11 @@ public partial class TrendChartView : UserControl
             if (needAxisReset && (DateTime.UtcNow - _lastAxisFitUtc).TotalMilliseconds >= Vm.ChartAutoFitIntervalMs)
             {
                 _suppressAutoFitOff = true;
-                bool axisChanged = false;
-
-                axisChanged |= TryApplyAxisRange(_leftAxis, leftMin, leftMax, ref _lastLeftRange);
-                axisChanged |= TryApplyAxisRange(_rightAxis, rightMin, rightMax, ref _lastRightRange);
-
-                if (axisChanged && _seriesMap.Values.FirstOrDefault(s => s.IsVisible && s.Points.Count > 0) is { } anySeries)
-                {
+                if (leftMin <= leftMax) ApplyAxisRange(_leftAxis, leftMin, leftMax);
+                if (rightMin <= rightMax) ApplyAxisRange(_rightAxis, rightMin, rightMax);
+                if (_seriesMap.Values.FirstOrDefault(s => s.IsVisible && s.Points.Count > 1) is { } anySeries)
                     _timeAxis.Zoom(anySeries.Points[0].X, anySeries.Points[^1].X);
-                    _lastAxisFitUtc = DateTime.UtcNow;
-                }
+                _lastAxisFitUtc = DateTime.UtcNow;
 
                 _suppressAutoFitOff = false;
             }
@@ -314,28 +305,6 @@ public partial class TrendChartView : UserControl
         {
             _renderPending = false;
         }
-    }
-
-    private static bool TryApplyAxisRange(LinearAxis axis, double min, double max, ref (double Min, double Max)? lastRange)
-    {
-        if (min > max) return false;
-        if (!ShouldApplyRange(lastRange, min, max)) return false;
-
-        ApplyAxisRange(axis, min, max);
-        lastRange = (min, max);
-        return true;
-    }
-
-    private static bool ShouldApplyRange((double Min, double Max)? lastRange, double min, double max)
-    {
-        if (!lastRange.HasValue) return true;
-
-        var last = lastRange.Value;
-        double span = Math.Max(1e-6, last.Max - last.Min);
-        double minDelta = Math.Abs(min - last.Min) / span;
-        double maxDelta = Math.Abs(max - last.Max) / span;
-
-        return minDelta > 0.08 || maxDelta > 0.08;
     }
 
     private static void ApplyAxisRange(LinearAxis axis, double min, double max)

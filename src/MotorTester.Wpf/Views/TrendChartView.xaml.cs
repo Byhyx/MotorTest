@@ -184,15 +184,9 @@ public partial class TrendChartView : UserControl
 
     private int ResolveTargetPoints()
     {
-        int maxPoints = Vm?.ChartMaxPoints ?? 600;
-        double density = Vm?.ChartPointDensity ?? 1.3;
-        double width = PlotView.ActualWidth;
-
-        int pixelBased = width > 32
-            ? (int)Math.Round(width * density)
-            : maxPoints;
-
-        return Math.Clamp(pixelBased, 120, maxPoints);
+        const int fixedPointLimit = 800;
+        int configured = Vm?.ChartMaxPoints ?? fixedPointLimit;
+        return Math.Clamp(Math.Min(configured, fixedPointLimit), 120, fixedPointLimit);
     }
 
     private void EnsurePointBuffers(int size)

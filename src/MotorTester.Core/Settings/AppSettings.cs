@@ -80,7 +80,7 @@ public class TestSequenceSettings
 
 public class UiSettings
 {
-    public int ChartMaxPoints { get; set; } = 1500;
+    public int ChartMaxPoints { get; set; } = 800;
     public int LogMaxLines { get; set; } = 10000;
     public int ChartSampleIntervalMs { get; set; } = 50;
     public int ChartRefreshIntervalMs { get; set; } = 33;

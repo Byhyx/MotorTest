@@ -56,7 +56,7 @@ TestSequence:
 
 # UI settings
 Ui:
-  ChartMaxPoints: 1500
+  ChartMaxPoints: 800
   LogMaxLines: 10000
   ChartSampleIntervalMs: 50
   ChartRefreshIntervalMs: 33

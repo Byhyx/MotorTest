@@ -9,6 +9,9 @@ public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
     private readonly IMotorControllerFactory _factory;
     private readonly ISettingsService _settings;
     private readonly Dictionary<byte, IMotorController> _controllers = new();
+    private readonly Dictionary<byte, Action<MotorRealtimeData>> _dataHandlers = new();
+    private readonly Dictionary<byte, MotorRealtimeData> _latestDataByNode = new();
+    private readonly object _dataSync = new();
     private CancellationTokenSource? _cts;
 
     public event Action<string>? StatusChanged;
@@ -26,6 +29,16 @@ public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
         {
             ctrl = _factory.Create(nodeId);
             _controllers[nodeId] = ctrl;
+
+            Action<MotorRealtimeData> handler = data =>
+            {
+                lock (_dataSync)
+                {
+                    _latestDataByNode[nodeId] = data;
+                }
+            };
+            ctrl.DataUpdated += handler;
+            _dataHandlers[nodeId] = handler;
         }
         return ctrl;
     }
@@ -152,21 +165,14 @@ public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
                         bool allReached = true;
                         foreach (var id in nodeIds.Where(row.ContainsKey))
                         {
-                            var ctrl = GetController(id);
-                            var data = await Task.Run(() =>
+                            if (!TryGetLatestUserPosition(id, out int userPosition))
                             {
-                                IMotorController? c = ctrl;
-                                MotorRealtimeData? latest = null;
-                                void Handler(MotorRealtimeData d) => latest = d;
-                                c.DataUpdated += Handler;
-                                Thread.Sleep(50);
-                                c.DataUpdated -= Handler;
-                                return latest;
-                            });
+                                allReached = false;
+                                break;
+                            }
 
-                            int diff = data != null ? Math.Abs(data.UserPosition - row[id]) : int.MaxValue;
-
-                            if (data == null || diff > tolerance)
+                            int diff = Math.Abs(userPosition - row[id]);
+                            if (diff > tolerance)
                             {
                                 allReached = false;
                                 break;
@@ -193,7 +199,26 @@ public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
     public void Dispose()
     {
         _cts?.Cancel();
-        foreach (var ctrl in _controllers.Values)
+        foreach (var (nodeId, ctrl) in _controllers)
+        {
+            if (_dataHandlers.TryGetValue(nodeId, out var handler))
+                ctrl.DataUpdated -= handler;
             (ctrl as IDisposable)?.Dispose();
+        }
+    }
+
+    private bool TryGetLatestUserPosition(byte nodeId, out int userPosition)
+    {
+        lock (_dataSync)
+        {
+            if (_latestDataByNode.TryGetValue(nodeId, out var latest))
+            {
+                userPosition = latest.UserPosition;
+                return true;
+            }
+        }
+
+        userPosition = 0;
+        return false;
     }
 }

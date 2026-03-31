@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+﻿using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Models;
@@ -43,6 +43,10 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
 
     private CancellationTokenSource? _cts;
     private bool _isConnected;
+    private Task? _receiveTask;
+    private Task? _dispatchTask;
+    private Task? _sendTask;
+    private readonly object _lifecycleLock = new();
 
     public ZlgCanBus(ILogger<ZlgCanBus> logger)
     {
@@ -60,19 +64,19 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
 
         Close();
 
-        _logger.LogInformation("正在打开CAN设备 DevIndex={DevIndex} Channel={Channel} BaudRate={BaudRate}",
+        _logger.LogInformation("姝ｅ湪鎵撳紑CAN璁惧 DevIndex={DevIndex} Channel={Channel} BaudRate={BaudRate}",
             _devIndex, _channel, config.BaudRate);
 
         if (ZlgNative.VCI_OpenDevice(DeviceType, _devIndex, 0) != 1)
         {
-            _logger.LogError("VCI_OpenDevice 失败 DevIndex={DevIndex}", _devIndex);
-            throw new InvalidOperationException("VCI_OpenDevice 失败，请检查设备连接。若多次失败，请重启应用后重试。");
+            _logger.LogError("VCI_OpenDevice 澶辫触 DevIndex={DevIndex}", _devIndex);
+            throw new InvalidOperationException("VCI_OpenDevice failed.");
         }
 
         if (!BaudTimings.TryGetValue(config.BaudRate, out var timing))
         {
             ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
-            _logger.LogError("不支持的波特率 BaudRate={BaudRate}", config.BaudRate);
+            _logger.LogError("涓嶆敮鎸佺殑娉㈢壒鐜?BaudRate={BaudRate}", config.BaudRate);
             throw new ArgumentOutOfRangeException(nameof(config.BaudRate));
         }
 
@@ -89,8 +93,8 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         if (ZlgNative.VCI_InitCAN(DeviceType, _devIndex, _channel, ref initCfg) != 1)
         {
             ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
-            _logger.LogError("VCI_InitCAN 失败 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
-            throw new InvalidOperationException("VCI_InitCAN 失败。");
+            _logger.LogError("VCI_InitCAN 澶辫触 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
+            throw new InvalidOperationException("VCI_InitCAN failed.");
         }
 
         ZlgNative.VCI_ClearBuffer(DeviceType, _devIndex, _channel);
@@ -98,21 +102,20 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         if (ZlgNative.VCI_StartCAN(DeviceType, _devIndex, _channel) != 1)
         {
             ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
-            _logger.LogError("VCI_StartCAN 失败 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
-            throw new InvalidOperationException("VCI_StartCAN 失败。");
+            _logger.LogError("VCI_StartCAN 澶辫触 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
+            throw new InvalidOperationException("VCI_StartCAN failed.");
         }
 
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
 
-        _ = Task.Factory.StartNew(() => ReceiveLoop(token), token,
+        _receiveTask = Task.Factory.StartNew(() => ReceiveLoop(token), token,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        _ = Task.Factory.StartNew(() => DispatchLoop(token), token,
-            TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        _ = Task.Factory.StartNew(() => SendLoop(token), token,
+        _dispatchTask = Task.Run(() => DispatchLoop(token), token);
+        _sendTask = Task.Factory.StartNew(() => SendLoop(token), token,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-        _logger.LogInformation("CAN设备已成功打开 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
+        _logger.LogInformation("CAN璁惧宸叉垚鍔熸墦寮€ DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
         _isConnected = true;
         StatusChanged?.Invoke(CanBusStatus.Connected);
         await Task.CompletedTask;
@@ -120,15 +123,37 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
 
     public void Close()
     {
-        if (!_isConnected)
+        CancellationTokenSource? cts;
+        Task? receiveTask;
+        Task? dispatchTask;
+        Task? sendTask;
+        bool wasConnected;
+
+        lock (_lifecycleLock)
+        {
+            wasConnected = _isConnected;
+            cts = _cts;
+            receiveTask = _receiveTask;
+            dispatchTask = _dispatchTask;
+            sendTask = _sendTask;
+
+            _isConnected = false;
+            _cts = null;
+            _receiveTask = null;
+            _dispatchTask = null;
+            _sendTask = null;
+        }
+
+        if (!wasConnected && cts is null)
             return;
 
         _logger.LogInformation("正在关闭CAN设备 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
-        _cts?.Cancel();
-        _cts?.Dispose();
-        _cts = null;
+        cts?.Cancel();
+        WaitLoopStop(receiveTask, nameof(ReceiveLoop));
+        WaitLoopStop(dispatchTask, nameof(DispatchLoop));
+        WaitLoopStop(sendTask, nameof(SendLoop));
+        cts?.Dispose();
         ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
-        _isConnected = false;
         StatusChanged?.Invoke(CanBusStatus.Disconnected);
     }
 
@@ -143,7 +168,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
             Interlocked.Read(ref _rxDropCount),
             Interlocked.Read(ref _txErrorCount));
 
-    // ── 接收线程（AboveNormal）──────────────────────────────────────────
+    // 鈹€鈹€ 鎺ユ敹绾跨▼锛圓boveNormal锛夆攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     private unsafe void ReceiveLoop(CancellationToken ct)
     {
         Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
@@ -176,20 +201,26 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         }
     }
 
-    // ── 分发线程（Normal）──────────────────────────────────────────────
+    // 鈹€鈹€ 鍒嗗彂绾跨▼锛圢ormal锛夆攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     private async Task DispatchLoop(CancellationToken ct)
     {
-        await foreach (var frame in _rxChannel.Reader.ReadAllAsync(ct))
+        try
         {
-            try { FrameReceived?.Invoke(frame); }
-            catch (Exception ex)
+            await foreach (var frame in _rxChannel.Reader.ReadAllAsync(ct))
             {
-                _logger.LogError(ex, "分发CAN帧异常 FrameId=0x{FrameId:X}", frame.Id);
+                try { FrameReceived?.Invoke(frame); }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "鍒嗗彂CAN甯у紓甯?FrameId=0x{FrameId:X}", frame.Id);
+                }
             }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
         }
     }
 
-    // ── 发送线程（Normal）──────────────────────────────────────────────
+    // 鈹€鈹€ 鍙戦€佺嚎绋嬶紙Normal锛夆攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     private unsafe void SendLoop(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -221,13 +252,13 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
                 try { FrameSent?.Invoke(frame); }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "发送CAN帧回调异常 FrameId=0x{FrameId:X}", frame.Id);
+                    _logger.LogError(ex, "鍙戦€丆AN甯у洖璋冨紓甯?FrameId=0x{FrameId:X}", frame.Id);
                 }
             }
             else
             {
                 Interlocked.Increment(ref _txErrorCount);
-                _logger.LogError("发送CAN帧失败 FrameId=0x{FrameId:X} Data={Data}",
+                _logger.LogError("鍙戦€丆AN甯уけ璐?FrameId=0x{FrameId:X} Data={Data}",
                     frame.Id, BitConverter.ToString(frame.Data ?? []));
                 StatusChanged?.Invoke(CanBusStatus.Error);
             }
@@ -237,6 +268,21 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
     public void Dispose()
     {
         Close();
-        _cts?.Dispose();
+    }
+
+    private void WaitLoopStop(Task? task, string loopName)
+    {
+        if (task is null) return;
+
+        try
+        {
+            if (!task.Wait(TimeSpan.FromSeconds(2)))
+                _logger.LogWarning("{LoopName}未在超时时间内退出", loopName);
+        }
+        catch (AggregateException ex)
+        {
+            _logger.LogWarning(ex.Flatten(), "{LoopName}退出时发生异常", loopName);
+        }
     }
 }
+

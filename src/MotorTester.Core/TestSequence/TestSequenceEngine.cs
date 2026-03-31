@@ -181,7 +181,12 @@ public sealed class TestSequenceEngine : IDisposable
         catch (OperationCanceledException) { }
         finally
         {
-            try { await _motor.StopAsync(); } catch { }
+            try { await _motor.StopAsync(); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"TestSequenceEngine StopAsync failed: {ex}");
+            }
             _velocityEngine?.Dispose();
             _velocityEngine = null;
             _positionEngine?.Dispose();

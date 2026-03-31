@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
 using MotorTester.Wpf.Concurrency;
@@ -58,8 +59,7 @@ public sealed class SdoRealtimeMonitor : IDisposable
         _cts = null;
 
         cts.Cancel();
-        try { _loopTask.Wait(TimeSpan.FromSeconds(1)); } catch { }
-        cts.Dispose();
+        _ = ObserveStopAsync(_loopTask, cts);
     }
 
     private async Task RunAsync(CancellationToken ct)
@@ -235,4 +235,23 @@ public sealed class SdoRealtimeMonitor : IDisposable
     }
 
     public void Dispose() => Stop();
+
+    private static async Task ObserveStopAsync(Task loopTask, CancellationTokenSource cts)
+    {
+        try
+        {
+            await loopTask.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"SdoRealtimeMonitor stop error: {ex}");
+        }
+        finally
+        {
+            cts.Dispose();
+        }
+    }
 }

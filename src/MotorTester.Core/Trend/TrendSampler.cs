@@ -104,7 +104,8 @@ public sealed class TrendSampler : IDisposable
         try
         {
             _cts.Cancel();
-            try { await _timerTask.ConfigureAwait(false); } catch { }
+            try { await _timerTask.ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
             if (IsRecording) StartTimer();
         }
         finally
@@ -175,6 +176,17 @@ public sealed class TrendSampler : IDisposable
     {
         _motor.DataUpdated -= OnDataUpdated;
         _cts.Cancel();
+        try
+        {
+            _timerTask.GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _cts.Dispose();
+        }
         _restartLock.Dispose();
     }
 }

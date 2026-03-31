@@ -422,19 +422,31 @@ public class PowerCycleEngine : IDisposable
 
     private async Task WaitPositionReachedAsync(byte nodeId, int targetPos, ushort objIndex, int window, CancellationToken ct)
     {
+        bool loggedReadFailure = false;
         while (!ct.IsCancellationRequested)
         {
             try
             {
                 var result = await _sdo.ReadAsync(nodeId, new OdAddress(objIndex, 0), ct);
-                if (result.Success && result.Data.Length >= 4)
+                if (TryReadInt32(result, out int currentPos))
                 {
-                    int currentPos = BitConverter.ToInt32(result.Data, 0);
+                    loggedReadFailure = false;
                     if (Math.Abs(currentPos - targetPos) <= window)
                         return;
                 }
             }
-            catch { }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (!loggedReadFailure)
+                {
+                    Log($"位置读取失败(Index=0x{objIndex:X4}): {ex.Message}");
+                    loggedReadFailure = true;
+                }
+            }
 
             await Task.Delay(50, ct);
         }
@@ -508,13 +520,32 @@ public class PowerCycleEngine : IDisposable
             try
             {
                 var result = await _sdo.ReadAsync(cfg.NodeId, new OdAddress(0x3008, 0), ct);
-                if (result.Success && result.Data.Length >= 4)
-                    internalEncoder = BitConverter.ToInt32(result.Data, 0);
+                if (TryReadInt32(result, out var value))
+                    internalEncoder = value;
+                else
+                    Log("读取内部编码器失败: SDO返回为空或数据长度不足");
             }
-            catch { }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log($"读取内部编码器异常: {ex.Message}");
+            }
         }
 
         return src with { InternalEncoder = internalEncoder };
+    }
+
+    internal static bool TryReadInt32(SdoResult? result, out int value)
+    {
+        value = 0;
+        if (result is null || !result.Success || result.Data is null || result.Data.Length < 4)
+            return false;
+
+        value = BitConverter.ToInt32(result.Data, 0);
+        return true;
     }
 
     /// <summary>计算差值：enableSnapshots[i] - disableSnapshots[i-1]，返回每个字段的(最大,最小)</summary>

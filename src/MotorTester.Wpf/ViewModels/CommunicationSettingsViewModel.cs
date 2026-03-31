@@ -1,12 +1,11 @@
 using System.Collections.ObjectModel;
-using System.IO.Ports;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Models;
-using MotorTester.Core.Settings;
+using MotorTester.Wpf.Services;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -14,8 +13,7 @@ public partial class CommunicationSettingsViewModel : ObservableObject
 {
     private readonly ICanBus _canBus;
     private readonly IModbusClient _modbus;
-    private readonly ISettingsService _settings;
-    private readonly IUiDispatcher _dispatcher;
+    private readonly CommunicationConnectService _connectService;
     private readonly ILogger<CommunicationSettingsViewModel> _logger;
 
     // CAN
@@ -35,24 +33,20 @@ public partial class CommunicationSettingsViewModel : ObservableObject
     public CommunicationSettingsViewModel(
         ICanBus canBus,
         IModbusClient modbus,
-        ISettingsService settings,
-        IUiDispatcher dispatcher,
+        CommunicationConnectService connectService,
         ILogger<CommunicationSettingsViewModel> logger)
     {
         _canBus = canBus;
         _modbus = modbus;
-        _settings = settings;
-        _dispatcher = dispatcher;
+        _connectService = connectService;
         _logger = logger;
 
-        var conn = settings.Current.Connection;
-        DeviceIndex = conn.DeviceIndex;
-        Channel = conn.Channel;
-        SelectedBaudRate = Enum.TryParse<BaudRate>(conn.BaudRate, out var br) ? br : BaudRate.Baud500K;
-
-        var pcCfg = settings.Current.PowerCycle;
-        ModbusPortName = pcCfg.ModbusPortName;
-        ModbusBaudRate = pcCfg.ModbusBaudRate;
+        var snapshot = _connectService.GetSnapshot();
+        DeviceIndex = snapshot.DeviceIndex;
+        Channel = snapshot.Channel;
+        SelectedBaudRate = snapshot.BaudRate;
+        ModbusPortName = snapshot.ModbusPortName;
+        ModbusBaudRate = snapshot.ModbusBaudRate;
 
         RefreshPorts();
     }
@@ -61,7 +55,7 @@ public partial class CommunicationSettingsViewModel : ObservableObject
     private void RefreshPorts()
     {
         AvailablePorts.Clear();
-        foreach (var port in SerialPort.GetPortNames())
+        foreach (var port in _connectService.GetAvailablePorts())
             AvailablePorts.Add(port);
     }
 
@@ -70,18 +64,7 @@ public partial class CommunicationSettingsViewModel : ObservableObject
     {
         try
         {
-            var config = new CanBusConfig
-            {
-                DeviceIndex = DeviceIndex,
-                Channel = Channel,
-                BaudRate = SelectedBaudRate
-            };
-            await _canBus.OpenAsync(config);
-
-            _settings.Current.Connection.DeviceIndex = DeviceIndex;
-            _settings.Current.Connection.Channel = Channel;
-            _settings.Current.Connection.BaudRate = SelectedBaudRate.ToString();
-            await _settings.SaveAsync();
+            await _connectService.ConnectCanAndSaveAsync(DeviceIndex, Channel, SelectedBaudRate);
         }
         catch (Exception ex)
         {
@@ -101,14 +84,7 @@ public partial class CommunicationSettingsViewModel : ObservableObject
     {
         try
         {
-            await Task.Run(() => _modbus.Connect(new ModbusConfig
-            {
-                PortName = ModbusPortName,
-                BaudRate = ModbusBaudRate
-            }));
-            _settings.Current.PowerCycle.ModbusPortName = ModbusPortName;
-            _settings.Current.PowerCycle.ModbusBaudRate = ModbusBaudRate;
-            await _settings.SaveAsync();
+            await _connectService.ConnectModbusAndSaveAsync(ModbusPortName, ModbusBaudRate);
         }
         catch (Exception ex)
         {

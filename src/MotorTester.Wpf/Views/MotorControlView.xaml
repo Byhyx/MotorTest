@@ -39,11 +39,8 @@
                     <ComboBox ItemsSource="{Binding AvailableModes}"
                               SelectedIndex="{Binding SelectedModeIndex}"
                               DisplayMemberPath="Value" Width="185" Margin="0,0,8,0"/>
-                    <Button Content="配置 TPDO" Command="{Binding ConfigureTpdoCommand}"
-                            Style="{StaticResource BtnSecondary}" Width="110"
-                            ToolTip="每次连接新设备后执行一次，配置 4 路 TPDO 实时数据映射"/>
-                    <Button Content="找零" Click="ZeroBySdo_Click"
-                            Style="{StaticResource BtnWarning}" Width="70" Margin="6,0,0,0"
+                    <Button Content="编码器找零" Click="ZeroBySdo_Click"
+                            Style="{StaticResource BtnWarning}" Width="103"
                             ToolTip="向 0x4000:00 写入 1"/>
                 </StackPanel>
             </Border>

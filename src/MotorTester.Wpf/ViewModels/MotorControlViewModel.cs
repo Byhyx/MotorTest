@@ -20,6 +20,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private static bool _zeroPasswordVerifiedInSession;
     public TorqueSensorRealtimeMonitor TorqueSensorMonitor { get; }
     private IMotorController? _motor;
+    private SdoRealtimeMonitor? _sdoMonitor;
+    private MotorRealtimeData _controlData = MotorRealtimeData.Empty;
     private byte _nodeId = 1;
     private bool _firmwareVersionRead;
 
@@ -251,10 +253,21 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             _motor.DataUpdated  -= OnDataUpdated;
             (_motor as IDisposable)?.Dispose();
         }
+        if (_sdoMonitor is not null)
+        {
+            _sdoMonitor.DataUpdated -= OnMonitorDataUpdated;
+            _sdoMonitor.Dispose();
+            _sdoMonitor = null;
+        }
+        _nmt.NodeStateChanged -= OnNmtStateChanged;
 
         _motor = _factory.Create(nodeId);
         _motor.StateChanged += OnStateChanged;
         _motor.DataUpdated  += OnDataUpdated;
+        _sdoMonitor = new SdoRealtimeMonitor(nodeId, _sdo, _broker, fastIntervalMs: 100, slowIntervalMs: 500);
+        _sdoMonitor.DataUpdated += OnMonitorDataUpdated;
+        _sdoMonitor.Start();
+        _controlData = MotorRealtimeData.Empty;
         _firmwareVersionRead = false;
         _nmt.NodeStateChanged += OnNmtStateChanged;
 
@@ -279,7 +292,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
         ResetDisplay();
         ActiveNodeId = $"节点 0x{nodeId:X2}";
-        AppendLog($"已切换到节点 0x{nodeId:X2}，请点击「配置 TPDO」后再操作");
+        AppendLog($"已切换到节点 0x{nodeId:X2}，请在「数据采集」页点击「配置TPDO」后再操作");
     }
 
     // ── TPDO 配置 ────────────────────────────────────────────
@@ -475,7 +488,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         try
         {
             _velCycleEngine?.Dispose();
-            _velCycleEngine = new VelocityCycleEngine((v, ct) => _motor.SetVelocityAsync(v, ct), () => ActualVelocity, _timings);
+            _velCycleEngine = new VelocityCycleEngine((v, ct) => _motor.SetVelocityAsync(v, ct), () => _controlData.ActualVelocity, _timings);
             _velCycleEngine.StatusChanged += msg => AppendLog(msg);
             _velCycleEngine.Completed += () => _dispatcher.Invoke(() =>
             {
@@ -617,8 +630,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
                 (rpm, ct) => _motor.SetProfileVelocityAsync(rpm, ct),
                 (ms,  ct) => _motor.SetProfileAccelAsync(ms, ct),
                 (ms,  ct) => _motor.SetProfileDecelAsync(ms, ct),
-                () => UserPosition,
-                () => ActualVelocity,
+                () => _controlData.UserPosition,
+                () => _controlData.ActualVelocity,
                 _timings);
 
             _cycleEngine.StatusChanged += msg => AppendLog(msg);
@@ -747,6 +760,12 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     private void OnDataUpdated(MotorRealtimeData data)
     {
+        // TPDO 通道：仅用于控制/采集反馈缓存，不直接驱动监控UI。
+        _controlData = data;
+    }
+
+    private void OnMonitorDataUpdated(MotorRealtimeData data)
+    {
         _dispatcher.Invoke(() =>
         {
             StatusWordText    = $"0x{data.StatusWord:X4}";
@@ -776,6 +795,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     private void ResetDisplay()
     {
+        _controlData = MotorRealtimeData.Empty;
         StateText = "Unknown"; StateColor = "#888888"; StatusWordText = "0x0000";
         ActualVelocity = 0; AbsolutePosition = 0; ActualTorque = 0;
         ActualCurrentText = "0.0"; BusVoltage = 0; AlarmCodeText = "无";
@@ -836,6 +856,13 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         _cycleEngine?.Dispose();
         _velCycleEngine?.Dispose();
         ReleaseCycleLeases();
+        _nmt.NodeStateChanged -= OnNmtStateChanged;
+        if (_sdoMonitor is not null)
+        {
+            _sdoMonitor.DataUpdated -= OnMonitorDataUpdated;
+            _sdoMonitor.Dispose();
+            _sdoMonitor = null;
+        }
         if (_motor is not null)
         {
             _motor.StateChanged -= OnStateChanged;

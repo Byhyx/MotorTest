@@ -11,7 +11,7 @@ Protocol:
   DefaultNodeId: 1
   DefaultSdoIndex: "1000"
   DefaultSdoSub: "00"
-  AutoConfigureTpdo: true
+  AutoConfigureTpdo: false
 
 # Mileage settings
 Mileage:

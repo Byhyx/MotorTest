@@ -3,6 +3,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:oxy="http://oxyplot.org/wpf"
              Background="{StaticResource BgPage}">
+    <UserControl.Resources>
+        <Style x:Key="TrendAutoFitToggleStyle" TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+            <Setter Property="Background" Value="#CCFFFF"/>
+            <Setter Property="BorderBrush" Value="#CCFFFF"/>
+            <Setter Property="Foreground" Value="#202124"/>
+        </Style>
+    </UserControl.Resources>
     <Grid Margin="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -34,9 +41,14 @@
 
                 <!-- 自适应 + 清空 -->
                 <ToggleButton x:Name="AutoFitBtn" Content="自适应"
+                              Style="{StaticResource TrendAutoFitToggleStyle}"
                               Width="64" Margin="0,0,6,0"
                               IsChecked="True"
                               Checked="AutoFitBtn_Checked"/>
+                <Button Content="配置TPDO"
+                        Command="{Binding DataContext.MotorControl.ConfigureTpdoCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"
+                        Style="{StaticResource BtnSecondary}" Width="84" Margin="0,0,6,0"
+                        ToolTip="每次连接新设备后执行一次，配置 4 路 TPDO 实时数据映射"/>
                 <Button Content="清空" Command="{Binding ClearBufferCommand}"
                         Style="{StaticResource BtnWarning}" Width="56"/>
             </WrapPanel>

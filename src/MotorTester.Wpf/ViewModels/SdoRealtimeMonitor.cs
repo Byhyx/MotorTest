@@ -27,6 +27,7 @@ public sealed class SdoRealtimeMonitor : IDisposable
 
     public int FastIntervalMs { get; }
     public int SlowIntervalMs { get; }
+    public bool IsRunning => _cts is not null;
 
     public SdoRealtimeMonitor(
         byte nodeId,

@@ -75,6 +75,8 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         new(Enum.GetValues<TrendChannel>().Select(ch => new TrendChannelItem(ch)));
 
     public event Action? ChartRefreshRequested;
+    public event Action<bool>? RecordingStateChanged;
+    public event Action<bool>? UiActiveChanged;
 
     public TrendDataBuffer? Buffer => _sampler?.Buffer;
 
@@ -117,12 +119,14 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     {
         StartRecordingCommand.NotifyCanExecuteChanged();
         StopRecordingCommand.NotifyCanExecuteChanged();
+        RecordingStateChanged?.Invoke(value);
     }
 
     public void SetUiActive(bool isActive)
     {
         if (IsUiActive == isActive) return;
         IsUiActive = isActive;
+        UiActiveChanged?.Invoke(isActive);
         if (isActive) StartChartTimer();
         else StopChartTimer();
     }

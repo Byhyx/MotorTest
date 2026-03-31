@@ -24,6 +24,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private MotorRealtimeData _controlData = MotorRealtimeData.Empty;
     private byte _nodeId = 1;
     private bool _firmwareVersionRead;
+    private bool _sdoRealtimeMonitorEnabled = true;
 
     // ── 节点配置 ────────────────────────────────────────────
     [ObservableProperty] private string _nodeIdInput  = "";
@@ -266,7 +267,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         _motor.DataUpdated  += OnDataUpdated;
         _sdoMonitor = new SdoRealtimeMonitor(nodeId, _sdo, _broker, fastIntervalMs: 100, slowIntervalMs: 500);
         _sdoMonitor.DataUpdated += OnMonitorDataUpdated;
-        _sdoMonitor.Start();
+        ApplySdoRealtimeMonitorState(logMessage: false);
         _controlData = MotorRealtimeData.Empty;
         _firmwareVersionRead = false;
         _nmt.NodeStateChanged += OnNmtStateChanged;
@@ -296,6 +297,31 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     }
 
     // ── TPDO 配置 ────────────────────────────────────────────
+
+    public void SetSdoRealtimeMonitorEnabled(bool enabled)
+    {
+        if (_sdoRealtimeMonitorEnabled == enabled) return;
+        _sdoRealtimeMonitorEnabled = enabled;
+        ApplySdoRealtimeMonitorState(logMessage: true);
+    }
+
+    private void ApplySdoRealtimeMonitorState(bool logMessage)
+    {
+        if (_sdoMonitor is null) return;
+
+        if (_sdoRealtimeMonitorEnabled)
+        {
+            if (_sdoMonitor.IsRunning) return;
+            _sdoMonitor.Start();
+            if (logMessage) AppendLog("已恢复SDO实时监控");
+        }
+        else
+        {
+            if (!_sdoMonitor.IsRunning) return;
+            _sdoMonitor.Stop();
+            if (logMessage) AppendLog("数据采集中，已暂停SDO实时监控");
+        }
+    }
 
     [RelayCommand]
     private async Task ConfigureTpdoAsync()

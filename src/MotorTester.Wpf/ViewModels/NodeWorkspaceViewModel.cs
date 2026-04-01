@@ -1,12 +1,10 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace MotorTester.Wpf.ViewModels;
   
 public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
 {
-    private bool _trendIsActive;
-    private bool _trendIsRecording;
-    private bool _sdoMonitorSuppressedByTrendRecording;
+    private bool _suppressSdoMonitorDuringRecording;
 
     public byte NodeId { get; }
     public string Header => $"节点 0x{NodeId:X2}";
@@ -37,11 +35,9 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
         Modbus = modbus;
         PowerCycle = powerCycle;
 
-        _trendIsActive = TrendChart.IsUiActive;
-        _trendIsRecording = TrendChart.IsRecording;
-        TrendChart.UiActiveChanged += OnTrendUiActiveChanged;
-        TrendChart.RecordingStateChanged += OnTrendRecordingStateChanged;
-        ApplyTrendSdoPolicy();
+        _suppressSdoMonitorDuringRecording = TrendChart.SuppressSdoMonitorDuringRecording;
+        TrendChart.SuppressSdoMonitorOptionChanged += OnSuppressSdoMonitorOptionChanged;
+        ApplySdoMonitorMask();
     }
 
     public void SaveMileage() => TrendChart.SaveMileage();
@@ -57,8 +53,7 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        TrendChart.UiActiveChanged -= OnTrendUiActiveChanged;
-        TrendChart.RecordingStateChanged -= OnTrendRecordingStateChanged;
+        TrendChart.SuppressSdoMonitorOptionChanged -= OnSuppressSdoMonitorOptionChanged;
         TrendChart.Dispose();
         TestSequence.Dispose();
         Modbus.Dispose();
@@ -66,34 +61,16 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
         MotorControl.Dispose();
     }
 
-    private void OnTrendUiActiveChanged(bool isActive)
+    private void OnSuppressSdoMonitorOptionChanged(bool suppress)
     {
-        _trendIsActive = isActive;
-        ApplyTrendSdoPolicy();
+        _suppressSdoMonitorDuringRecording = suppress;
+        ApplySdoMonitorMask();
     }
 
-    private void OnTrendRecordingStateChanged(bool isRecording)
+    // Manual policy: checkbox directly controls whether SDO monitor is masked.
+    private void ApplySdoMonitorMask()
     {
-        _trendIsRecording = isRecording;
-        ApplyTrendSdoPolicy();
-    }
-
-    // Policy:
-    // 1) start recording => pause SDO realtime monitor immediately.
-    // 2) reopen SDO monitor only when recording has stopped and trend page is no longer active.
-    private void ApplyTrendSdoPolicy()
-    {
-        if (_trendIsRecording)
-        {
-            _sdoMonitorSuppressedByTrendRecording = true;
-            MotorControl.SetSdoRealtimeMonitorEnabled(false);
-            return;
-        }
-
-        if (!_trendIsActive && _sdoMonitorSuppressedByTrendRecording)
-        {
-            _sdoMonitorSuppressedByTrendRecording = false;
-            MotorControl.SetSdoRealtimeMonitorEnabled(true);
-        }
+        MotorControl.SetSdoRealtimeMonitorEnabled(!_suppressSdoMonitorDuringRecording);
     }
 }
+

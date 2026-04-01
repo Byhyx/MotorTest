@@ -1,13 +1,18 @@
-﻿using System.Diagnostics;
-using OxyPlot;
-using OxyPlot.Axes;
-using OxyPlot.Series;
-using OxyPlot.Wpf;
+﻿using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 using Microsoft.Extensions.Logging;
 using MotorTester.Core.Trend;
 using MotorTester.Wpf.ViewModels;
-using System.Windows.Controls;
+using OxyPlot;
+using OxyPlot.Annotations;
+using OxyPlot.Axes;
+using OxyPlot.Series;
+using OxyPlot.Wpf;
+using System.Text;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace MotorTester.Wpf.Views;
 
@@ -18,6 +23,8 @@ public partial class TrendChartView : UserControl
     private LinearAxis _leftAxis = new();
     private LinearAxis _rightAxis = new();
     private DateTimeAxis _timeAxis = new();
+    private LineAnnotation _cursorLineX = new();
+    private LineAnnotation _cursorLineY = new();
 
     private readonly Dictionary<TrendChannel, LineSeries> _seriesMap = new();
     private readonly Dictionary<TrendChannel, TrendChannelItem> _channelMap = new();
@@ -28,6 +35,7 @@ public partial class TrendChartView : UserControl
 
     private bool _renderPending;
     private bool _suppressAutoFitOff;
+    private bool _cursorRulerShown;
     private DateTime _lastAxisFitUtc = DateTime.MinValue;
     private DateTime _lastStatUpdateUtc = DateTime.MinValue;
     private (double Min, double Max)? _leftDisplayRange;
@@ -37,7 +45,6 @@ public partial class TrendChartView : UserControl
     private const double AxisShrinkAlpha = 0.18;
     private const double AxisCenterAlpha = 0.35;
     private const double AxisCenterDeadbandRatio = 0.01;
-
     private static readonly OxyColor[] Palette =
     [
         OxyColors.SteelBlue, OxyColors.OrangeRed, OxyColors.SeaGreen,
@@ -67,7 +74,7 @@ public partial class TrendChartView : UserControl
         var controller = new PlotController();
 
         controller.UnbindMouseDown(OxyMouseButton.Left);
-        controller.BindMouseDown(OxyMouseButton.Left, OxyPlot.PlotCommands.PanAt);
+        controller.BindMouseDown(OxyMouseButton.Middle, OxyPlot.PlotCommands.PanAt);
         controller.BindMouseWheel(OxyPlot.PlotCommands.ZoomWheel);
         controller.BindMouseDown(OxyMouseButton.Right, OxyPlot.PlotCommands.ZoomRectangle);
 
@@ -75,20 +82,58 @@ public partial class TrendChartView : UserControl
 
         PlotView.PreviewMouseDown += OnPlotMouseDown;
         PlotView.PreviewMouseWheel += OnPlotMouseWheel;
+        PlotView.MouseMove += OnPlotMouseMove;
+        PlotView.MouseLeave += OnPlotMouseLeave;
     }
 
-    private void OnPlotMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void OnPlotMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left)
+        {
+            var p = e.GetPosition(PlotView);
+            if (_model.PlotArea.Width <= 0 || _model.PlotArea.Height <= 0 || !_model.PlotArea.Contains(p.X, p.Y))
+            {
+                HideCursorRuler();
+            }
+            else
+            {
+                ShowCursorRulerAt(p);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (_suppressAutoFitOff) return;
+        if (AutoFitBtn.IsChecked == true)
+            AutoFitBtn.IsChecked = false;
+    }
+
+    private void OnPlotMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (_suppressAutoFitOff) return;
         if (AutoFitBtn.IsChecked == true)
             AutoFitBtn.IsChecked = false;
     }
 
-    private void OnPlotMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    private void OnPlotMouseMove(object sender, MouseEventArgs e)
     {
-        if (_suppressAutoFitOff) return;
-        if (AutoFitBtn.IsChecked == true)
-            AutoFitBtn.IsChecked = false;
+        if (!_cursorRulerShown) return;
+        if (_model.PlotArea.Width <= 0 || _model.PlotArea.Height <= 0) return;
+
+        var p = e.GetPosition(PlotView);
+        if (!_model.PlotArea.Contains(p.X, p.Y))
+        {
+            HideCursorRuler();
+            return;
+        }
+
+        ShowCursorRulerAt(p);
+    }
+
+    private void OnPlotMouseLeave(object sender, MouseEventArgs e)
+    {
+        HideCursorRuler();
     }
 
     private void AutoFitBtn_Checked(object sender, RoutedEventArgs e)
@@ -150,6 +195,29 @@ public partial class TrendChartView : UserControl
         _model.Axes.Add(_timeAxis);
         _model.Axes.Add(_leftAxis);
         _model.Axes.Add(_rightAxis);
+
+        _cursorLineX = new LineAnnotation
+        {
+            Type = LineAnnotationType.Vertical,
+            Color = OxyColor.FromArgb(190, 48, 48, 48),
+            LineStyle = LineStyle.None,
+            StrokeThickness = 1.0,
+            X = 0,
+            Layer = AnnotationLayer.AboveSeries,
+        };
+        _cursorLineY = new LineAnnotation
+        {
+            Type = LineAnnotationType.Horizontal,
+            Color = OxyColor.FromArgb(150, 48, 48, 48),
+            LineStyle = LineStyle.None,
+            StrokeThickness = 1.0,
+            YAxisKey = "Left",
+            Y = 0,
+            Layer = AnnotationLayer.AboveSeries,
+        };
+        _cursorRulerShown = false;
+        _model.Annotations.Add(_cursorLineX);
+        _model.Annotations.Add(_cursorLineY);
 
         RebuildSeries();
         PlotView.Model = _model;
@@ -295,6 +363,13 @@ public partial class TrendChartView : UserControl
                 _suppressAutoFitOff = false;
             }
 
+            if (_cursorRulerShown)
+            {
+                var cursorText = BuildCursorRulerText(_cursorLineX.X, _cursorLineY.Y);
+                Vm.CursorRulerText = cursorText;
+                UpdateCursorPopup(cursorText);
+            }
+
             _model.InvalidatePlot(false);
 
             sw.Stop();
@@ -352,13 +427,140 @@ public partial class TrendChartView : UserControl
     private static double Lerp(double from, double to, double alpha)
         => from + (to - from) * Math.Clamp(alpha, 0.0, 1.0);
 
-    private static void ApplyAxisRange(LinearAxis axis, double min, double max)
+    private void Channel_Changed(object sender, RoutedEventArgs e) => RefreshChart();
+
+    private void HideCursorRuler()
     {
-        if (min > max) return;
-        double pad = (max - min) * 0.05;
-        if (pad < 0.1) pad = 0.1;
-        axis.Zoom(min - pad, max + pad);
+        if (_cursorRulerShown)
+        {
+            _cursorLineX.LineStyle = LineStyle.None;
+            _cursorLineY.LineStyle = LineStyle.None;
+            _cursorRulerShown = false;
+            _model.InvalidatePlot(false);
+        }
+
+        CursorInfoPopup.IsOpen = false;
+        CursorInfoTextBlock.Text = string.Empty;
+
+        if (Vm is not null && !string.IsNullOrEmpty(Vm.CursorRulerText))
+            Vm.CursorRulerText = string.Empty;
     }
 
-    private void Channel_Changed(object sender, RoutedEventArgs e) => RefreshChart();
+    private void ShowCursorRulerAt(Point mousePoint)
+    {
+        double x = _timeAxis.InverseTransform(mousePoint.X);
+        if (!double.IsFinite(x)) return;
+
+        double yLeft = _leftAxis.InverseTransform(mousePoint.Y);
+        if (!double.IsFinite(yLeft)) return;
+
+        _cursorLineX.X = x;
+        _cursorLineY.Y = yLeft;
+        _cursorLineX.LineStyle = LineStyle.Dash;
+        _cursorLineY.LineStyle = LineStyle.Dash;
+        _cursorRulerShown = true;
+
+        var text = BuildCursorRulerText(x, yLeft);
+        if (Vm is not null)
+            Vm.CursorRulerText = text;
+
+        UpdateCursorPopup(text, mousePoint);
+        _model.InvalidatePlot(false);
+    }
+
+    private void UpdateCursorPopup(string text, Point? mousePoint = null)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            CursorInfoPopup.IsOpen = false;
+            return;
+        }
+
+        CursorInfoTextBlock.Text = text.Replace(" | ", Environment.NewLine, StringComparison.Ordinal);
+
+        if (mousePoint.HasValue)
+        {
+            const double popupOffset = 14.0;
+            const double popupWidthEstimate = 280.0;
+            const double popupHeightEstimate = 180.0;
+
+            double x = mousePoint.Value.X + popupOffset;
+            double y = mousePoint.Value.Y + popupOffset;
+            if (x + popupWidthEstimate > PlotView.ActualWidth)
+                x = Math.Max(0, mousePoint.Value.X - popupWidthEstimate - 8);
+            if (y + popupHeightEstimate > PlotView.ActualHeight)
+                y = Math.Max(0, mousePoint.Value.Y - popupHeightEstimate - 8);
+
+            CursorInfoPopup.HorizontalOffset = x;
+            CursorInfoPopup.VerticalOffset = y;
+        }
+
+        CursorInfoPopup.IsOpen = true;
+    }
+
+    private string BuildCursorRulerText(double x, double yLeft)
+    {
+        if (Vm is null) return string.Empty;
+
+        var sb = new StringBuilder(320);
+        DateTime t = _timeAxis.ConvertToDateTime(x).ToLocalTime();
+        double yScreen = _leftAxis.Transform(yLeft);
+        double yRight = _rightAxis.InverseTransform(yScreen);
+
+        sb.Append($"游标 {t:HH:mm:ss.fff} | YL {yLeft:F2}");
+        if (double.IsFinite(yRight))
+            sb.Append($" | YR {yRight:F2}");
+
+        foreach (var (ch, series) in _seriesMap)
+        {
+            if (!series.IsVisible || series.Points.Count == 0) continue;
+            if (!TryGetInterpolatedY(series.Points, x, out double y)) continue;
+
+            var item = _channelMap[ch];
+            sb.Append($" | {item.DisplayName} {y:F2} {item.Unit}");
+        }
+
+        return sb.ToString();
+    }
+
+    private static bool TryGetInterpolatedY(IList<DataPoint> points, double x, out double y)
+    {
+        y = 0;
+        int count = points.Count;
+        if (count <= 0) return false;
+
+        if (x <= points[0].X)
+        {
+            y = points[0].Y;
+            return true;
+        }
+
+        if (x >= points[count - 1].X)
+        {
+            y = points[count - 1].Y;
+            return true;
+        }
+
+        int lo = 0;
+        int hi = count - 1;
+        while (hi - lo > 1)
+        {
+            int mid = (lo + hi) / 2;
+            if (points[mid].X <= x) lo = mid;
+            else hi = mid;
+        }
+
+        var p0 = points[lo];
+        var p1 = points[hi];
+        double dx = p1.X - p0.X;
+        if (Math.Abs(dx) < 1e-12)
+        {
+            y = p0.Y;
+            return true;
+        }
+
+        double alpha = (x - p0.X) / dx;
+        y = p0.Y + ((p1.Y - p0.Y) * alpha);
+        return true;
+    }
 }

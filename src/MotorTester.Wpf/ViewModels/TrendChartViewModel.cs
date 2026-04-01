@@ -64,6 +64,9 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _mileageText = "0.000000 km";
     [ObservableProperty] private bool _isRecording;
     [ObservableProperty] private bool _isUiActive;
+    [ObservableProperty] private bool _suppressSdoMonitorDuringRecording;
+    [ObservableProperty] private bool _cursorRulerEnabled;
+    [ObservableProperty] private string _cursorRulerText = "";
     [ObservableProperty] private string _renderPerfText = "FPS 0.0 | Render 0.0ms | Drop 0";
 
     public int ChartMaxPoints { get; }
@@ -75,8 +78,8 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         new(Enum.GetValues<TrendChannel>().Select(ch => new TrendChannelItem(ch)));
 
     public event Action? ChartRefreshRequested;
-    public event Action<bool>? RecordingStateChanged;
-    public event Action<bool>? UiActiveChanged;
+    public event Action<bool>? SuppressSdoMonitorOptionChanged;
+    public event Action<bool>? CursorRulerEnabledChanged;
 
     public TrendDataBuffer? Buffer => _sampler?.Buffer;
 
@@ -119,14 +122,23 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     {
         StartRecordingCommand.NotifyCanExecuteChanged();
         StopRecordingCommand.NotifyCanExecuteChanged();
-        RecordingStateChanged?.Invoke(value);
+    }
+
+    partial void OnSuppressSdoMonitorDuringRecordingChanged(bool value)
+    {
+        SuppressSdoMonitorOptionChanged?.Invoke(value);
+    }
+
+    partial void OnCursorRulerEnabledChanged(bool value)
+    {
+        CursorRulerEnabledChanged?.Invoke(value);
+        if (!value) CursorRulerText = "";
     }
 
     public void SetUiActive(bool isActive)
     {
         if (IsUiActive == isActive) return;
         IsUiActive = isActive;
-        UiActiveChanged?.Invoke(isActive);
         if (isActive) StartChartTimer();
         else StopChartTimer();
     }

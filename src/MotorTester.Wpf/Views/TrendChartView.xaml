@@ -36,7 +36,10 @@
                 <Button Content="■ 停止记录" Command="{Binding StopRecordingCommand}"
                         Style="{StaticResource BtnDanger}"
                         Width="88" Margin="0,0,16,0"/>
-
+                <CheckBox IsChecked="{Binding SuppressSdoMonitorDuringRecording}"
+                          VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="屏蔽SDO监控"/>
+                </CheckBox>
                 <ToggleButton x:Name="AutoFitBtn" Content="自适应"
                               Style="{StaticResource TrendAutoFitToggleStyle}"
                               Width="64" Margin="0,0,6,0"
@@ -90,7 +93,28 @@
         <Border Grid.Row="2" Background="{StaticResource BgCard}"
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                 CornerRadius="3">
-            <oxy:PlotView x:Name="PlotView" Background="Transparent"/>
+            <Grid x:Name="PlotHost">
+                <oxy:PlotView x:Name="PlotView" Background="Transparent"/>
+                <Popup x:Name="CursorInfoPopup"
+                       Placement="Relative"
+                       PlacementTarget="{Binding ElementName=PlotHost}"
+                       StaysOpen="True"
+                       AllowsTransparency="True"
+                       IsOpen="False"
+                       IsHitTestVisible="False">
+                    <Border Background="#F2FFFFFF"
+                            BorderBrush="#FF6C7A89"
+                            BorderThickness="1"
+                            CornerRadius="3"
+                            Padding="8,6">
+                        <TextBlock x:Name="CursorInfoTextBlock"
+                                   FontFamily="{StaticResource FontMono}"
+                                   FontSize="11"
+                                   Foreground="{StaticResource TextPrimary}"
+                                   TextWrapping="NoWrap"/>
+                    </Border>
+                </Popup>
+            </Grid>
         </Border>
 
         <Border Grid.Row="3" Background="{StaticResource BgCard}"

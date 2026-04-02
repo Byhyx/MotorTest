@@ -1,13 +1,37 @@
 using System.Collections.ObjectModel;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MotorTester.Wpf.ViewModels;
 
 namespace MotorTester.Wpf;
 
+public partial class NodeSelectOption : ObservableObject
+{
+    public byte NodeId { get; }
+
+    [ObservableProperty] private bool _isOnline;
+
+    public string Display => IsOnline
+        ? $"节点 0x{NodeId:X2} (在线)"
+        : $"节点 0x{NodeId:X2}";
+
+    public NodeSelectOption(byte nodeId)
+    {
+        NodeId = nodeId;
+    }
+
+    partial void OnIsOnlineChanged(bool value)
+    {
+        OnPropertyChanged(nameof(Display));
+    }
+}
+
 public partial class MainViewModel : ObservableObject
 {
     private readonly INodeWorkspaceManager _workspaceManager;
+    private readonly Dictionary<byte, NodeSelectOption> _nodeOptionsById = [];
     private NodeWorkspaceViewModel? _lastActiveWorkspace;
+    private bool _isSynchronizingSelection;
 
     public ConnectionViewModel Connection { get; }
     public RawFrameMonitorViewModel RawFrameMonitor { get; }
@@ -15,7 +39,9 @@ public partial class MainViewModel : ObservableObject
     public MultiNodeLinkageViewModel MultiNodeLinkage { get; }
 
     public ObservableCollection<NodeWorkspaceViewModel> Workspaces => _workspaceManager.Workspaces;
+    public ObservableCollection<NodeSelectOption> NodeOptions { get; } = [];
 
+    [ObservableProperty] private NodeSelectOption? _selectedNodeOption;
     [ObservableProperty] private NodeWorkspaceViewModel? _selectedWorkspace;
 
     public MainViewModel(
@@ -33,6 +59,16 @@ public partial class MainViewModel : ObservableObject
 
         CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
         CanOpenDiag.NodeDiscovered += OnNodeDiscovered;
+        CanOpenDiag.NodeOnlineStatusChanged += OnNodeOnlineStatusChanged;
+
+        for (int nodeId = 0; nodeId <= 127; nodeId++)
+        {
+            var option = new NodeSelectOption((byte)nodeId);
+            NodeOptions.Add(option);
+            _nodeOptionsById[option.NodeId] = option;
+        }
+
+        SelectNodeInternal(0);
     }
 
     private void OnNodeDiscovered(byte nodeId)
@@ -42,7 +78,28 @@ public partial class MainViewModel : ObservableObject
 
     private void OnActiveNodeIdChanged(byte nodeId)
     {
-        SelectedWorkspace = _workspaceManager.GetOrAdd(nodeId);
+        SelectNodeInternal(nodeId);
+    }
+
+    private void OnNodeOnlineStatusChanged(byte nodeId, bool isOnline)
+    {
+        if (!_nodeOptionsById.TryGetValue(nodeId, out var option))
+            return;
+
+        if (option.IsOnline == isOnline)
+            return;
+
+        option.IsOnline = isOnline;
+        SortNodeOptions();
+    }
+
+    partial void OnSelectedNodeOptionChanged(NodeSelectOption? value)
+    {
+        if (_isSynchronizingSelection || value is null)
+            return;
+
+        CanOpenDiag.SyncActiveNode(value.NodeId);
+        SelectedWorkspace = _workspaceManager.GetOrAdd(value.NodeId);
     }
 
     partial void OnSelectedWorkspaceChanged(NodeWorkspaceViewModel? value)
@@ -52,5 +109,57 @@ public partial class MainViewModel : ObservableObject
 
         value?.TrendChart.SetUiActive(true);
         _lastActiveWorkspace = value;
+
+        if (_isSynchronizingSelection || value is null)
+            return;
+
+        if (_nodeOptionsById.TryGetValue(value.NodeId, out var option) && !ReferenceEquals(SelectedNodeOption, option))
+        {
+            _isSynchronizingSelection = true;
+            try
+            {
+                SelectedNodeOption = option;
+            }
+            finally
+            {
+                _isSynchronizingSelection = false;
+            }
+        }
+    }
+
+    private void SelectNodeInternal(byte nodeId)
+    {
+        if (!_nodeOptionsById.TryGetValue(nodeId, out var option))
+            return;
+
+        _isSynchronizingSelection = true;
+        try
+        {
+            if (!ReferenceEquals(SelectedNodeOption, option))
+                SelectedNodeOption = option;
+
+            CanOpenDiag.SyncActiveNode(nodeId);
+            SelectedWorkspace = _workspaceManager.GetOrAdd(nodeId);
+        }
+        finally
+        {
+            _isSynchronizingSelection = false;
+        }
+    }
+
+    private void SortNodeOptions()
+    {
+        var sorted = NodeOptions
+            .OrderByDescending(x => x.IsOnline)
+            .ThenBy(x => x.NodeId)
+            .ToList();
+
+        for (int targetIndex = 0; targetIndex < sorted.Count; targetIndex++)
+        {
+            var item = sorted[targetIndex];
+            int currentIndex = NodeOptions.IndexOf(item);
+            if (currentIndex != targetIndex)
+                NodeOptions.Move(currentIndex, targetIndex);
+        }
     }
 }

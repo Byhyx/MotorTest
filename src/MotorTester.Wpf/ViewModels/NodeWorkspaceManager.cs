@@ -83,7 +83,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
 
             var workspace = Create(nodeId);
             Workspaces.Add(workspace);
-            if (_settings.Current.Protocol.AutoConfigureTpdo)
+            if (nodeId > 0 && _settings.Current.Protocol.AutoConfigureTpdo)
                 _ = ConfigurePdoAsync(workspace);
             return workspace;
         }

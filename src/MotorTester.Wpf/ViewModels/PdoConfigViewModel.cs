@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
@@ -91,9 +93,11 @@ public partial class PdoConfigViewModel : ObservableObject
     private readonly byte _nodeId;
 
     [ObservableProperty] private string _statusText = "就绪";
+    [ObservableProperty] private string _searchText = "";
     [ObservableProperty] private MappableObject? _selectedObject;
 
     public ObservableCollection<MappableObject> MappableObjects { get; } = [];
+    public ICollectionView FilteredMappableObjects { get; }
     public ObservableCollection<PdoChannelViewModel> TpdoChannels { get; } = [];
     public ObservableCollection<PdoChannelViewModel> RpdoChannels { get; } = [];
 
@@ -110,6 +114,8 @@ public partial class PdoConfigViewModel : ObservableObject
         _sdo = sdo;
         _nmt = nmt;
         _nodeId = nodeId;
+        FilteredMappableObjects = CollectionViewSource.GetDefaultView(MappableObjects);
+        FilteredMappableObjects.Filter = FilterMappableObject;
 
         for (byte i = 1; i <= 4; i++)
         {
@@ -151,6 +157,13 @@ public partial class PdoConfigViewModel : ObservableObject
         {
             ReloadDefaultObjects();
         }
+    }
+
+    partial void OnSearchTextChanged(string value)
+    {
+        FilteredMappableObjects.Refresh();
+        if (SelectedObject is not null && !FilterMappableObject(SelectedObject))
+            SelectedObject = null;
     }
 
     [RelayCommand]
@@ -247,6 +260,23 @@ public partial class PdoConfigViewModel : ObservableObject
             .OrderBy(o => o.Index)
             .ThenBy(o => o.SubIndex)
             .ToList();
+    }
+
+    private bool FilterMappableObject(object obj)
+    {
+        if (obj is not MappableObject item)
+            return false;
+
+        var keyword = SearchText?.Trim();
+        if (string.IsNullOrWhiteSpace(keyword))
+            return true;
+
+        var normalized = keyword.Replace(" ", "", StringComparison.Ordinal);
+        return item.Address.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+               || item.Address.Replace(" ", "", StringComparison.Ordinal).Contains(normalized, StringComparison.OrdinalIgnoreCase)
+               || item.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+               || item.DataType.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+               || item.MappingType.Contains(keyword, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string FormatDataType(ParameterDataType dataType) => dataType switch

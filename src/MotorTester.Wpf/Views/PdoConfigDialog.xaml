@@ -31,10 +31,33 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="可映射对象" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                        <TextBlock Text="可映射对象" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <Grid>
+                            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="按地址、名称、类型、映射方式模糊搜索"
+                                     FontFamily="{StaticResource FontMono}"/>
+                            <TextBlock Text="输入搜索对象"
+                                       Margin="8,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{StaticResource TextDisabled}"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SearchText}" Value="">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </StackPanel>
 
                     <DataGrid Grid.Row="1"
-                              ItemsSource="{Binding MappableObjects}"
+                              ItemsSource="{Binding FilteredMappableObjects}"
                               SelectedItem="{Binding SelectedObject}"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"

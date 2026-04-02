@@ -85,19 +85,32 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     // --- NMT ---
     [ObservableProperty] private NodeStateItem? _selectedNode;
     public ObservableCollection<NodeStateItem> NodeStates { get; } = [];
+    private readonly Dictionary<byte, bool> _zeroHeartbeatActivationSent = [];
+    private byte _activeNodeId;
 
     /// <summary>NMT 节点 ID 变化时广播（已解析为 byte，0 表示无效）</summary>
     public event Action<byte>? ActiveNodeIdChanged;
     public event Action<byte>? NodeDiscovered;
+    public event Action<byte, bool>? NodeOnlineStatusChanged;
 
     partial void OnSelectedNodeChanged(NodeStateItem? value)
     {
         if (value is not null)
         {
-            MonitorNodeId = value.NodeId.ToString("X");
-            SdoNodeId     = value.NodeId.ToString("X");
+            SetActiveNode(value.NodeId);
             ActiveNodeIdChanged?.Invoke(value.NodeId);
         }
+    }
+
+    /// <summary>由外部（MainViewModel）同步当前活动节点，不触发 ActiveNodeIdChanged 事件。</summary>
+    public void SyncActiveNode(byte nodeId)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            _activeNodeId = nodeId;
+            MonitorNodeId = nodeId.ToString("X");
+            SdoNodeId = nodeId.ToString("X");
+        });
     }
 
     // --- 心跳监控 ---
@@ -302,6 +315,21 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
 
     private void OnFrameReceived(CanFrame frame)
     {
+        byte activeNodeId = _activeNodeId;
+        if (activeNodeId > 0 && frame.Id == (uint)(0x700 + activeNodeId) && IsZeroHeartbeat(frame.Data))
+        {
+            if (!_zeroHeartbeatActivationSent.TryGetValue(activeNodeId, out bool sent) || !sent)
+            {
+                _zeroHeartbeatActivationSent[activeNodeId] = true;
+                _canBus.Send(new CanFrame(activeNodeId, new byte[] { 0x10, 0x10 }));
+                AppendMonitorLog($"[\u81EA\u52A8\u6FC0\u6D3B] \u8282\u70B9 0x{activeNodeId:X2} \u5FC3\u8DF3\u5168 0\uFF0C\u5DF2\u53D1\u9001\u6FC0\u6D3B\u6307\u4EE4");
+            }
+            return;
+        }
+
+        if (activeNodeId > 0 && frame.Id == (uint)(0x700 + activeNodeId))
+            _zeroHeartbeatActivationSent[activeNodeId] = false;
+
         if (SelectedNode is null) return;
         ushort expectedCobId = (ushort)(0x580 + SelectedNode.NodeId);
         if (frame.Id == expectedCobId && frame.Data.Length >= 5)
@@ -359,8 +387,9 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
             }
             item.State = state;
 
-            bool isOnline = state is NmtState.Operational or NmtState.PreOperational or NmtState.Initializing;
+            bool isOnline = state != NmtState.Unknown;
             _workspaceManager.SetNodeOnlineStatus(nodeId, isOnline);
+            NodeOnlineStatusChanged?.Invoke(nodeId, isOnline);
         });
     }
 
@@ -371,8 +400,10 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
             var item = NodeStates.FirstOrDefault(n => n.NodeId == nodeId);
             if (item is not null)
                 item.IsTimeout = true;
+
+            _workspaceManager.SetNodeOnlineStatus(nodeId, false);
+            NodeOnlineStatusChanged?.Invoke(nodeId, false);
         });
-        _workspaceManager.SetNodeOnlineStatus(nodeId, false);
         AppendMonitorLog($"[\u8D85\u65F6] \u8282\u70B9 0x{nodeId:X2}");
     }
 
@@ -383,8 +414,10 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
             var item = NodeStates.FirstOrDefault(n => n.NodeId == nodeId);
             if (item is not null)
                 item.IsTimeout = false;
+
+            _workspaceManager.SetNodeOnlineStatus(nodeId, true);
+            NodeOnlineStatusChanged?.Invoke(nodeId, true);
         });
-        _workspaceManager.SetNodeOnlineStatus(nodeId, true);
         AppendMonitorLog($"[\u6062\u590D] \u8282\u70B9 0x{nodeId:X2}");
     }
 
@@ -426,6 +459,24 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
             if (!byte.TryParse(parts[i], System.Globalization.NumberStyles.HexNumber, null, out result[i]))
                 return null;
         return result;
+    }
+
+    private static bool IsZeroHeartbeat(byte[] data)
+    {
+        if (data.Length < 8) return false;
+        for (int i = 0; i < 8; i++)
+        {
+            if (data[i] != 0x00)
+                return false;
+        }
+        return true;
+    }
+
+    private void SetActiveNode(byte nodeId)
+    {
+        _activeNodeId = nodeId;
+        MonitorNodeId = nodeId.ToString("X");
+        SdoNodeId = nodeId.ToString("X");
     }
 
     public void Dispose()

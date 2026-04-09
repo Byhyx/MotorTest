@@ -16,26 +16,26 @@ public class TorqueSensorRegisterParserTests
 
         var telemetry = TorqueSensorRegisterParser.Parse(registers);
 
-        Assert.Equal(4.0, telemetry.Torque, 6);
-        Assert.Equal(0.0768, telemetry.Speed, 6);
+        Assert.Equal(400.0, telemetry.Torque, 6);
+        Assert.Equal(768.0, telemetry.Speed, 6);
         Assert.Equal(0.0, telemetry.Power, 6);
     }
 
     [Fact]
-    public void Parse_ShouldClamp_DecimalDigits_ToSix()
+    public void Parse_ShouldTreat_CodeFour_AsInteger()
     {
         ushort[] registers =
         [
-            1234, 10,
-            1000, 7,
-            2000, 6
+            1234, 4,
+            1000, 4,
+            2000, 4
         ];
 
         var telemetry = TorqueSensorRegisterParser.Parse(registers);
 
-        Assert.Equal(0.001234, telemetry.Torque, 9);
-        Assert.Equal(0.001, telemetry.Speed, 9);
-        Assert.Equal(0.002, telemetry.Power, 9);
+        Assert.Equal(1234.0, telemetry.Torque, 6);
+        Assert.Equal(1000.0, telemetry.Speed, 6);
+        Assert.Equal(2000.0, telemetry.Power, 6);
     }
 
     [Fact]
@@ -43,5 +43,56 @@ public class TorqueSensorRegisterParserTests
     {
         ushort[] registers = [1, 2, 3, 4, 5];
         Assert.Throws<ArgumentException>(() => TorqueSensorRegisterParser.Parse(registers));
+    }
+
+    [Fact]
+    public void Parse_ShouldMatch_FieldSample_Frame()
+    {
+        ushort[] registers =
+        [
+            0x0012, 0x0003,
+            0x0000, 0x0004,
+            0x0000, 0x0004
+        ];
+
+        var telemetry = TorqueSensorRegisterParser.Parse(registers);
+
+        Assert.Equal(1.8, telemetry.Torque, 6);
+        Assert.Equal(0.0, telemetry.Speed, 6);
+        Assert.Equal(0.0, telemetry.Power, 6);
+    }
+
+    [Fact]
+    public void Parse_ShouldScale_SpeedAndPower_WithSameRule()
+    {
+        ushort[] registers =
+        [
+            0x0012, 0x0003,
+            0x0014, 0x0004,
+            0x0008, 0x0004
+        ];
+
+        var telemetry = TorqueSensorRegisterParser.Parse(registers);
+
+        Assert.Equal(1.8, telemetry.Torque, 6);
+        Assert.Equal(20.0, telemetry.Speed, 6);
+        Assert.Equal(8.0, telemetry.Power, 6);
+    }
+
+    [Fact]
+    public void Parse_ShouldMatch_FieldSample_Frame_0420_030014000400080004()
+    {
+        ushort[] registers =
+        [
+            0x0028, 0x0003,
+            0x0014, 0x0004,
+            0x0008, 0x0004
+        ];
+
+        var telemetry = TorqueSensorRegisterParser.Parse(registers);
+
+        Assert.Equal(4.0, telemetry.Torque, 6);
+        Assert.Equal(20.0, telemetry.Speed, 6);
+        Assert.Equal(8.0, telemetry.Power, 6);
     }
 }

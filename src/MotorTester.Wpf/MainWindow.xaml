@@ -79,6 +79,10 @@
                 <Button Content="固件升级" Command="{Binding OpenFirmwareUpdateCommand}"
                         Style="{StaticResource BtnSecondary}"
                         Width="80" VerticalAlignment="Center"/>
+                <Button Content="{Binding DataContext.CheckStationButtonText, RelativeSource={RelativeSource AncestorType=Window}}"
+                        Command="{Binding DataContext.ToggleCheckStationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                        Style="{StaticResource BtnSecondary}"
+                        Width="110" Margin="8,0,0,0" VerticalAlignment="Center"/>
                 <TextBlock Text="节点切换" Style="{StaticResource FieldLabel}" Margin="12,0,8,0" VerticalAlignment="Center"/>
                 <ComboBox Width="180"
                           VerticalAlignment="Center"

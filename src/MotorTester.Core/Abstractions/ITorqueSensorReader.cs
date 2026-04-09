@@ -12,4 +12,5 @@ public readonly record struct TorqueSensorReading(double Torque, double Speed, d
 public interface ITorqueSensorReader
 {
     Task<TorqueSensorReading> ReadAsync(byte slaveId, CancellationToken ct = default);
+    Task<TorqueSensorReading> ReadAsync(byte slaveId, ModbusPriority priority, CancellationToken ct = default);
 }

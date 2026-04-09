@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using MotorTester.Wpf.ViewModels;
 
 namespace MotorTester.Wpf;
@@ -41,8 +42,11 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<NodeWorkspaceViewModel> Workspaces => _workspaceManager.Workspaces;
     public ObservableCollection<NodeSelectOption> NodeOptions { get; } = [];
 
+    [ObservableProperty] private bool _isCheckStationEnabled;
     [ObservableProperty] private NodeSelectOption? _selectedNodeOption;
     [ObservableProperty] private NodeWorkspaceViewModel? _selectedWorkspace;
+
+    public string CheckStationButtonText => IsCheckStationEnabled ? "检查站号(开)" : "检查站号(关)";
 
     public MainViewModel(
         ConnectionViewModel connection,
@@ -91,6 +95,14 @@ public partial class MainViewModel : ObservableObject
 
         option.IsOnline = isOnline;
         SortNodeOptions();
+
+        if (IsCheckStationEnabled && isOnline && nodeId > 0)
+            CanOpenDiag.SendActivationCommand(nodeId);
+    }
+
+    partial void OnIsCheckStationEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CheckStationButtonText));
     }
 
     partial void OnSelectedNodeOptionChanged(NodeSelectOption? value)
@@ -161,5 +173,29 @@ public partial class MainViewModel : ObservableObject
             if (currentIndex != targetIndex)
                 NodeOptions.Move(currentIndex, targetIndex);
         }
+    }
+
+    [RelayCommand]
+    private void ToggleCheckStation()
+    {
+        IsCheckStationEnabled = !IsCheckStationEnabled;
+        if (!IsCheckStationEnabled)
+            return;
+
+        ActivateAllOnlineNodes();
+        SelectFirstOnlineNodeAsActive();
+    }
+
+    private void ActivateAllOnlineNodes()
+    {
+        foreach (var option in NodeOptions.Where(x => x.IsOnline && x.NodeId > 0))
+            CanOpenDiag.SendActivationCommand(option.NodeId);
+    }
+
+    private void SelectFirstOnlineNodeAsActive()
+    {
+        var firstOnline = NodeOptions.FirstOrDefault(x => x.IsOnline && x.NodeId > 0);
+        if (firstOnline is not null)
+            SelectNodeInternal(firstOnline.NodeId);
     }
 }

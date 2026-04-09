@@ -223,7 +223,7 @@
                                 <Border Padding="6,4" Margin="2">
                                     <StackPanel>
                                         <TextBlock Text="功率" Style="{StaticResource LabelText}"/>
-                                        <TextBlock Text="{Binding TorqueSensorMonitor.Power, StringFormat={}{0:F3} W}" FontFamily="{StaticResource FontMono}"
+                                        <TextBlock Text="{Binding TorqueSensorMonitor.Power, StringFormat={}{0:F3} kW}" FontFamily="{StaticResource FontMono}"
                                                    FontSize="16" FontWeight="Bold" Foreground="{StaticResource ValueBlue}"/>
                                     </StackPanel>
                                 </Border>

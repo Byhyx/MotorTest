@@ -1,5 +1,7 @@
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Peripherals;
 using MotorTester.Core.Protocols;
+using MotorTester.Core.Safety;
 
 namespace MotorTester.Core.PowerCycle;
 
@@ -32,6 +34,8 @@ public class PowerCycleEngine : IDisposable
     private readonly IModbusClient           _modbus;
     private readonly ICanBus                 _canBus;
     private readonly ISdoClient              _sdo;
+    private readonly RelayModuleExecutor     _relayExecutor = new();
+    private readonly ThresholdDetector       _thresholdDetector = new();
 
     private PowerCycleConfig?        _config;
     private IMotorController?        _motor;
@@ -39,6 +43,9 @@ public class PowerCycleEngine : IDisposable
     private MotorRealtimeData?       _latestData;
     private bool                     _tpdoReceived;
     private int                      _startFlag; // 0=空闲, 1=运行中
+    private int                      _currentLoopIndex;
+    private bool                     _thresholdTriggered;
+    private ThresholdViolation?      _lastThresholdViolation;
 
     // 内存快照：(使能后, 下使能后)
     private readonly List<MotorRealtimeData> _enableSnapshots  = [];
@@ -51,6 +58,7 @@ public class PowerCycleEngine : IDisposable
     public event Action?         StateChanged;
     public event Action<string>? LogMessage;
     public event Action<string>? TimeoutAborted;
+    public event Action<ThresholdViolation>? ThresholdExceeded;
     public event Action<string, Dictionary<string, (double Max, double Min)>>? Completed;
 
     public PowerCycleEngine(IMotorControllerFactory motorFactory, ICanOpenRouter router, IModbusClient modbus, ICanBus canBus, ISdoClient sdo)
@@ -69,6 +77,9 @@ public class PowerCycleEngine : IDisposable
         CompletedLoops = 0;
         _enableSnapshots.Clear();
         _disableSnapshots.Clear();
+        _currentLoopIndex = 0;
+        _thresholdTriggered = false;
+        _lastThresholdViolation = null;
         State          = PowerCycleState.Idle;
         _cts           = new CancellationTokenSource();
         _ = Task.Run(() => RunLoopAsync(_cts.Token));
@@ -89,6 +100,7 @@ public class PowerCycleEngine : IDisposable
 
             for (int loop = 0; loop < maxLoops; loop++)
             {
+                _currentLoopIndex = loop + 1;
                 ct.ThrowIfCancellationRequested();
 
                 // 1. 等待心跳并检查是否需要激活
@@ -242,42 +254,37 @@ public class PowerCycleEngine : IDisposable
                 CleanupMotor();
 
                 // 13. 断电
-                SetState(PowerCycleState.PoweringOff, "发送断电指令...");
-                if (cfg.PowerOffCommand.Length > 0)
+                var relayConfig = cfg.RelayModule.Normalize();
+                SetState(PowerCycleState.PoweringOff, "执行继电器断电...");
+                try
                 {
-                    try
-                    {
-                        await _modbus.SendRawAsync(cfg.PowerOffCommand, ct);
-                        Log("断电指令已发送并确认");
-                    }
-                    catch (Exception ex)
-                    {
-                        Log($"断电指令发送失败: {ex.Message}");
-                        throw;
-                    }
+                    await _relayExecutor.WriteOffAsync(_modbus, relayConfig, ModbusPriority.High, ct);
+                    Log($"继电器断电完成: slave={relayConfig.SlaveId}, start=0x{relayConfig.StartRegister:X4}, quantity={relayConfig.Quantity}, value={relayConfig.OffValue}");
+                }
+                catch (Exception ex)
+                {
+                    Log($"继电器断电失败: {ex.Message}");
+                    throw;
                 }
 
                 // 14. 断电等待
-                SetState(PowerCycleState.WaitingPowerOff, $"断电等待 {cfg.PowerOffDelayS} 秒...");
-                await Task.Delay(cfg.PowerOffDelayS * 1000, ct);
+                SetState(PowerCycleState.WaitingPowerOff, $"断电等待 {relayConfig.OffDelayMs} ms...");
+                await Task.Delay(relayConfig.OffDelayMs, ct);
 
                 CompletedLoops = loop + 1;
                 NotifyStateChanged();
 
                 // 15. 上电
-                SetState(PowerCycleState.PoweringOn, "发送上电指令...");
-                if (cfg.PowerOnCommand.Length > 0)
+                SetState(PowerCycleState.PoweringOn, "执行继电器上电...");
+                try
                 {
-                    try
-                    {
-                        await _modbus.SendRawAsync(cfg.PowerOnCommand, ct);
-                        Log("上电指令已发送并确认");
-                    }
-                    catch (Exception ex)
-                    {
-                        Log($"上电指令发送失败: {ex.Message}");
-                        throw;
-                    }
+                    await _relayExecutor.WriteOnAsync(_modbus, relayConfig, ModbusPriority.High, ct);
+                    Log($"继电器上电完成: slave={relayConfig.SlaveId}, start=0x{relayConfig.StartRegister:X4}, quantity={relayConfig.Quantity}, value={relayConfig.OnValue}");
+                }
+                catch (Exception ex)
+                {
+                    Log($"继电器上电失败: {ex.Message}");
+                    throw;
                 }
             }
 
@@ -298,13 +305,32 @@ public class PowerCycleEngine : IDisposable
         }
         catch (OperationCanceledException)
         {
-            Log("测试已停止");
-            SetState(PowerCycleState.Idle, "已停止");
-            recorder?.Dispose();
-            var diffs = cfg.CompareFields.Count > 0 && _enableSnapshots.Count > 0 && _disableSnapshots.Count > 0
-                ? CalcDiff(cfg.CompareFields)
-                : [];
-            Completed?.Invoke(cfg.RecordFilePath, diffs);
+            if (_thresholdTriggered && _lastThresholdViolation is { } violation)
+            {
+                if (recorder != null && _latestData is { } data)
+                {
+                    recorder.Record(_currentLoopIndex <= 0 ? Math.Max(CompletedLoops, 1) : _currentLoopIndex,
+                        data,
+                        "阈值超限",
+                        violation.Remark);
+                    recorder.Flush();
+                }
+
+                var message = $"{violation.Message}，已停止测试流程";
+                Log(message);
+                SetState(PowerCycleState.Error, message);
+                Completed?.Invoke(cfg.RecordFilePath, []);
+            }
+            else
+            {
+                Log("测试已停止");
+                SetState(PowerCycleState.Idle, "已停止");
+                recorder?.Dispose();
+                var diffs = cfg.CompareFields.Count > 0 && _enableSnapshots.Count > 0 && _disableSnapshots.Count > 0
+                    ? CalcDiff(cfg.CompareFields)
+                    : [];
+                Completed?.Invoke(cfg.RecordFilePath, diffs);
+            }
         }
         catch (Exception ex)
         {
@@ -492,7 +518,23 @@ public class PowerCycleEngine : IDisposable
 
     // ── 辅助 ─────────────────────────────────────────────────────────────────
 
-    private void OnDataUpdated(MotorRealtimeData data) { _latestData = data; _tpdoReceived = true; }
+    private void OnDataUpdated(MotorRealtimeData data)
+    {
+        _latestData = data;
+        _tpdoReceived = true;
+
+        if (_thresholdTriggered || _config is null)
+            return;
+
+        var violation = _thresholdDetector.Detect(data, _config.Thresholds);
+        if (violation is null)
+            return;
+
+        _thresholdTriggered = true;
+        _lastThresholdViolation = violation;
+        ThresholdExceeded?.Invoke(violation);
+        _cts?.Cancel();
+    }
 
     private void CleanupMotor()
     {

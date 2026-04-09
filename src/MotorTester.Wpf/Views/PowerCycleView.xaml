@@ -58,49 +58,10 @@
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
 
-                    <!-- 控制指令 -->
-                <GroupBox Header="控制指令（原始十六进制）" Margin="0,0,0,8">
-                    <StackPanel>
-                        <TextBlock Text="断电指令" Margin="0,0,0,4"/>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0"
-                                     Text="{Binding PowerOffHex, UpdateSourceTrigger=PropertyChanged}"
-                                     FontFamily="{StaticResource FontMono}"
-                                     ToolTip="输入原始十六进制字节串，字节间用空格分隔"
-                                     Margin="0,0,4,0"/>
-                            <Button Grid.Column="1" Content="发送"
-                                    Style="{StaticResource BtnWarning}"
-                                    Command="{Binding SendPowerOffCommand}"
-                                    Padding="10,5"/>
-                        </Grid>
-                        <TextBlock Text="上电指令" Margin="0,0,0,4"/>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0"
-                                     Text="{Binding PowerOnHex, UpdateSourceTrigger=PropertyChanged}"
-                                     FontFamily="{StaticResource FontMono}"
-                                     ToolTip="输入原始十六进制字节串，字节间用空格分隔"
-                                     Margin="0,0,4,0"/>
-                            <Button Grid.Column="1" Content="发送"
-                                    Style="{StaticResource BtnSuccess}"
-                                    Command="{Binding SendPowerOnCommand}"
-                                    Padding="10,5"/>
-                        </Grid>
-                    </StackPanel>
-                </GroupBox>
-
                 <!-- 测试参数 -->
                 <GroupBox Header="测试参数" Margin="0,0,0,8">
                     <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -116,20 +77,14 @@
                                    Text="{Binding NodeIdInput, UpdateSourceTrigger=PropertyChanged}"
                                    Margin="0,0,0,6"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="断电延时" Margin="0,0,6,6"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="循环次数" Margin="0,0,6,6"/>
                         <TextBox   Grid.Row="1" Grid.Column="1"
-                                   Text="{Binding PowerOffDelayS, UpdateSourceTrigger=PropertyChanged}"
-                                   Margin="0,0,4,6"/>
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="秒" Margin="0,0,0,6"/>
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="循环次数" Margin="0,0,6,6"/>
-                        <TextBox   Grid.Row="2" Grid.Column="1"
                                    Text="{Binding LoopCount, UpdateSourceTrigger=PropertyChanged}"
-                                   Margin="0,0,4,6"/>
-                        <TextBlock Grid.Row="2" Grid.Column="2" Text="次(0=∞)" Margin="0,0,0,6"/>
+                                    Margin="0,0,4,6"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="次(0=∞)" Margin="0,0,0,6"/>
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="运行模式" Margin="0,0,6,0"/>
-                        <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal">
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="运行模式" Margin="0,0,6,0"/>
+                        <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal">
                             <RadioButton Content="速度模式" IsChecked="{Binding IsVelocityMode}" Margin="0,0,12,0"/>
                             <RadioButton Content="位置模式" IsChecked="{Binding IsPositionMode}"/>
                         </StackPanel>

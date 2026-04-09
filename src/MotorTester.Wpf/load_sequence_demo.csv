@@ -1,0 +1,5 @@
+Step,SlaveId,Register,DurationH,Value,TargetTorqueNm,Description
+1,2,0x1E00,0.25,30,,预热低负载
+2,2,0x1E00,0.50,,8.0,中负载目标扭矩
+3,2,0x1E00,1.00,,12.5,高负载老化
+4,2,0x1E00,0.25,0,,冷却回零

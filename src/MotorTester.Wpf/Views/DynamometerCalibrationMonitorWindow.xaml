@@ -1,0 +1,85 @@
+﻿<Window x:Class="MotorTester.Wpf.Views.DynamometerCalibrationMonitorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:oxy="http://oxyplot.org/wpf"
+        Title="{Binding WindowTitle}"
+        Width="1120"
+        Height="760"
+        MinWidth="980"
+        MinHeight="620"
+        Background="{StaticResource BgPage}"
+        WindowStartupLocation="CenterOwner">
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="280"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Background="{StaticResource BgCard}"
+                BorderBrush="{StaticResource BorderLight}"
+                BorderThickness="1"
+                CornerRadius="3"
+                Padding="10"
+                Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="220"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Text="{Binding StatusText, Mode=OneWay}"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource TextPrimary}"/>
+                <TextBlock Grid.Column="1"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource TextSecondary}">
+                    <Run Text="Completed "/>
+                    <Run Text="{Binding CompletedSteps, Mode=OneWay}"/>
+                    <Run Text="/"/>
+                    <Run Text="{Binding TotalSteps, Mode=OneWay}"/>
+                </TextBlock>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1"
+                Background="{StaticResource BgCard}"
+                BorderBrush="{StaticResource BorderLight}"
+                BorderThickness="1"
+                CornerRadius="3"
+                Padding="6"
+                Margin="0,0,0,8">
+            <oxy:PlotView Model="{Binding PlotModel}"/>
+        </Border>
+
+        <Border Grid.Row="2"
+                Background="{StaticResource BgCard}"
+                BorderBrush="{StaticResource BorderLight}"
+                BorderThickness="1"
+                CornerRadius="3"
+                Padding="6">
+            <DataGrid ItemsSource="{Binding Rows}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      CanUserAddRows="False"
+                      HeadersVisibility="Column"
+                      GridLinesVisibility="Horizontal"
+                      VerticalScrollBarVisibility="Auto">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Step" Binding="{Binding Step}" Width="70"/>
+                    <DataGridTextColumn Header="WriteValue" Binding="{Binding WriteValue}" Width="90"/>
+                    <DataGridTextColumn Header="Readback" Binding="{Binding RegisterReadbackValue}" Width="90"/>
+                    <DataGridTextColumn Header="Avg Nm" Binding="{Binding TorqueAverageNm, StringFormat=F3}" Width="95"/>
+                    <DataGridTextColumn Header="Min Nm" Binding="{Binding TorqueMinNm, StringFormat=F3}" Width="95"/>
+                    <DataGridTextColumn Header="Max Nm" Binding="{Binding TorqueMaxNm, StringFormat=F3}" Width="95"/>
+                    <DataGridTextColumn Header="Samples" Binding="{Binding SampleCount}" Width="75"/>
+                    <DataGridTextColumn Header="Time" Binding="{Binding SampledAt, StringFormat=HH:mm:ss.fff}" Width="120"/>
+                    <DataGridTextColumn Header="Error" Binding="{Binding ErrorMessage}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+    </Grid>
+</Window>

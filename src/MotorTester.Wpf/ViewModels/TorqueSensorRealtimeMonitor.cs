@@ -5,7 +5,7 @@ namespace MotorTester.Wpf.ViewModels;
 
 /// <summary>
 /// 扭矩传感器实时监控器。
-/// 仅在“启用扭矩传感器”且 Modbus 已连接时，以 100ms 周期读取。
+/// 仅在“启用扭矩传感器”且 Modbus 已连接时，以 200ms 周期读取。
 /// </summary>
 public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
 {
@@ -16,6 +16,9 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
     private const string StatusPaused = "已暂停";
     private const string StatusReading = "读取中";
     private const string StatusFailed = "读取失败";
+    private static readonly object GlobalPauseLock = new();
+    private static int _globalPauseRefCount;
+    private static event Action? GlobalPauseChanged;
 
     private readonly ITorqueSensorReader _reader;
     private readonly IModbusClient _modbus;
@@ -27,7 +30,7 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
     private Task _pollTask = Task.CompletedTask;
 
     [ObservableProperty] private bool _isSensorEnabled;
-    [ObservableProperty] private byte _slaveId = 2;
+    [ObservableProperty] private byte _slaveId = 1;
     [ObservableProperty] private bool _isPolling;
     [ObservableProperty] private bool _isExternallyPaused;
     [ObservableProperty] private bool _hasValue;
@@ -37,6 +40,17 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
     [ObservableProperty] private string _statusText = StatusDisabled;
 
     public bool IsVisible => IsSensorEnabled;
+
+    public static IDisposable PauseAllPolling()
+    {
+        lock (GlobalPauseLock)
+        {
+            _globalPauseRefCount++;
+        }
+
+        NotifyGlobalPauseChanged();
+        return new GlobalPauseScope();
+    }
 
     public TorqueSensorRealtimeMonitor(
         ITorqueSensorReader reader,
@@ -48,6 +62,7 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
         _modbus = modbus;
         _dispatcher = dispatcher;
         _telemetryCache = telemetryCache;
+        GlobalPauseChanged += OnGlobalPauseChanged;
         _modbus.StatusChanged += OnModbusStatusChanged;
         RefreshPollingState();
     }
@@ -55,7 +70,7 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
     public void SetConfiguration(bool sensorEnabled, byte slaveId)
     {
         if (slaveId == 0)
-            slaveId = 2;
+            slaveId = 1;
 
         _dispatcher.Invoke(() =>
         {
@@ -82,13 +97,19 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
         RefreshPollingState();
     }
 
+    private void OnGlobalPauseChanged()
+    {
+        RefreshPollingState();
+    }
+
     private void RefreshPollingState()
     {
         lock (_syncRoot)
         {
             var shouldPoll = IsSensorEnabled
                 && _modbus.Status == ModbusConnectionStatus.Connected
-                && !IsExternallyPaused;
+                && !IsExternallyPaused
+                && !IsGlobalPaused();
             if (shouldPoll)
                 StartPollingLocked();
             else
@@ -135,7 +156,7 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
             {
                 StatusText = StatusDisconnected;
             }
-            else if (IsExternallyPaused)
+            else if (IsExternallyPaused || IsGlobalPaused())
             {
                 StatusText = StatusPaused;
             }
@@ -155,7 +176,7 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
 
                 try
                 {
-                    var reading = await _reader.ReadAsync(SlaveId, readCts.Token);
+                    var reading = await _reader.ReadAsync(SlaveId, ModbusPriority.Normal, readCts.Token);
                     _telemetryCache.Update(SlaveId, reading, DateTime.UtcNow);
                     _dispatcher.Invoke(() =>
                     {
@@ -192,11 +213,44 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        GlobalPauseChanged -= OnGlobalPauseChanged;
         _modbus.StatusChanged -= OnModbusStatusChanged;
 
         lock (_syncRoot)
         {
             StopPollingLocked();
+        }
+    }
+
+    private static bool IsGlobalPaused()
+    {
+        lock (GlobalPauseLock)
+        {
+            return _globalPauseRefCount > 0;
+        }
+    }
+
+    private static void NotifyGlobalPauseChanged()
+    {
+        GlobalPauseChanged?.Invoke();
+    }
+
+    private sealed class GlobalPauseScope : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+
+            lock (GlobalPauseLock)
+            {
+                if (_globalPauseRefCount > 0)
+                    _globalPauseRefCount--;
+            }
+
+            NotifyGlobalPauseChanged();
         }
     }
 }

@@ -786,11 +786,18 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     private void OnDataUpdated(MotorRealtimeData data)
     {
-        // TPDO 通道：仅用于控制/采集反馈缓存，不直接驱动监控UI。
         _controlData = data;
+
+        // 测试运行期间写任务长期占用时，SDO 监控会主动让路并暂停刷新；
+        // 此时回退使用 TPDO 实时数据驱动界面，避免监控冻结。
+        if (_sdoMonitor is null || !_sdoMonitor.IsRunning || _broker.IsBusy(_nodeId, NodeTaskKind.Write))
+            UpdateRealtimeDisplay(data);
     }
 
     private void OnMonitorDataUpdated(MotorRealtimeData data)
+        => UpdateRealtimeDisplay(data);
+
+    private void UpdateRealtimeDisplay(MotorRealtimeData data)
     {
         _dispatcher.Invoke(() =>
         {

@@ -53,7 +53,7 @@ public class TestSequenceSettings
 
     // 公共参数
     public int StopTimeS { get; set; } = 3;
-    public int LoopCount { get; set; } = 0;
+    public double RunDurationHours { get; set; } = 1.0;
 
     // 阈值参数
     public double CurrentThreshold { get; set; } = 10.0;
@@ -64,6 +64,8 @@ public class TestSequenceSettings
 
     // 采集参数
     public int CollectionTimeS { get; set; } = 60;
+    public string RecordDirectory { get; set; } = "TestLogs";
+    public List<string> RecordFields { get; set; } = [];
 
     // 带载序列参数
     public bool ModbusEnabled { get; set; } = false;
@@ -71,11 +73,37 @@ public class TestSequenceSettings
     public List<ushort> ModbusRecordRegisters { get; set; } = [];
     public bool DynamometerEnabled { get; set; } = false;
     public bool SensorEnabled { get; set; } = false;
-    public byte DynamometerSlaveId { get; set; } = 1;
-    public byte SensorSlaveId { get; set; } = 2;
+    public byte DynamometerSlaveId { get; set; } = 2;
+    public byte SensorSlaveId { get; set; } = 1;
     public ushort DynamometerTorqueRegister { get; set; } = 0x1E00;
     public ushort SensorStartRegister { get; set; } = 0x0000;
     public ushort SensorRegisterCount { get; set; } = 6;
+}
+
+public class RelayModuleSettings
+{
+    public bool Enabled { get; set; } = false;
+    public byte SlaveId { get; set; } = 1;
+    public ushort StartRegister { get; set; } = 0;
+    public ushort Quantity { get; set; } = 1;
+    public ushort OffValue { get; set; } = 0;
+    public ushort OnValue { get; set; } = 1;
+    public int OffDelayMs { get; set; } = 5000;
+}
+
+public class PeripheralSettings
+{
+    public RelayModuleSettings RelayModule { get; set; } = new();
+    public DynamometerTableSettings Dynamometer { get; set; } = new();
+}
+
+public class DynamometerTableSettings
+{
+    public int MaxStep { get; set; } = 255;
+    public double RangeMaxNm { get; set; } = 50;
+    public int CalibrationSettleDelayMs { get; set; } = 200;
+    public double TargetTorqueNm { get; set; } = 0;
+    public string RangeTablePath { get; set; } = string.Empty;
 }
 
 public class UiSettings
@@ -122,12 +150,7 @@ public class PowerCycleSettings
     public float ModbusStopBits { get; set; } = 1;
     public int ModbusTimeoutMs { get; set; } = 1000;
 
-    // 断电/上电指令（十六进制字符串，空格分隔）
-    public string PowerOffCommand { get; set; } = "01 06 00 00 00 00 89 CA";
-    public string PowerOnCommand { get; set; } = "01 06 00 00 00 01 48 0A";
-
     // 测试参数
-    public int PowerOffDelayS { get; set; } = 5;
     public int LoopCount { get; set; } = 10;
 
     // 速度模式参数
@@ -152,6 +175,7 @@ public class AppSettings
     public ProtocolSettings Protocol { get; set; } = new();
     public MileageSettings Mileage { get; set; } = new();
     public TestSequenceSettings TestSequence { get; set; } = new();
+    public PeripheralSettings Peripheral { get; set; } = new();
     public UiSettings Ui { get; set; } = new();
     public MotorControlSettings MotorControl { get; set; } = new();
     public PowerCycleSettings PowerCycle { get; set; } = new();

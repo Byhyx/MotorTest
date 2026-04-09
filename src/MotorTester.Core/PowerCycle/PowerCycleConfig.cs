@@ -1,3 +1,6 @@
+using MotorTester.Core.Peripherals;
+using MotorTester.Core.Safety;
+
 namespace MotorTester.Core.PowerCycle;
 
 public enum PowerCycleMode { Velocity, Position }
@@ -7,9 +10,7 @@ public enum PositionMoveType { Relative, Absolute }
 public class PowerCycleConfig
 {
     public byte   NodeId              { get; set; } = 1;
-    public byte[] PowerOffCommand     { get; set; } = [];
-    public byte[] PowerOnCommand      { get; set; } = [];
-    public int    PowerOffDelayS      { get; set; } = 5;
+    public RelayModuleConfig RelayModule { get; set; } = new();
     public int    LoopCount           { get; set; } = 10;
 
     // ── 模式选择 ──────────────────────────────────────────────
@@ -39,4 +40,7 @@ public class PowerCycleConfig
     public List<string> RecordFields   { get; set; } = [];
     public List<string> CompareFields { get; set; } = [];
     public string RecordFilePath       { get; set; } = "";
+
+    // ── 阈值参数（复用耐久测试设置）──────────────────────────
+    public ThresholdSettings Thresholds { get; set; } = new();
 }

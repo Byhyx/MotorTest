@@ -60,7 +60,7 @@ public class PowerCycleRecorder
         _writer = new StreamWriter(path, append: false, Encoding.UTF8);
 
         // 写表头
-        var header = new List<string> { "循环次数", "记录时间", "记录标签" };
+        var header = new List<string> { "循环次数", "记录时间", "记录标签", "备注" };
         foreach (var f in _fields)
         {
             header.Add(FieldDisplayNames.TryGetValue(f, out var n) ? n : f);
@@ -70,13 +70,14 @@ public class PowerCycleRecorder
         _writer.WriteLine(string.Join(",", header));
     }
 
-    public void Record(int loopIndex, MotorRealtimeData data, string label = "")
+    public void Record(int loopIndex, MotorRealtimeData data, string label = "", string remark = "")
     {
         var row = new List<string>
         {
             loopIndex.ToString(),
             DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff"),
-            label
+            label,
+            remark
         };
 
         foreach (var f in _fields)

@@ -36,23 +36,41 @@ TestSequence:
   TorqueMaxSpeed: 1000
   TorqueRampMs: 200
   StopTimeS: 3
-  LoopCount: 0
+  RunDurationHours: 1.0
   CurrentThreshold: 10.0
   TorqueThreshold: 80.0
   TemperatureThreshold: 70.0
   VoltageMinThreshold: 20.0
   VoltageMaxThreshold: 60.0
   CollectionTimeS: 60
+  RecordDirectory: TestLogs
   ModbusEnabled: false
   ModbusSlaveId: 1
   ModbusRecordRegisters: []
   DynamometerEnabled: false
   SensorEnabled: false
-  DynamometerSlaveId: 1
-  SensorSlaveId: 2
+  DynamometerSlaveId: 2
+  SensorSlaveId: 1
   DynamometerTorqueRegister: 7680
   SensorStartRegister: 0
   SensorRegisterCount: 6
+
+# Peripheral settings
+Peripheral:
+  RelayModule:
+    Enabled: false
+    SlaveId: 1
+    StartRegister: 0
+    Quantity: 1
+    OffValue: 0
+    OnValue: 1
+    OffDelayMs: 5000
+  Dynamometer:
+    MaxStep: 255
+    RangeMaxNm: 50
+    CalibrationSettleDelayMs: 200
+    TargetTorqueNm: 0
+    RangeTablePath: ""
 
 # UI settings
 Ui:
@@ -94,9 +112,6 @@ PowerCycle:
   ModbusDataBits: 8
   ModbusStopBits: 1
   ModbusTimeoutMs: 1000
-  PowerOffCommand: "01 06 00 00 00 00 89 CA"
-  PowerOnCommand: "01 06 00 00 00 01 48 0A"
-  PowerOffDelayS: 5
   LoopCount: 10
   VelocityRpm: 100
   VelocityAccelMs: 200

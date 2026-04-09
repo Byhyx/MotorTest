@@ -8,6 +8,7 @@
         <converters:TestModeToVisibilityConverter x:Key="TestModeVisConverter"/>
         <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
         <converters:BoolToVisibilityConverter x:Key="BoolToVisConverter"/>
+        <converters:FlexibleDoubleConverter x:Key="FlexibleDoubleConverter"/>
     </UserControl.Resources>
 
     <Grid Margin="8">
@@ -47,11 +48,11 @@
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="当前状态" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding StateText}" HorizontalAlignment="Center"/>
 
-                    <TextBlock Grid.Row="0" Grid.Column="1" Text="已循环数" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="已完成周期" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                     <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CompletedLoops}" HorizontalAlignment="Center"/>
 
-                    <TextBlock Grid.Row="0" Grid.Column="2" Text="总循环数" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
-                    <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding LoopCount}" HorizontalAlignment="Center"/>
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="目标时长(h)" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding RunDurationHours, StringFormat=F3}" HorizontalAlignment="Center"/>
                 </Grid>
             </Border>
 
@@ -91,12 +92,12 @@
                             <ComboBoxItem Content="位置模式" Tag="Position"/>
                             <ComboBoxItem Content="力矩模式" Tag="Torque"/>
                         </ComboBox>
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="循环次数" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="运行时长" Style="{StaticResource FieldLabel}" Margin="0,4"/>
                         <TextBox   Grid.Row="1" Grid.Column="1"
-                                   Text="{Binding LoopCount, UpdateSourceTrigger=PropertyChanged}"
+                                   Text="{Binding RunDurationHours, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource FlexibleDoubleConverter}}"
                                    IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
                                    Margin="0,4"/>
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="0=∞"
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="h"
                                    Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
                     </Grid>
                 </GroupBox>
@@ -272,6 +273,23 @@
                     </StackPanel>
                 </GroupBox>
 
+                <GroupBox Header="记录字段（按采集间隔）">
+                    <DataGrid ItemsSource="{Binding RecordFields}"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              HeadersVisibility="Column"
+                              IsReadOnly="False"
+                              IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                              Height="180">
+                        <DataGrid.Columns>
+                            <DataGridCheckBoxColumn Header="记录"
+                                                    Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                    Width="60"/>
+                            <DataGridTextColumn Header="字段" Binding="{Binding DisplayName}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </GroupBox>
+
                 <!-- 外设联动 -->
                 <GroupBox Header="外设联动">
                     <StackPanel>
@@ -288,7 +306,7 @@
                 <GroupBox Header="CSV负载序列（耐久测试）"
                           Visibility="{Binding ModbusVm.IsDynamometerEnabled, Converter={StaticResource BoolToVisConverter}}">
                     <StackPanel>
-                        <TextBlock Text="CSV 格式：Step,Register,Value,DurationS,Description"
+                        <TextBlock Text="CSV 格式：Step,SlaveId,Register,DurationH,Value,TargetTorqueNm,Description"
                                    Style="{StaticResource HintText}" Margin="0,0,0,6"/>
                         <DockPanel Margin="0,0,0,4">
                             <Button DockPanel.Dock="Right" Content="浏览..."
@@ -318,16 +336,26 @@
                                 </DataGridTextColumn.Binding>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="72"/>
-                            <DataGridTextColumn Header="时长(s)" Binding="{Binding DurationS}" Width="72"/>
+                            <DataGridTextColumn Header="目标扭矩Nm" Binding="{Binding TargetTorqueNm, StringFormat=F3}" Width="96"/>
+                            <DataGridTextColumn Header="时长(h)" Binding="{Binding DurationHours, StringFormat=F3}" Width="72"/>
                             <DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </GroupBox>
 
                 <!-- 记录 + 操作按钮 -->
-                <CheckBox Content="记录测试数据到 TestLogs 文件夹"
+                <CheckBox Content="记录测试数据到 CSV"
                           IsChecked="{Binding IsRecordEnabled}"
-                          Margin="0,0,0,10"/>
+                          Margin="0,0,0,6"/>
+
+                <DockPanel Margin="0,0,0,10"
+                           IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}">
+                    <TextBlock DockPanel.Dock="Left"
+                               Text="记录目录"
+                               Style="{StaticResource FieldLabel}"
+                               Width="64"/>
+                    <TextBox Text="{Binding RecordDirectory, UpdateSourceTrigger=PropertyChanged}"/>
+                </DockPanel>
 
                 <StackPanel Orientation="Horizontal">
                     <Button Content="开始测试" Command="{Binding StartTestCommand}"

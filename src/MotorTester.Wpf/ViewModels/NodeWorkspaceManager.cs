@@ -232,11 +232,12 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
 
-        var modbusVm = new ModbusViewModel(_modbus, _dispatcher, torqueSensorMonitor);
+        var modbusVm = new ModbusViewModel(_modbus, _torqueSensorReader, _settings, _dispatcher, torqueSensorMonitor);
         var testSequence = new TestSequenceViewModel(
             _factory,
             _settings,
             _dispatcher,
+            _sdo,
             _modbus,
             _torqueSensorReader,
             _torqueTelemetryCache,
@@ -247,6 +248,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _factory,
             _router,
             _modbus,
+            modbusVm,
             _dispatcher,
             _broker,
             _canBus,

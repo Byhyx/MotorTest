@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.PowerCycle;
 using MotorTester.Core.Protocols;
+using MotorTester.Core.Safety;
 using MotorTester.Core.Settings;
 using MotorTester.Wpf.Concurrency;
 
@@ -35,6 +36,8 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     private readonly INodeCommandBroker      _broker;
     private readonly ICanBus                 _canBus;
     private readonly ISdoClient              _sdo;
+    private readonly ModbusViewModel         _modbusVm;
+    private readonly ISettingsService        _settings;
 
     private PowerCycleEngine? _engine;
     private IDisposable? _runLease;
@@ -50,13 +53,8 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     public int[] BaudRates { get; } = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
     public ObservableCollection<string> AvailablePorts { get; } = [];
 
-    // 鈹€鈹€ 鎸囦护杈撳叆 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
-    [ObservableProperty] private string _powerOffHex = "";
-    [ObservableProperty] private string _powerOnHex  = "";
-
     // 鈹€鈹€ 娴嬭瘯鍙傛暟 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private string _nodeIdInput        = "";
-    [ObservableProperty] private int    _powerOffDelayS     = 5;
     [ObservableProperty] private int    _loopCount          = 10;
     [ObservableProperty] private bool   _isRecordEnabled    = true;
 
@@ -86,7 +84,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
 
     // 鈹€鈹€ 鐘舵€佹樉绀?鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     [ObservableProperty] private bool   _isRunning;
-    [ObservableProperty] private string _stateText      = "绌洪棽";
+    [ObservableProperty] private string _stateText      = "空闲";
     [ObservableProperty] private int    _completedLoops;
     [ObservableProperty] private string _log            = "";
 
@@ -101,6 +99,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         IMotorControllerFactory motorFactory,
         ICanOpenRouter router,
         IModbusClient modbus,
+        ModbusViewModel modbusVm,
         IUiDispatcher dispatcher,
         INodeCommandBroker broker,
         ICanBus canBus,
@@ -110,18 +109,17 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         _motorFactory = motorFactory;
         _router       = router;
         _modbus       = modbus;
+        _modbusVm     = modbusVm;
         _dispatcher   = dispatcher;
         _broker       = broker;
         _canBus       = canBus;
         _sdo          = sdo;
+        _settings     = settings;
 
         var cfg = settings.Current.PowerCycle;
         PortName = cfg.ModbusPortName;
         BaudRate = cfg.ModbusBaudRate;
-        PowerOffHex = cfg.PowerOffCommand;
-        PowerOnHex = cfg.PowerOnCommand;
         NodeIdInput = settings.Current.Protocol.DefaultNodeId.ToString();
-        PowerOffDelayS = cfg.PowerOffDelayS;
         LoopCount = cfg.LoopCount;
         VelocityRpm = cfg.VelocityRpm;
         VelocityAccelMs = cfg.VelocityAccelMs;
@@ -170,7 +168,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            ModbusStatus = $"杩炴帴澶辫触: {ex.Message}";
+            ModbusStatus = $"连接失败: {ex.Message}";
         }
     }
 
@@ -179,36 +177,6 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
 
     private bool CanConnect()    => !IsConnected && !IsRunning;
     private bool CanDisconnect() => IsConnected  && !IsRunning;
-
-    [RelayCommand(CanExecute = nameof(CanSendRaw))]
-    private async Task SendPowerOffAsync()
-    {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
-        if (!TryAcquireWrite(nodeId, "PowerCycle.ManualPowerOff", out var writeLease))
-            return;
-
-        using var _ = writeLease;
-        var bytes = ParseHexBytes(PowerOffHex);
-        if (bytes is null || bytes.Length == 0) { AppendLog("鏂數鎸囦护鏍煎紡閿欒"); return; }
-        try { await _modbus.SendRawAsync(bytes); AppendLog($"鎵嬪姩鏂數鎸囦护宸插彂閫? {PowerOffHex}"); }
-        catch (Exception ex) { AppendLog($"鍙戦€佸け璐? {ex.Message}"); }
-    }
-
-    [RelayCommand(CanExecute = nameof(CanSendRaw))]
-    private async Task SendPowerOnAsync()
-    {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
-        if (!TryAcquireWrite(nodeId, "PowerCycle.ManualPowerOn", out var writeLease))
-            return;
-
-        using var _ = writeLease;
-        var bytes = ParseHexBytes(PowerOnHex);
-        if (bytes is null || bytes.Length == 0) { AppendLog("涓婄數鎸囦护鏍煎紡閿欒"); return; }
-        try { await _modbus.SendRawAsync(bytes); AppendLog($"鎵嬪姩涓婄數鎸囦护宸插彂閫? {PowerOnHex}"); }
-        catch (Exception ex) { AppendLog($"鍙戦€佸け璐? {ex.Message}"); }
-    }
-
-    private bool CanSendRaw() => IsConnected && !IsRunning;
 
     private void OnModbusStatusChanged(ModbusConnectionStatus status)
     {
@@ -220,14 +188,12 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
             {
                 ModbusConnectionStatus.Connected    => cfg != null ? $"已连接 {cfg.PortName} {cfg.BaudRate}bps" : "已连接",
                 ModbusConnectionStatus.Disconnected => "未连接",
-                ModbusConnectionStatus.Error        => "杩炴帴閿欒",
-                _                                   => "鏈煡"
+                ModbusConnectionStatus.Error        => "连接错误",
+                _                                   => "未知"
             };
             ConnectCommand.NotifyCanExecuteChanged();
             DisconnectCommand.NotifyCanExecuteChanged();
             StartCommand.NotifyCanExecuteChanged();
-            SendPowerOffCommand.NotifyCanExecuteChanged();
-            SendPowerOnCommand.NotifyCanExecuteChanged();
         });
     }
 
@@ -236,13 +202,9 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanStart))]
     private void Start()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
-
-        var offBytes = ParseHexBytes(PowerOffHex);
-        var onBytes  = ParseHexBytes(PowerOnHex);
-
-        if (offBytes is null) { AppendLog("鏂數鎸囦护鏍煎紡閿欒锛岃杈撳叆鍗佸叚杩涘埗瀛楄妭涓诧紝濡? 01 06 01 00 00 00 89 CA"); return; }
-        if (onBytes  is null) { AppendLog("涓婄數鎸囦护鏍煎紡閿欒"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
+        if (!_modbusVm.IsRelayEnabled) { AppendLog("请先在“外设设置”中勾选“启用继电器模块”"); return; }
+        var relayConfig = _modbusVm.BuildRelayModuleConfig();
 
         var selectedFields = TpdoFields
             .Where(f => f.IsSelected)
@@ -257,9 +219,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         var config = new PowerCycleConfig
         {
             NodeId               = nodeId,
-            PowerOffCommand      = offBytes,
-            PowerOnCommand       = onBytes,
-            PowerOffDelayS       = PowerOffDelayS,
+            RelayModule          = relayConfig,
             LoopCount            = LoopCount,
             Mode                 = IsVelocityMode ? PowerCycleMode.Velocity : PowerCycleMode.Position,
             VelocityRpm          = VelocityRpm,
@@ -280,6 +240,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
             RecordFilePath       = IsRecordEnabled && selectedFields.Count > 0
                                    ? BuildRecordPath()
                                    : "",
+            Thresholds           = BuildThresholdSettings(),
         };
 
         if (!TryAcquireWrite(nodeId, "PowerCycle.Run", out var runLease))
@@ -295,6 +256,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
             _engine.StateChanged += OnEngineStateChanged;
             _engine.LogMessage   += OnEngineLog;
             _engine.TimeoutAborted += OnEngineTimeoutAborted;
+            _engine.ThresholdExceeded += OnEngineThresholdExceeded;
             _engine.Completed    += OnEngineCompleted;
             _engine.Start(config);
 
@@ -303,8 +265,6 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
             StopCommand.NotifyCanExecuteChanged();
             ConnectCommand.NotifyCanExecuteChanged();
             DisconnectCommand.NotifyCanExecuteChanged();
-            SendPowerOffCommand.NotifyCanExecuteChanged();
-            SendPowerOnCommand.NotifyCanExecuteChanged();
         }
         catch
         {
@@ -350,16 +310,16 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task EnableAsync()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
         EnsureMotor(nodeId);
         if (_motor is null) return;
-        AppendLog(await _motor.EnableAsync() ? "浣胯兘鎴愬姛" : "浣胯兘澶辫触");
+        AppendLog(await _motor.EnableAsync() ? "使能成功" : "使能失败");
     }
 
     [RelayCommand]
     private async Task DisableAsync()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
         EnsureMotor(nodeId);
         if (_motor is null) return;
         AppendLog(await _motor.DisableAsync() ? "去使能成功" : "去使能失败");
@@ -368,7 +328,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task QuickStopAsync()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
         EnsureMotor(nodeId);
         if (_motor is null) return;
         AppendLog(await _motor.QuickStopAsync() ? "快速停止已发送" : "快速停止失败");
@@ -377,10 +337,10 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task FaultResetAsync()
     {
-        if (!TryParseNodeId(out byte nodeId)) { AppendLog("鑺傜偣 ID 鏃犳晥"); return; }
+        if (!TryParseNodeId(out byte nodeId)) { AppendLog("节点 ID 无效"); return; }
         EnsureMotor(nodeId);
         if (_motor is null) return;
-        AppendLog(await _motor.FaultResetAsync() ? "澶嶄綅鎴愬姛" : "澶嶄綅澶辫触");
+        AppendLog(await _motor.FaultResetAsync() ? "复位成功" : "复位失败");
     }
 
     private void EnsureMotor(byte nodeId)
@@ -436,6 +396,15 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         });
     }
 
+    private void OnEngineThresholdExceeded(ThresholdViolation violation)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            AppendLog($"阈值超限: {violation.Message}");
+            MessageBox.Show($"{violation.Message}\n测试流程已停止。", "阈值报警", MessageBoxButton.OK, MessageBoxImage.Warning);
+        });
+    }
+
     private void OnEngineCompleted(string csvPath, Dictionary<string, (double Max, double Min)> diffs)
     {
         _dispatcher.Invoke(() =>
@@ -450,18 +419,18 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
             };
 
             if (!string.IsNullOrEmpty(csvPath))
-                AppendLog($"璁板綍鏂囦欢宸蹭繚瀛? {csvPath}");
+                AppendLog($"记录文件已保存: {csvPath}");
 
             if (diffs.Count > 0)
             {
                 var sb = new System.Text.StringBuilder();
-                sb.AppendLine("涓婁笅鐢靛樊鍊肩粺璁★紙浣胯兘鍚?- 涓婃涓嬩娇鑳藉悗锛塡n");
+                sb.AppendLine("上下电差值统计（使能后 - 上次下使能后）");
                 foreach (var (field, (max, min)) in diffs)
                 {
                     var name = PowerCycleRecorder.FieldDisplayNames.TryGetValue(field, out var n) ? n : field;
                     sb.AppendLine($"{name}");
-                    sb.AppendLine($"  鏈€澶у樊鍊? {max:F2}");
-                    sb.AppendLine($"  鏈€灏忓樊鍊? {min:F2}");
+                    sb.AppendLine($"  最大差值: {max:F2}");
+                    sb.AppendLine($"  最小差值: {min:F2}");
                 }
                 DiffAnalysisCompleted?.Invoke(sb.ToString());
             }
@@ -470,8 +439,6 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
             StopCommand.NotifyCanExecuteChanged();
             ConnectCommand.NotifyCanExecuteChanged();
             DisconnectCommand.NotifyCanExecuteChanged();
-            SendPowerOffCommand.NotifyCanExecuteChanged();
-            SendPowerOnCommand.NotifyCanExecuteChanged();
         });
     }
 
@@ -480,27 +447,25 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
 
     // 鈹€鈹€ 杈呭姪 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
+    private ThresholdSettings BuildThresholdSettings()
+    {
+        var threshold = _settings.Current.TestSequence;
+        return new ThresholdSettings
+        {
+            CurrentThresholdA = threshold.CurrentThreshold,
+            TorqueThresholdPct = threshold.TorqueThreshold,
+            TemperatureThresholdC = threshold.TemperatureThreshold,
+            VoltageMinThresholdV = threshold.VoltageMinThreshold,
+            VoltageMaxThresholdV = threshold.VoltageMaxThreshold,
+        };
+    }
+
     private bool TryParseNodeId(out byte nodeId)
     {
         var input = NodeIdInput.Trim();
         if (input.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             return byte.TryParse(input[2..], System.Globalization.NumberStyles.HexNumber, null, out nodeId) && nodeId > 0;
         return byte.TryParse(input, out nodeId) && nodeId > 0;
-    }
-
-    /// <summary>瑙ｆ瀽鍗佸叚杩涘埗瀛楄妭涓诧紝鏀寔绌烘牸/鏃犲垎闅旂锛屽け璐ヨ繑鍥?null</summary>
-    private static byte[]? ParseHexBytes(string hex)
-    {
-        if (string.IsNullOrWhiteSpace(hex)) return [];
-        var parts = hex.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var result = new List<byte>();
-        foreach (var p in parts)
-        {
-            if (!byte.TryParse(p, System.Globalization.NumberStyles.HexNumber, null, out byte b))
-                return null;
-            result.Add(b);
-        }
-        return [.. result];
     }
 
     private static string BuildRecordPath()

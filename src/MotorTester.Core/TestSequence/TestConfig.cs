@@ -1,3 +1,7 @@
+using System.Text.Json.Serialization;
+using MotorTester.Core.Peripherals;
+using MotorTester.Core.Safety;
+
 namespace MotorTester.Core.TestSequence;
 
 /// <summary>耐久测试模式</summary>
@@ -10,9 +14,6 @@ public enum TestMode
     /// <summary>力矩模式</summary>
     Torque
 }
-
-/// <summary>阈值报警数据</summary>
-public record ThresholdAlarm(string Type, double Value, double Threshold);
 
 /// <summary>耐久测试配置参数</summary>
 public class TestConfig
@@ -56,8 +57,8 @@ public class TestConfig
     // ── 公共参数 ────────────────────────────────────────────
     /// <summary>停止等待时间 (秒)</summary>
     public int StopTimeS { get; set; } = 3;
-    /// <summary>循环次数，0 = 无限循环</summary>
-    public int LoopCount { get; set; } = 0;
+    /// <summary>运行时长（小时）</summary>
+    public double RunDurationHours { get; set; } = 1.0;
 
     // ── 阈值参数 ────────────────────────────────────────────
     /// <summary>电流阈值 (A)</summary>
@@ -75,8 +76,14 @@ public class TestConfig
     /// <summary>数据采集间隔 (秒)，最小 1</summary>
     public int CollectionTimeS { get; set; } = 1;
 
+    /// <summary>记录字段（空表示记录全部默认字段）。</summary>
+    public List<string> RecordFields { get; set; } = [];
+
     /// <summary>数据记录文件路径（空则不记录）</summary>
     public string RecordFilePath { get; set; } = string.Empty;
+
+    /// <summary>CANopen 节点 ID（用于按需读取 SDO 字段，例如内部编码器 0x3008）。</summary>
+    public byte NodeId { get; set; } = 1;
 
     // ── Modbus 带载测试 ──────────────────────────────────────
     /// <summary>是否启用 Modbus 带载序列</summary>
@@ -91,17 +98,17 @@ public class TestConfig
     /// <summary>采集时同步读取并记录到 CSV 的寄存器地址列表</summary>
     public List<ushort> ModbusRecordRegisters { get; set; } = [];
 
-    /// <summary>是否启用测功机（从站1，写寄存器）</summary>
+    /// <summary>是否启用测功机（默认从站2，写寄存器）</summary>
     public bool DynamometerEnabled { get; set; } = false;
 
-    /// <summary>是否启用扭矩传感器（从站2，读寄存器）</summary>
+    /// <summary>是否启用扭矩传感器（默认从站1，读寄存器）</summary>
     public bool SensorEnabled { get; set; } = false;
 
     /// <summary>测功机从站 ID</summary>
-    public byte DynamometerSlaveId { get; set; } = 1;
+    public byte DynamometerSlaveId { get; set; } = 2;
 
     /// <summary>扭矩传感器从站 ID</summary>
-    public byte SensorSlaveId { get; set; } = 2;
+    public byte SensorSlaveId { get; set; } = 1;
 
     /// <summary>测功机扭矩设定寄存器地址（默认 0x1E00）</summary>
     public ushort DynamometerTorqueRegister { get; set; } = 0x1E00;
@@ -111,4 +118,18 @@ public class TestConfig
 
     /// <summary>扭矩传感器读取寄存器数量（默认 6）</summary>
     public ushort SensorRegisterCount { get; set; } = 6;
+
+    /// <summary>运行时用的测功机量程表（目标扭矩查表）；不参与配置文件序列化。</summary>
+    [JsonIgnore]
+    public List<DynamometerTorquePoint> DynamometerTorqueTable { get; set; } = [];
+
+    [JsonIgnore]
+    public ThresholdSettings Thresholds => new()
+    {
+        CurrentThresholdA = CurrentThreshold,
+        TorqueThresholdPct = TorqueThreshold,
+        TemperatureThresholdC = TemperatureThreshold,
+        VoltageMinThresholdV = VoltageMinThreshold,
+        VoltageMaxThresholdV = VoltageMaxThreshold,
+    };
 }

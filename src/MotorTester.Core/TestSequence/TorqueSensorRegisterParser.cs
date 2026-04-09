@@ -7,6 +7,7 @@ public static class TorqueSensorRegisterParser
     public const ushort DefaultStartAddress = 0x0000;
     public const ushort DefaultRegisterCount = 6;
     public const ushort DefaultTorqueSetRegister = 0x1E00;
+    private const int SensorDecimalCodeBase = 4;
 
     public static TorqueSensorReading Parse(IReadOnlyList<ushort> registers)
     {
@@ -19,9 +20,9 @@ public static class TorqueSensorRegisterParser
             ToEngineeringValue(registers[4], registers[5]));
     }
 
-    private static double ToEngineeringValue(ushort integerPart, ushort decimalDigits)
+    private static double ToEngineeringValue(ushort integerPart, ushort decimalCode)
     {
-        var digits = Math.Clamp((int)decimalDigits, 0, 6);
+        var digits = Math.Clamp(SensorDecimalCodeBase - (int)decimalCode, 0, 6);
         return integerPart / Math.Pow(10, digits);
     }
 }

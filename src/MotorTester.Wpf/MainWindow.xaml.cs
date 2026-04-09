@@ -126,6 +126,7 @@ public partial class MainWindow : Window
         _settings.Current.Protocol = imported.Protocol ?? new();
         _settings.Current.Mileage = imported.Mileage ?? new();
         _settings.Current.TestSequence = imported.TestSequence ?? new();
+        _settings.Current.Peripheral = imported.Peripheral ?? new();
         _settings.Current.Ui = imported.Ui ?? new();
         _settings.Current.MotorControl = imported.MotorControl ?? new();
         _settings.Current.PowerCycle = imported.PowerCycle ?? new();

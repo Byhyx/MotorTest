@@ -35,7 +35,8 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher           _dispatcher;
     private readonly INodeCommandBroker      _broker;
     private readonly ICanBus                 _canBus;
-    private readonly ISdoClient              _sdo;
+    private readonly ISdoSnapshotStore       _sdoSnapshotStore;
+    private readonly ISdoTelemetryService    _sdoTelemetryService;
     private readonly ModbusViewModel         _modbusVm;
     private readonly ISettingsService        _settings;
 
@@ -103,7 +104,8 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         INodeCommandBroker broker,
         ICanBus canBus,
-        ISdoClient sdo,
+        ISdoSnapshotStore sdoSnapshotStore,
+        ISdoTelemetryService sdoTelemetryService,
         ISettingsService settings)
     {
         _motorFactory = motorFactory;
@@ -113,7 +115,8 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         _dispatcher   = dispatcher;
         _broker       = broker;
         _canBus       = canBus;
-        _sdo          = sdo;
+        _sdoSnapshotStore = sdoSnapshotStore;
+        _sdoTelemetryService = sdoTelemetryService;
         _settings     = settings;
 
         var cfg = settings.Current.PowerCycle;
@@ -252,7 +255,7 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         try
         {
             _engine?.Dispose();
-            _engine = new PowerCycleEngine(_motorFactory, _router, _modbus, _canBus, _sdo);
+            _engine = new PowerCycleEngine(_motorFactory, _router, _modbus, _canBus, _sdoSnapshotStore, _sdoTelemetryService);
             _engine.StateChanged += OnEngineStateChanged;
             _engine.LogMessage   += OnEngineLog;
             _engine.TimeoutAborted += OnEngineTimeoutAborted;
@@ -501,6 +504,12 @@ public partial class PowerCycleViewModel : ObservableObject, IDisposable
         lines.Add(msg);
         if (lines.Count > 500) lines.RemoveAt(0);
         Log = string.Join('\n', lines);
+    }
+
+    [RelayCommand]
+    private void ClearLog()
+    {
+        Log = string.Empty;
     }
 
     public void Dispose()

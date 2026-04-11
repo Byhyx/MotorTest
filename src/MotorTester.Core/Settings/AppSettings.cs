@@ -1,4 +1,5 @@
 using MotorTester.Core.Configuration;
+using MotorTester.Core.Protocols;
 using MotorTester.Core.TestSequence;
 
 namespace MotorTester.Core.Settings;
@@ -13,11 +14,43 @@ public class ConnectionSettings
 public class ProtocolSettings
 {
     public int SdoTimeoutMs { get; set; } = 5000;
+    public int SdoMaxConcurrentTransactions { get; set; } = 2;
+    public int SdoInterFrameGapMs { get; set; } = 1;
+    public int SdoSameNodeGapMs { get; set; } = 10;
+    public int SdoWriteBurstBeforeRead { get; set; } = 5;
     public int HeartbeatTimeoutMs { get; set; } = 3000;
     public byte DefaultNodeId { get; set; } = 1;
     public string DefaultSdoIndex { get; set; } = "1000";
     public string DefaultSdoSub { get; set; } = "00";
     public bool AutoConfigureTpdo { get; set; } = true;
+}
+
+public class SdoTelemetrySettings
+{
+    public int FastIntervalMs { get; set; } = 100;
+    public int SlowIntervalMs { get; set; } = 1000;
+    public int StaleAfterMs { get; set; } = 1000;
+
+    public List<string> FastAddresses { get; set; } =
+    [
+        "0x3000:00", // ActualVelocity
+        "0x3001:00", // AbsolutePosition
+        "0x3004:00", // ActualTorque
+        "0x3005:00", // ActualCurrent
+        "0x3009:00", // BusVoltage
+        "0x300A:00", // AlarmCode
+        "0x300F:00", // Encoder2Position
+        "0x3008:00", // InternalEncoder
+        "0x6041:00", // StatusWord
+        "0x6064:00", // UserPosition
+    ];
+
+    public List<string> SlowAddresses { get; set; } =
+    [
+        "0x300D:00", // CoilTemperature
+        "0x300E:00", // ModuleTemperature
+        "0x6061:00", // ActualMode
+    ];
 }
 
 public class MileageSettings
@@ -37,6 +70,9 @@ public class TestSequenceSettings
     public int ForwardMs { get; set; } = 2000;
     public int ReverseMs { get; set; } = 2000;
     public int VelStopMs { get; set; } = 500;
+    public VelocityMotionMode VelocityMotionMode { get; set; } = VelocityMotionMode.Bidirectional;
+    public int VelocityAccelMs { get; set; } = 200;
+    public int VelocityDecelMs { get; set; } = 200;
 
     // 位置模式参数
     public int PositionA { get; set; } = 10000;
@@ -70,7 +106,6 @@ public class TestSequenceSettings
     // 带载序列参数
     public bool ModbusEnabled { get; set; } = false;
     public byte ModbusSlaveId { get; set; } = 1;
-    public List<ushort> ModbusRecordRegisters { get; set; } = [];
     public bool DynamometerEnabled { get; set; } = false;
     public bool SensorEnabled { get; set; } = false;
     public byte DynamometerSlaveId { get; set; } = 2;
@@ -173,6 +208,7 @@ public class AppSettings
 {
     public ConnectionSettings Connection { get; set; } = new();
     public ProtocolSettings Protocol { get; set; } = new();
+    public SdoTelemetrySettings SdoTelemetry { get; set; } = new();
     public MileageSettings Mileage { get; set; } = new();
     public TestSequenceSettings TestSequence { get; set; } = new();
     public PeripheralSettings Peripheral { get; set; } = new();

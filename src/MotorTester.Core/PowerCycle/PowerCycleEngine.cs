@@ -33,7 +33,8 @@ public class PowerCycleEngine : IDisposable
     private readonly ICanOpenRouter          _router;
     private readonly IModbusClient           _modbus;
     private readonly ICanBus                 _canBus;
-    private readonly ISdoClient              _sdo;
+    private readonly ISdoSnapshotStore       _sdoSnapshotStore;
+    private readonly ISdoTelemetryService    _sdoTelemetryService;
     private readonly RelayModuleExecutor     _relayExecutor = new();
     private readonly ThresholdDetector       _thresholdDetector = new();
 
@@ -41,11 +42,11 @@ public class PowerCycleEngine : IDisposable
     private IMotorController?        _motor;
     private CancellationTokenSource? _cts;
     private MotorRealtimeData?       _latestData;
-    private bool                     _tpdoReceived;
-    private int                      _startFlag; // 0=空闲, 1=运行中
+    private int                      _startFlag; // 0=绌洪棽, 1=杩愯涓?
     private int                      _currentLoopIndex;
     private bool                     _thresholdTriggered;
     private ThresholdViolation?      _lastThresholdViolation;
+    private IDisposable?             _telemetryLease;
 
     // 内存快照：(使能后, 下使能后)
     private readonly List<MotorRealtimeData> _enableSnapshots  = [];
@@ -61,13 +62,20 @@ public class PowerCycleEngine : IDisposable
     public event Action<ThresholdViolation>? ThresholdExceeded;
     public event Action<string, Dictionary<string, (double Max, double Min)>>? Completed;
 
-    public PowerCycleEngine(IMotorControllerFactory motorFactory, ICanOpenRouter router, IModbusClient modbus, ICanBus canBus, ISdoClient sdo)
+    public PowerCycleEngine(
+        IMotorControllerFactory motorFactory,
+        ICanOpenRouter router,
+        IModbusClient modbus,
+        ICanBus canBus,
+        ISdoSnapshotStore sdoSnapshotStore,
+        ISdoTelemetryService sdoTelemetryService)
     {
         _motorFactory = motorFactory;
         _router       = router;
         _modbus       = modbus;
         _canBus       = canBus;
-        _sdo          = sdo;
+        _sdoSnapshotStore = sdoSnapshotStore;
+        _sdoTelemetryService = sdoTelemetryService;
     }
 
     public void Start(PowerCycleConfig config)
@@ -93,6 +101,10 @@ public class PowerCycleEngine : IDisposable
         PowerCycleRecorder? recorder = null;
         if (!string.IsNullOrEmpty(cfg.RecordFilePath) && cfg.RecordFields.Count > 0)
             recorder = new PowerCycleRecorder(cfg.RecordFilePath, cfg.RecordFields, cfg.CompareFields);
+        if (cfg.NodeId == 0)
+            throw new InvalidOperationException("NodeId 必须在 1~127 范围内。");
+        _telemetryLease?.Dispose();
+        _telemetryLease = _sdoTelemetryService.RegisterNode(cfg.NodeId, "PowerCycleEngine");
 
         try
         {
@@ -129,26 +141,17 @@ public class PowerCycleEngine : IDisposable
                     Log("检测到心跳 0x7F");
                 }
 
-                // 2. 配置 TPDO
-                SetState(PowerCycleState.ConfiguringTpdo, "配置 TPDO...");
+                // 2. 初始化控制器并建立 SDO 初始快照
+                SetState(PowerCycleState.ConfiguringTpdo, "初始化 SDO 控制通道...");
                 _motor = _motorFactory.Create(cfg.NodeId);
-                _tpdoReceived = false;
-                _latestData   = null;
-                _motor.DataUpdated += OnDataUpdated;
+                _latestData = MotorRealtimeData.Empty;
 
-                if (!await _motor.ConfigureTpdoAsync(ct))
-                {
-                    Log("TPDO 配置失败，跳过本次循环");
-                    CleanupMotor();
-                    continue;
-                }
-
-                // 3. 等待第一次 TPDO 数据
-                SetState(PowerCycleState.WaitingTpdoData, "等待 TPDO 数据...");
+                // 3. 等待第一帧 SDO 快照，确保后续阈值和记录基于 SDO 数据
+                SetState(PowerCycleState.WaitingTpdoData, "等待 SDO 初始数据...");
                 await WaitWithTimeoutAsync(
-                    WaitTpdoDataAsync,
+                    token => WaitFirstTelemetryAsync(cfg, token),
                     TimeSpan.FromSeconds(30),
-                    "等待 TPDO 数据",
+                    "等待 SDO 初始数据",
                     ct);
 
                 // 4. 使能
@@ -158,7 +161,7 @@ public class PowerCycleEngine : IDisposable
                 // 5. 等待状态字为 OperationEnabled
                 SetState(PowerCycleState.WaitingEnableConfirm, "等待使能确认...");
                 await WaitWithTimeoutAsync(
-                    token => WaitMotorStateAsync(Cia402State.OperationEnabled, token),
+                    token => WaitMotorStateAsync(cfg.NodeId, Cia402State.OperationEnabled, token),
                     TimeSpan.FromSeconds(30),
                     "等待使能确认",
                     ct);
@@ -168,9 +171,9 @@ public class PowerCycleEngine : IDisposable
                 await Task.Delay(cfg.AfterEnableDelayMs, ct);
 
                 // 7. 第一次快照（使能后）
-                if (_latestData is { } enableData)
+                if (await RefreshTelemetrySnapshotAsync(cfg.NodeId, includeSlowFields: true, includeInternalEncoder: true, ct))
                 {
-                    var snapshot = await CloneMotorDataWithSdoAsync(enableData, cfg, ct);
+                    var snapshot = await CloneMotorDataWithSdoAsync(cfg, ct);
                     _enableSnapshots.Add(snapshot);
                     if (recorder != null)
                         recorder.Record(loop + 1, snapshot, "使能后");
@@ -184,7 +187,7 @@ public class PowerCycleEngine : IDisposable
                     await _motor.SetVelocityAccelAsync(cfg.VelocityAccelMs, ct);
                     await _motor.SetVelocityDecelAsync(cfg.VelocityDecelMs, ct);
                     await _motor.SetVelocityAsync(cfg.VelocityRpm, ct);
-                    await Task.Delay(cfg.RunDurationMs, ct);
+                    await WaitRunDurationAsync(cfg, cfg.RunDurationMs, ct);
                 }
                 else
                 {
@@ -232,7 +235,7 @@ public class PowerCycleEngine : IDisposable
                 // 10. 等待状态字为非使能（SwitchOnDisabled 或 ReadyToSwitchOn）
                 SetState(PowerCycleState.WaitingDisableConfirm, "等待下使能确认...");
                 await WaitWithTimeoutAsync(
-                    WaitMotorDisabledAsync,
+                    token => WaitMotorDisabledAsync(cfg.NodeId, token),
                     TimeSpan.FromSeconds(30),
                     "等待下使能确认",
                     ct);
@@ -243,9 +246,9 @@ public class PowerCycleEngine : IDisposable
 
                 // 12. 第二次快照（下使能后）
                 SetState(PowerCycleState.Recording, "记录数据快照...");
-                if (_latestData is { } disableData)
+                if (await RefreshTelemetrySnapshotAsync(cfg.NodeId, includeSlowFields: true, includeInternalEncoder: true, ct))
                 {
-                    var snapshot = await CloneMotorDataWithSdoAsync(disableData, cfg, ct);
+                    var snapshot = await CloneMotorDataWithSdoAsync(cfg, ct);
                     _disableSnapshots.Add(snapshot);
                     if (recorder != null)
                         recorder.Record(loop + 1, snapshot, "下使能后");
@@ -342,6 +345,8 @@ public class PowerCycleEngine : IDisposable
         {
             recorder?.Dispose();
             CleanupMotor();
+            _telemetryLease?.Dispose();
+            _telemetryLease = null;
             Interlocked.Exchange(ref _startFlag, 0);
         }
     }
@@ -397,53 +402,42 @@ public class PowerCycleEngine : IDisposable
         return true;
     }
 
-    // ── 等待 TPDO 数据 ────────────────────────────────────────────────────────
+    // ── 等待 SDO 数据 ─────────────────────────────────────────────────────────
 
-    private Task WaitTpdoDataAsync(CancellationToken ct)
+    private async Task WaitFirstTelemetryAsync(PowerCycleConfig cfg, CancellationToken ct)
     {
-        if (_tpdoReceived) return Task.CompletedTask;
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _ = Task.Run(async () =>
+        var needInternalEncoder = cfg.RecordFields.Contains("InternalEncoder");
+        while (!ct.IsCancellationRequested)
         {
-            try
-            {
-                while (!ct.IsCancellationRequested && !_tpdoReceived)
-                    await Task.Delay(50, ct);
-                if (ct.IsCancellationRequested) tcs.TrySetCanceled(ct);
-                else tcs.TrySetResult();
-            }
-            catch (OperationCanceledException)
-            {
-                tcs.TrySetCanceled(ct);
-            }
-        }, ct);
-        return tcs.Task;
+            if (await RefreshTelemetrySnapshotAsync(cfg.NodeId, includeSlowFields: true, includeInternalEncoder: needInternalEncoder, ct))
+                return;
+            await Task.Delay(50, ct);
+        }
     }
 
     // ── 等待电机状态 ──────────────────────────────────────────────────────────
 
-    private Task WaitMotorStateAsync(Cia402State target, CancellationToken ct)
+    private async Task WaitMotorStateAsync(byte nodeId, Cia402State target, CancellationToken ct)
     {
-        if (_motor?.State == target) return Task.CompletedTask;
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var motor = _motor!;
-        void Handler(Cia402State s) { if (s == target) { motor.StateChanged -= Handler; tcs.TrySetResult(); } }
-        motor.StateChanged += Handler;
-        ct.Register(() => { motor.StateChanged -= Handler; tcs.TrySetCanceled(ct); });
-        if (motor.State == target) { motor.StateChanged -= Handler; tcs.TrySetResult(); }
-        return tcs.Task;
+        while (!ct.IsCancellationRequested)
+        {
+            await RefreshTelemetrySnapshotAsync(nodeId, includeSlowFields: false, includeInternalEncoder: false, ct);
+            if (_latestData is { State: var state } && state == target)
+                return;
+            await Task.Delay(50, ct);
+        }
     }
 
-    private Task WaitMotorDisabledAsync(CancellationToken ct)
+    private async Task WaitMotorDisabledAsync(byte nodeId, CancellationToken ct)
     {
         bool IsDisabled(Cia402State s) => s is Cia402State.SwitchOnDisabled or Cia402State.ReadyToSwitchOn or Cia402State.SwitchedOn;
-        if (_motor is not null && IsDisabled(_motor.State)) return Task.CompletedTask;
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var motor = _motor!;
-        void Handler(Cia402State s) { if (IsDisabled(s)) { motor.StateChanged -= Handler; tcs.TrySetResult(); } }
-        motor.StateChanged += Handler;
-        ct.Register(() => { motor.StateChanged -= Handler; tcs.TrySetCanceled(ct); });
-        return tcs.Task;
+        while (!ct.IsCancellationRequested)
+        {
+            await RefreshTelemetrySnapshotAsync(nodeId, includeSlowFields: false, includeInternalEncoder: false, ct);
+            if (_latestData is { State: var state } && IsDisabled(state))
+                return;
+            await Task.Delay(50, ct);
+        }
     }
 
     private async Task WaitPositionReachedAsync(byte nodeId, int targetPos, ushort objIndex, int window, CancellationToken ct)
@@ -453,10 +447,11 @@ public class PowerCycleEngine : IDisposable
         {
             try
             {
-                var result = await _sdo.ReadAsync(nodeId, new OdAddress(objIndex, 0), ct);
-                if (TryReadInt32(result, out int currentPos))
+                await RefreshTelemetrySnapshotAsync(nodeId, includeSlowFields: false, includeInternalEncoder: false, ct);
+                if (_latestData is { } data)
                 {
                     loggedReadFailure = false;
+                    int currentPos = objIndex == 0x3001 ? data.AbsolutePosition : data.UserPosition;
                     if (Math.Abs(currentPos - targetPos) <= window)
                         return;
                 }
@@ -518,28 +513,72 @@ public class PowerCycleEngine : IDisposable
 
     // ── 辅助 ─────────────────────────────────────────────────────────────────
 
-    private void OnDataUpdated(MotorRealtimeData data)
+    private async Task WaitRunDurationAsync(PowerCycleConfig cfg, int durationMs, CancellationToken ct)
     {
-        _latestData = data;
-        _tpdoReceived = true;
+        var intervalMs = Math.Clamp(cfg.TpdoSnapshotDelayMs <= 0 ? 100 : cfg.TpdoSnapshotDelayMs, 20, 500);
+        var deadline = DateTime.UtcNow.AddMilliseconds(Math.Max(0, durationMs));
+        while (!ct.IsCancellationRequested && DateTime.UtcNow < deadline)
+        {
+            await RefreshTelemetrySnapshotAsync(cfg.NodeId, includeSlowFields: false, includeInternalEncoder: false, ct);
+            var remainingMs = (int)Math.Max(0, (deadline - DateTime.UtcNow).TotalMilliseconds);
+            if (remainingMs <= 0)
+                break;
+            await Task.Delay(Math.Min(intervalMs, remainingMs), ct);
+        }
+    }
+
+    private Task<bool> RefreshTelemetrySnapshotAsync(
+        byte nodeId,
+        bool includeSlowFields,
+        bool includeInternalEncoder,
+        CancellationToken ct)
+    {
+        if (nodeId == 0 || !_sdoSnapshotStore.TryGetLatest(nodeId, out var snapshot))
+            return Task.FromResult(false);
+
+        var source = snapshot.MotorData;
+        var next = (_latestData ?? MotorRealtimeData.Empty) with
+        {
+            ActualVelocity = source.ActualVelocity,
+            AbsolutePosition = source.AbsolutePosition,
+            ActualTorque = source.ActualTorque,
+            ActualCurrent = source.ActualCurrent,
+            BusVoltage = source.BusVoltage,
+            AlarmCode = source.AlarmCode,
+            Encoder2Position = source.Encoder2Position,
+            StatusWord = source.StatusWord,
+            State = source.State,
+            UserPosition = source.UserPosition
+        };
+
+        if (includeSlowFields)
+        {
+            next = next with
+            {
+                CoilTemperature = source.CoilTemperature,
+                ModuleTemperature = source.ModuleTemperature,
+                ActualMode = source.ActualMode
+            };
+        }
+
+        if (includeInternalEncoder)
+            next = next with { InternalEncoder = source.InternalEncoder };
 
         if (_thresholdTriggered || _config is null)
-            return;
+        {
+            _latestData = next with { Timestamp = DateTime.Now };
+            return Task.FromResult(true);
+        }
 
-        var violation = _thresholdDetector.Detect(data, _config.Thresholds);
-        if (violation is null)
-            return;
-
-        _thresholdTriggered = true;
-        _lastThresholdViolation = violation;
-        ThresholdExceeded?.Invoke(violation);
-        _cts?.Cancel();
+        next = next with { Timestamp = DateTime.Now };
+        _latestData = next;
+        TryTriggerThreshold(next);
+        return Task.FromResult(true);
     }
 
     private void CleanupMotor()
     {
         if (_motor is null) return;
-        _motor.DataUpdated -= OnDataUpdated;
         (_motor as IDisposable)?.Dispose();
         _motor = null;
     }
@@ -553,31 +592,12 @@ public class PowerCycleEngine : IDisposable
     private void Log(string msg) => LogMessage?.Invoke($"{DateTime.Now:HH:mm:ss.fff}  {msg}");
     private void NotifyStateChanged() => StateChanged?.Invoke();
 
-    /// <summary>复制电机实时数据并通过SDO读取内部编码器（仅在需要记录时）</summary>
-    private async Task<MotorRealtimeData> CloneMotorDataWithSdoAsync(MotorRealtimeData src, PowerCycleConfig cfg, CancellationToken ct)
+    /// <summary>基于最新 SDO 快照复制一份记录数据。</summary>
+    private async Task<MotorRealtimeData> CloneMotorDataWithSdoAsync(PowerCycleConfig cfg, CancellationToken ct)
     {
-        int internalEncoder = 0;
-        if (cfg.RecordFields.Contains("InternalEncoder"))
-        {
-            try
-            {
-                var result = await _sdo.ReadAsync(cfg.NodeId, new OdAddress(0x3008, 0), ct);
-                if (TryReadInt32(result, out var value))
-                    internalEncoder = value;
-                else
-                    Log("读取内部编码器失败: SDO返回为空或数据长度不足");
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Log($"读取内部编码器异常: {ex.Message}");
-            }
-        }
-
-        return src with { InternalEncoder = internalEncoder };
+        var needInternalEncoder = cfg.RecordFields.Contains("InternalEncoder");
+        await RefreshTelemetrySnapshotAsync(cfg.NodeId, includeSlowFields: true, includeInternalEncoder: needInternalEncoder, ct);
+        return _latestData ?? MotorRealtimeData.Empty;
     }
 
     internal static bool TryReadInt32(SdoResult? result, out int value)
@@ -588,6 +608,21 @@ public class PowerCycleEngine : IDisposable
 
         value = BitConverter.ToInt32(result.Data, 0);
         return true;
+    }
+
+    private void TryTriggerThreshold(MotorRealtimeData data)
+    {
+        if (_thresholdTriggered || _config is null)
+            return;
+
+        var violation = _thresholdDetector.Detect(data, _config.Thresholds);
+        if (violation is null)
+            return;
+
+        _thresholdTriggered = true;
+        _lastThresholdViolation = violation;
+        ThresholdExceeded?.Invoke(violation);
+        _cts?.Cancel();
     }
 
     /// <summary>计算差值：enableSnapshots[i] - disableSnapshots[i-1]，返回每个字段的(最大,最小)</summary>
@@ -629,5 +664,13 @@ public class PowerCycleEngine : IDisposable
         _                  => 0
     };
 
-    public void Dispose() { _cts?.Cancel(); _cts?.Dispose(); CleanupMotor(); }
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _telemetryLease?.Dispose();
+        _telemetryLease = null;
+        CleanupMotor();
+    }
 }
+

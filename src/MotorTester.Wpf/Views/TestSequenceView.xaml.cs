@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 using MotorTester.Core.TestSequence;
 using MotorTester.Wpf.ViewModels;
@@ -95,5 +96,20 @@ public partial class TestSequenceView : UserControl
 
         if (dlg.ShowDialog() == true && Vm is { } vm)
             vm.ModbusVm.LoadSequenceFileCommand.Execute(dlg.FileName);
+    }
+
+    private void RunLogBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (sender is not TextBox box)
+            return;
+
+        if (Vm?.AutoScrollLog == true)
+            box.ScrollToEnd();
+    }
+
+    private void RunLogBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Vm is { } vm)
+            vm.AutoScrollLog = false;
     }
 }

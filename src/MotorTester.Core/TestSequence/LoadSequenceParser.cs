@@ -1,17 +1,18 @@
 using System.Globalization;
 using System.Text;
+using MotorTester.Core.Protocols;
 
 namespace MotorTester.Core.TestSequence;
 
 /// <summary>
-/// 解析负载序列 CSV 文件（新格式，单位小时）。
+/// 解析负载序列 CSV 文件（单位小时）。
 /// 必须包含表头列：
 /// Step,DurationH
+/// 推荐列：
+/// Mode（Velocity/Position/Torque）
 /// 可选列：
 /// SlaveId,Register,Value,TargetTorqueNm,Description
-/// 要求：
-/// - Value 与 TargetTorqueNm 至少填一个
-/// - SlaveId/Register 为空或 0 时，运行时使用测试配置默认值
+/// 以及各模式参数列（空值表示沿用全局设置）。
 /// </summary>
 public static class LoadSequenceParser
 {
@@ -24,23 +25,24 @@ public static class LoadSequenceParser
     {
         var lines = ReadAllLinesWithEncodingFallback(filePath);
         var dataLines = lines
-            .Select(l => l.Trim())
-            .Where(l => !string.IsNullOrWhiteSpace(l) && !l.StartsWith('#'))
+            .Select((line, index) => new { LineNumber = index + 1, Text = line.Trim() })
+            .Where(x => !string.IsNullOrWhiteSpace(x.Text) && !x.Text.StartsWith('#'))
             .ToList();
 
         if (dataLines.Count < 2)
             throw new InvalidDataException("负载序列文件至少需要表头和 1 行数据。");
 
-        var header = ParseCsvLine(dataLines[0]).Select(p => p.Trim()).ToArray();
+        var header = ParseCsvLine(dataLines[0].Text).Select(p => p.Trim()).ToArray();
         if (!IsHeader(header))
-            throw new FormatException("首行必须是表头，且包含 Step 列。");
+            throw new FormatException($"CSV 第 {dataLines[0].LineNumber} 行：首行必须是表头，且包含 Step 列。");
 
         var map = BuildHeaderIndex(header);
         var steps = new List<LoadSequenceStep>();
 
         for (var i = 1; i < dataLines.Count; i++)
         {
-            var line = dataLines[i];
+            var lineNumber = dataLines[i].LineNumber;
+            var line = dataLines[i].Text;
             var parts = ParseCsvLine(line);
             try
             {
@@ -48,7 +50,7 @@ public static class LoadSequenceParser
             }
             catch (Exception ex) when (ex is FormatException or OverflowException)
             {
-                throw new FormatException($"CSV 第 {i + 1} 行解析失败: {ex.Message}");
+                throw new FormatException($"CSV 第 {lineNumber} 行解析失败：{ex.Message}");
             }
         }
 
@@ -63,47 +65,54 @@ public static class LoadSequenceParser
 
     private static LoadSequenceStep ParseStepByHeader(string[] parts, Dictionary<string, int> map)
     {
-        int stepIndex = ParseInt(GetRequiredField(parts, map, "Step"), "Step");
+        int stepIndex = ParsePositiveInt(GetRequiredField(parts, map, "Step"), "Step");
         double durationHours = ParsePositiveDouble(GetRequiredField(parts, map, "DurationH"), "DurationH");
 
-        byte slaveId = map.TryGetValue("SlaveId", out var slaveIndex)
-            ? ParseByteOrDefault(GetField(parts, slaveIndex), 0)
-            : (byte)0;
+        byte slaveId = ParseByteOrDefault(GetFieldByNames(parts, map, "SlaveId"), 0, "SlaveId");
+        ushort register = ParseUshortOrDefault(GetFieldByNames(parts, map, "Register"), 0, "Register");
 
-        ushort register = map.TryGetValue("Register", out var registerIndex)
-            ? ParseUshortOrDefault(GetField(parts, registerIndex), 0)
-            : (ushort)0;
+        var valueText = GetFieldByNames(parts, map, "Value");
+        var targetTorqueText = GetFieldByNames(parts, map, "TargetTorqueNm");
+        var hasValue = !string.IsNullOrWhiteSpace(valueText);
+        var hasTargetTorque = !string.IsNullOrWhiteSpace(targetTorqueText);
+        if (!hasValue && !hasTargetTorque)
+            throw new FormatException("第 Value / TargetTorqueNm 列：至少需要填写一个。");
 
-        ushort value = map.TryGetValue("Value", out var valueIndex)
-            ? ParseUshortOrDefault(GetField(parts, valueIndex), 0)
-            : (ushort)0;
+        ushort value = ParseUshortOrDefault(valueText, 0, "Value");
+        double? targetTorqueNm = hasTargetTorque ? ParseDouble(targetTorqueText, "TargetTorqueNm") : null;
 
-        double? targetTorqueNm = null;
-        if (map.TryGetValue("TargetTorqueNm", out var torqueIndex))
-        {
-            var text = GetField(parts, torqueIndex);
-            if (!string.IsNullOrWhiteSpace(text))
-                targetTorqueNm = ParseDouble(text, "TargetTorqueNm");
-        }
-
-        if (targetTorqueNm is null && !map.ContainsKey("Value"))
-            throw new FormatException("Value 与 TargetTorqueNm 至少需要一列。");
-        if (targetTorqueNm is null && value == 0)
-            throw new FormatException("Value 与 TargetTorqueNm 至少需要填写一个有效值。");
-
-        string description = map.TryGetValue("Description", out var descIndex)
-            ? GetField(parts, descIndex).Trim()
-            : string.Empty;
+        string description = GetFieldByNames(parts, map, "Description");
+        var mode = ParseTestModeOrNull(GetFieldByNames(parts, map, "Mode"));
 
         return new LoadSequenceStep
         {
             StepIndex = stepIndex,
+            Mode = mode,
             SlaveId = slaveId,
             Register = register,
             Value = value,
             TargetTorqueNm = targetTorqueNm,
             DurationHours = durationHours,
-            Description = description
+            Description = description.Trim(),
+
+            VelocityRpm = ParseNullableInt(GetFieldByNames(parts, map, "VelocityRpm"), "VelocityRpm"),
+            VelocityMotionMode = ParseVelocityMotionModeOrNull(GetFieldByNames(parts, map, "VelocityMotionMode", "MotionMode")),
+            VelocityForwardMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "VelocityForwardMs", "ForwardMs"), "VelocityForwardMs"),
+            VelocityReverseMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "VelocityReverseMs", "ReverseMs"), "VelocityReverseMs"),
+            VelocityStopMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "VelocityStopMs", "VelStopMs"), "VelocityStopMs"),
+            VelocityAccelMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "VelocityAccelMs"), "VelocityAccelMs"),
+            VelocityDecelMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "VelocityDecelMs"), "VelocityDecelMs"),
+
+            PositionA = ParseNullableInt(GetFieldByNames(parts, map, "PositionA"), "PositionA"),
+            PositionB = ParseNullableInt(GetFieldByNames(parts, map, "PositionB"), "PositionB"),
+            PositionWindow = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "PositionWindow"), "PositionWindow"),
+            ProfileVelocity = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "ProfileVelocity"), "ProfileVelocity"),
+            AccelMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "AccelMs"), "AccelMs"),
+            DecelMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "DecelMs"), "DecelMs"),
+
+            MotorTargetTorque = ParseNullableInt(GetFieldByNames(parts, map, "MotorTargetTorque", "TargetTorque"), "MotorTargetTorque"),
+            MotorTorqueMaxSpeed = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "MotorTorqueMaxSpeed", "TorqueMaxSpeed"), "MotorTorqueMaxSpeed"),
+            MotorTorqueRampMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "MotorTorqueRampMs", "TorqueRampMs"), "MotorTorqueRampMs"),
         };
     }
 
@@ -133,6 +142,16 @@ public static class LoadSequenceParser
         return GetField(parts, index);
     }
 
+    private static string GetFieldByNames(string[] parts, Dictionary<string, int> map, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (map.TryGetValue(name, out var index))
+                return GetField(parts, index);
+        }
+        return string.Empty;
+    }
+
     private static string GetField(string[] parts, int index)
         => index >= 0 && index < parts.Length
             ? parts[index].Trim().TrimStart('\uFEFF', '\u200B', '\u2060', '\u0000')
@@ -141,14 +160,40 @@ public static class LoadSequenceParser
     private static int ParseInt(string text, string name)
     {
         if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
-            throw new FormatException($"{name} 值无效: {text}");
+            throw new FormatException($"第 {name} 列：值无效（{text}）。");
+        return value;
+    }
+
+    private static int ParsePositiveInt(string text, string name)
+    {
+        var value = ParseInt(text, name);
+        if (value <= 0)
+            throw new FormatException($"第 {name} 列：必须大于 0（{text}）。");
+        return value;
+    }
+
+    private static int? ParseNullableInt(string text, string name)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+        return ParseInt(text, name);
+    }
+
+    private static int? ParseNullableNonNegativeInt(string text, string name)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+
+        var value = ParseInt(text, name);
+        if (value < 0)
+            throw new FormatException($"第 {name} 列：不能为负数（{text}）。");
         return value;
     }
 
     private static double ParseDouble(string text, string name)
     {
         if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-            throw new FormatException($"{name} 值无效: {text}");
+            throw new FormatException($"第 {name} 列：值无效（{text}）。");
         return value;
     }
 
@@ -156,15 +201,15 @@ public static class LoadSequenceParser
     {
         var value = ParseDouble(text, name);
         if (value <= 0)
-            throw new FormatException($"{name} 必须大于 0: {text}");
+            throw new FormatException($"第 {name} 列：必须大于 0（{text}）。");
         return value;
     }
 
-    private static ushort ParseUshortOrDefault(string text, ushort defaultValue)
-        => string.IsNullOrWhiteSpace(text) ? defaultValue : ParseUshort(text);
+    private static ushort ParseUshortOrDefault(string text, ushort defaultValue, string name)
+        => string.IsNullOrWhiteSpace(text) ? defaultValue : ParseUshort(text, name);
 
-    private static byte ParseByteOrDefault(string text, byte defaultValue)
-        => string.IsNullOrWhiteSpace(text) ? defaultValue : ParseByte(text);
+    private static byte ParseByteOrDefault(string text, byte defaultValue, string name)
+        => string.IsNullOrWhiteSpace(text) ? defaultValue : ParseByte(text, name);
 
     private static bool TryParseByte(string s, out byte value)
     {
@@ -174,26 +219,66 @@ public static class LoadSequenceParser
         return byte.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
     }
 
-    private static byte ParseByte(string s)
+    private static byte ParseByte(string s, string name)
     {
         if (TryParseByte(s, out var value))
             return value;
-        throw new FormatException($"SlaveId 值无效: {s}");
+        throw new FormatException($"第 {name} 列：值无效（{s}）。");
     }
 
-    private static ushort ParseUshort(string s)
+    private static ushort ParseUshort(string s, string name)
     {
-        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            return ushort.Parse(s[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        try
+        {
+            if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                return ushort.Parse(s[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
-        return ushort.Parse(s, NumberStyles.Integer, CultureInfo.InvariantCulture);
+            return ushort.Parse(s, NumberStyles.Integer, CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException)
+        {
+            throw new FormatException($"第 {name} 列：值无效（{s}）。");
+        }
+    }
+
+    private static TestMode? ParseTestModeOrNull(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+
+        if (Enum.TryParse<TestMode>(text, true, out var mode))
+            return mode;
+
+        return text.Trim() switch
+        {
+            "速度" => TestMode.Velocity,
+            "位置" => TestMode.Position,
+            "力矩" => TestMode.Torque,
+            _ => throw new FormatException($"第 Mode 列：值无效（{text}）。")
+        };
+    }
+
+    private static VelocityMotionMode? ParseVelocityMotionModeOrNull(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+
+        if (Enum.TryParse<VelocityMotionMode>(text, true, out var mode))
+            return mode;
+
+        return text.Trim() switch
+        {
+            "正反转" => VelocityMotionMode.Bidirectional,
+            "单方向" => VelocityMotionMode.SingleDirection,
+            _ => throw new FormatException($"第 VelocityMotionMode 列：值无效（{text}）。")
+        };
     }
 
     /// <summary>解析 CSV 行，支持带引号字段。</summary>
     private static string[] ParseCsvLine(string line)
     {
         var fields = new List<string>();
-        var current = new System.Text.StringBuilder();
+        var current = new StringBuilder();
         var inQuotes = false;
 
         for (var i = 0; i < line.Length; i++)

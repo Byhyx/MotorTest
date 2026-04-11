@@ -151,6 +151,9 @@ public partial class MultiNodeLinkageViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void ClearLog() => Log = string.Empty;
+
+    [RelayCommand]
     private void ClearAxisMapping()
     {
         foreach (var mapping in AxisMappings)

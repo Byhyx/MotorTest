@@ -233,6 +233,9 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ExportLog() => ExportLogRequested?.Invoke(MonitorLog);
 
+    [RelayCommand]
+    private void ClearMonitorLog() => MonitorLog = string.Empty;
+
     // --- 心跳监控 ---
 
     [RelayCommand]

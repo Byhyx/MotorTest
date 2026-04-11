@@ -24,6 +24,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     private readonly ITpdoConfigurator _tpdoConfig;
     private readonly IRpdoConfigurator _rpdoConfig;
     private readonly ISdoClient _sdo;
+    private readonly ISdoSnapshotStore _sdoSnapshotStore;
+    private readonly ISdoTelemetryService _sdoTelemetryService;
     private readonly INmtService _nmt;
     private readonly IModbusClient _modbus;
     private readonly ITorqueSensorReader _torqueSensorReader;
@@ -47,6 +49,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         ITpdoConfigurator tpdoConfig,
         IRpdoConfigurator rpdoConfig,
         ISdoClient sdo,
+        ISdoSnapshotStore sdoSnapshotStore,
+        ISdoTelemetryService sdoTelemetryService,
         INmtService nmt,
         IModbusClient modbus,
         ITorqueSensorReader torqueSensorReader,
@@ -65,6 +69,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         _tpdoConfig = tpdoConfig;
         _rpdoConfig = rpdoConfig;
         _sdo = sdo;
+        _sdoSnapshotStore = sdoSnapshotStore;
+        _sdoTelemetryService = sdoTelemetryService;
         _nmt = nmt;
         _modbus = modbus;
         _torqueSensorReader = torqueSensorReader;
@@ -200,10 +206,14 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
 
         try
         {
+            var options = new SdoRequestOptions(
+                Priority: SdoPriority.Critical,
+                Owner: "NodeWorkspaceManager.StopControlWord");
             var result = await _sdo.WriteAsync(
                 nodeId,
                 Cia402ObjectDictionary.ControlWord,
-                BitConverter.GetBytes((ushort)0x0002));
+                BitConverter.GetBytes((ushort)0x0002),
+                options);
 
             if (!result.Success)
             {
@@ -228,7 +238,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _modbus,
             _dispatcher,
             _torqueTelemetryCache);
-        var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _sdo, _settings, _nmt, _timings, torqueSensorMonitor);
+        var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _sdo, _sdoSnapshotStore, _sdoTelemetryService, _settings, _nmt, _timings, torqueSensorMonitor);
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
 
@@ -237,7 +247,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _factory,
             _settings,
             _dispatcher,
-            _sdo,
+            _sdoSnapshotStore,
+            _sdoTelemetryService,
             _modbus,
             _torqueSensorReader,
             _torqueTelemetryCache,
@@ -252,7 +263,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _dispatcher,
             _broker,
             _canBus,
-            _sdo,
+            _sdoSnapshotStore,
+            _sdoTelemetryService,
             _settings);
 
         motorControl.SetNodeId(nodeId);

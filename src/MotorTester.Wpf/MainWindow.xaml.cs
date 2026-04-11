@@ -67,6 +67,8 @@ public partial class MainWindow : Window
             var yaml = await File.ReadAllTextAsync(dialog.FileName, Encoding.UTF8);
             var imported = YamlDeserializer.Deserialize<AppSettings>(yaml) ?? new AppSettings();
             ApplyImportedSettings(imported);
+            foreach (var workspace in _mainViewModel.Workspaces)
+                workspace.Modbus.ReloadFromSettings();
             await _settings.SaveAsync();
             MessageBox.Show("配置已导入并保存。部分页面可能需要重新打开后显示最新值。", "导入成功", MessageBoxButton.OK, MessageBoxImage.Information);
         }

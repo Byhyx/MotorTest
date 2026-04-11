@@ -14,6 +14,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher _dispatcher;
     private readonly INodeCommandBroker _broker;
     private readonly ISdoClient _sdo;
+    private readonly ISdoSnapshotStore _sdoSnapshotStore;
+    private readonly ISdoTelemetryService _sdoTelemetry;
     private readonly INmtService _nmt;
     private readonly ProtocolTimings _timings;
     private const string ZeroOperationPassword = "22222777";
@@ -24,6 +26,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private MotorRealtimeData _controlData = MotorRealtimeData.Empty;
     private byte _nodeId = 1;
     private bool _firmwareVersionRead;
+    private bool _firmwareVersionReadInProgress;
     private bool _sdoRealtimeMonitorEnabled = true;
 
     // ── 节点配置 ────────────────────────────────────────────
@@ -148,6 +151,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         INodeCommandBroker broker,
         ISdoClient sdo,
+        ISdoSnapshotStore sdoSnapshotStore,
+        ISdoTelemetryService sdoTelemetry,
         ISettingsService settings,
         INmtService nmt,
         ProtocolTimings timings,
@@ -157,6 +162,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher;
         _broker     = broker;
         _sdo        = sdo;
+        _sdoSnapshotStore = sdoSnapshotStore;
+        _sdoTelemetry = sdoTelemetry;
         _nmt        = nmt;
         _timings    = timings;
         TorqueSensorMonitor = torqueSensorMonitor;
@@ -265,11 +272,13 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         _motor = _factory.Create(nodeId);
         _motor.StateChanged += OnStateChanged;
         _motor.DataUpdated  += OnDataUpdated;
-        _sdoMonitor = new SdoRealtimeMonitor(nodeId, _sdo, _broker, fastIntervalMs: 100, slowIntervalMs: 500);
+        _sdoMonitor = new SdoRealtimeMonitor(nodeId, _sdoSnapshotStore, _sdoTelemetry);
         _sdoMonitor.DataUpdated += OnMonitorDataUpdated;
         ApplySdoRealtimeMonitorState(logMessage: false);
         _controlData = MotorRealtimeData.Empty;
         _firmwareVersionRead = false;
+        _firmwareVersionReadInProgress = false;
+        FirmwareVersion = "伺服软件版本: 读取中...";
         _nmt.NodeStateChanged += OnNmtStateChanged;
 
         // 查询当前NMT状态
@@ -290,10 +299,11 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             NmtState.Initializing => "#1565C0",
             _ => "#888888"
         };
+        TryStartFirmwareVersionRead(currentState, force: true);
 
         ResetDisplay();
         ActiveNodeId = $"节点 0x{nodeId:X2}";
-        AppendLog($"已切换到节点 0x{nodeId:X2}，请在「数据采集」页点击「配置TPDO」后再操作");
+        AppendLog($"已切换到节点 0x{nodeId:X2}，SDO 实时监控已启用");
     }
 
     // ── TPDO 配置 ────────────────────────────────────────────
@@ -724,32 +734,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     private void OnStateChanged(Cia402State state)
     {
-        _dispatcher.Invoke(() =>
-        {
-            StateText = state switch
-            {
-                Cia402State.OperationEnabled => "已使能",
-                Cia402State.SwitchedOn => "已上电",
-                Cia402State.ReadyToSwitchOn => "准备上电",
-                Cia402State.QuickStopActive => "快速停机",
-                Cia402State.Fault => "故障",
-                Cia402State.FaultReactionActive => "故障响应",
-                Cia402State.SwitchOnDisabled => "未上电",
-                _ => "未知"
-            };
-            StateColor = state switch
-            {
-                Cia402State.OperationEnabled    => "#2E7D32",
-                Cia402State.SwitchedOn          => "#1565C0",
-                Cia402State.ReadyToSwitchOn     => "#F57C00",
-                Cia402State.QuickStopActive     => "#E65100",
-                Cia402State.Fault               => "#C62828",
-                Cia402State.FaultReactionActive => "#B71C1C",
-                Cia402State.SwitchOnDisabled    => "#888888",
-                _                               => "#888888"
-            };
-            AppendLog($"状态变化 → {StateText}");
-        });
+        AppendLog($"状态变化 → {state}");
     }
 
     private void OnNmtStateChanged(byte nodeId, NmtState state)
@@ -776,31 +761,32 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             };
         });
 
-        if (_firmwareVersionRead) return;
-        if (state == NmtState.PreOperational && _motor is not null)
-        {
-            _firmwareVersionRead = true;
-            _ = ReadFirmwareVersionAsync(_motor);
-        }
+        TryStartFirmwareVersionRead(state, force: false);
     }
 
     private void OnDataUpdated(MotorRealtimeData data)
     {
         _controlData = data;
 
-        // 测试运行期间写任务长期占用时，SDO 监控会主动让路并暂停刷新；
-        // 此时回退使用 TPDO 实时数据驱动界面，避免监控冻结。
-        if (_sdoMonitor is null || !_sdoMonitor.IsRunning || _broker.IsBusy(_nodeId, NodeTaskKind.Write))
+        // SDO 监控运行时，界面仅采用 SDO 快照刷新。
+        // 避免控制字写入阶段 TPDO 的状态字单帧回调把界面字段瞬时刷成 0。
+        if (_sdoMonitor is null || !_sdoMonitor.IsRunning)
             UpdateRealtimeDisplay(data);
     }
 
     private void OnMonitorDataUpdated(MotorRealtimeData data)
-        => UpdateRealtimeDisplay(data);
+    {
+        _controlData = data;
+        UpdateRealtimeDisplay(data);
+    }
 
     private void UpdateRealtimeDisplay(MotorRealtimeData data)
     {
         _dispatcher.Invoke(() =>
         {
+            // 左侧使能状态仅按状态字低字节判断：
+            // (lowByte & 0x6F) == 0x27 => Operation Enabled
+            UpdateEnableStateDisplay(data.StatusWord);
             StatusWordText    = $"0x{data.StatusWord:X4}";
             ActualVelocity    = data.ActualVelocity;
             AbsolutePosition  = data.AbsolutePosition;
@@ -816,14 +802,82 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         });
     }
 
-    private async Task ReadFirmwareVersionAsync(IMotorController motor)
+    private void UpdateEnableStateDisplay(ushort statusWord)
+    {
+        if (statusWord == 0)
+        {
+            StateText = "未知";
+            StateColor = "#888888";
+            return;
+        }
+
+        var lowByte = (byte)(statusWord & 0x00FF);
+        if ((lowByte & 0x4F) == 0x08)
+        {
+            StateText = "故障";
+            StateColor = "#C62828";
+            return;
+        }
+
+        if ((lowByte & 0x6F) == 0x07)
+        {
+            StateText = "快速停机";
+            StateColor = "#E65100";
+            return;
+        }
+
+        if ((lowByte & 0x6F) == 0x27)
+        {
+            StateText = "已使能";
+            StateColor = "#2E7D32";
+            return;
+        }
+
+        StateText = "未使能";
+        StateColor = "#888888";
+    }
+
+    private void TryStartFirmwareVersionRead(NmtState state, bool force)
+    {
+        if (_motor is null || _firmwareVersionRead || _firmwareVersionReadInProgress)
+            return;
+
+        if (!force && state is not (NmtState.PreOperational or NmtState.Operational))
+            return;
+
+        _firmwareVersionReadInProgress = true;
+        var expectedNodeId = _nodeId;
+        var motor = _motor;
+        _ = ReadFirmwareVersionAsync(motor, expectedNodeId);
+    }
+
+    private async Task ReadFirmwareVersionAsync(IMotorController motor, byte expectedNodeId)
     {
         try
         {
             var ver = await motor.ReadFirmwareVersionAsync();
-            _dispatcher.Invoke(() => FirmwareVersion = $"固件版本: {ver}");
+            _dispatcher.Invoke(() =>
+            {
+                if (expectedNodeId != _nodeId)
+                    return;
+
+                FirmwareVersion = $"伺服软件版本: {ver}";
+                _firmwareVersionRead = true;
+                _firmwareVersionReadInProgress = false;
+            });
         }
-        catch { /* 读取失败静默忽略 */ }
+        catch
+        {
+            _dispatcher.Invoke(() =>
+            {
+                if (expectedNodeId != _nodeId)
+                    return;
+
+                _firmwareVersionReadInProgress = false;
+                if (!_firmwareVersionRead)
+                    FirmwareVersion = "伺服软件版本: 未知";
+            });
+        }
     }
 
     private void ResetDisplay()
@@ -873,6 +927,9 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ExportLog() => ExportLogRequested?.Invoke(Log);
 
+    [RelayCommand]
+    private void ClearLog() => Log = string.Empty;
+
     private void AppendLog(string msg)
     {
         _dispatcher.Invoke(() =>
@@ -904,3 +961,4 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         }
     }
 }
+

@@ -115,6 +115,8 @@
                         <TextBlock Text="心跳监控" VerticalAlignment="Center"/>
                         <Button Content="导出日志" Command="{Binding ExportLogCommand}"
                                 Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Padding="8,2"/>
+                        <Button Content="清空日志" Command="{Binding ClearMonitorLogCommand}"
+                                Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Padding="8,2"/>
                     </StackPanel>
                 </GroupBox.Header>
                 <DockPanel>

@@ -1,26 +1,25 @@
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
-using MotorTester.Core.Settings;
 
 namespace MotorTester.Core.MultiNode;
 
 public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
 {
+    private static readonly SdoRequestOptions PositionReadOptions =
+        new(Priority: SdoPriority.Background, MaxQueueDelayMs: 200, Owner: "MultiNodeCoordinator.PositionSequence");
+
     private readonly IMotorControllerFactory _factory;
-    private readonly ISettingsService _settings;
+    private readonly ISdoClient _sdo;
     private readonly Dictionary<byte, IMotorController> _controllers = new();
-    private readonly Dictionary<byte, Action<MotorRealtimeData>> _dataHandlers = new();
-    private readonly Dictionary<byte, MotorRealtimeData> _latestDataByNode = new();
-    private readonly object _dataSync = new();
     private CancellationTokenSource? _cts;
 
     public event Action<string>? StatusChanged;
     public bool IsRunning { get; private set; }
 
-    public MultiNodeCoordinator(IMotorControllerFactory factory, ISettingsService settings)
+    public MultiNodeCoordinator(IMotorControllerFactory factory, ISdoClient sdo)
     {
         _factory = factory;
-        _settings = settings;
+        _sdo = sdo;
     }
 
     private IMotorController GetController(byte nodeId)
@@ -29,16 +28,6 @@ public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
         {
             ctrl = _factory.Create(nodeId);
             _controllers[nodeId] = ctrl;
-
-            Action<MotorRealtimeData> handler = data =>
-            {
-                lock (_dataSync)
-                {
-                    _latestDataByNode[nodeId] = data;
-                }
-            };
-            ctrl.DataUpdated += handler;
-            _dataHandlers[nodeId] = handler;
         }
         return ctrl;
     }
@@ -165,7 +154,8 @@ public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
                         bool allReached = true;
                         foreach (var id in nodeIds.Where(row.ContainsKey))
                         {
-                            if (!TryGetLatestUserPosition(id, out int userPosition))
+                            var (success, userPosition) = await TryReadUserPositionAsync(id, ct);
+                            if (!success)
                             {
                                 allReached = false;
                                 break;
@@ -199,26 +189,27 @@ public class MultiNodeCoordinator : IMultiNodeCoordinator, IDisposable
     public void Dispose()
     {
         _cts?.Cancel();
-        foreach (var (nodeId, ctrl) in _controllers)
-        {
-            if (_dataHandlers.TryGetValue(nodeId, out var handler))
-                ctrl.DataUpdated -= handler;
+        foreach (var ctrl in _controllers.Values)
             (ctrl as IDisposable)?.Dispose();
-        }
     }
 
-    private bool TryGetLatestUserPosition(byte nodeId, out int userPosition)
+    private async Task<(bool Success, int UserPosition)> TryReadUserPositionAsync(byte nodeId, CancellationToken ct)
     {
-        lock (_dataSync)
+        try
         {
-            if (_latestDataByNode.TryGetValue(nodeId, out var latest))
-            {
-                userPosition = latest.UserPosition;
-                return true;
-            }
+            var result = await _sdo.ReadAsync(nodeId, Cia402ObjectDictionary.UserPosition, PositionReadOptions, ct);
+            if (result.Success && result.Data is { Length: >= 4 })
+                return (true, BitConverter.ToInt32(result.Data, 0));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // Ignore transient SDO failures and retry in next cycle.
         }
 
-        userPosition = 0;
-        return false;
+        return (false, 0);
     }
 }

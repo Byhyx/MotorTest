@@ -23,6 +23,7 @@ public partial class ModbusView : UserControl
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         AttachVm(DataContext as ModbusViewModel);
+        _boundVm?.ReloadFromSettings();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -36,6 +37,8 @@ public partial class ModbusView : UserControl
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         AttachVm(e.NewValue as ModbusViewModel);
+        if (IsLoaded)
+            _boundVm?.ReloadFromSettings();
     }
 
     private void AttachVm(ModbusViewModel? vm)

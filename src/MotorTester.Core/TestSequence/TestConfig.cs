@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using MotorTester.Core.Peripherals;
+using MotorTester.Core.Protocols;
 using MotorTester.Core.Safety;
 
 namespace MotorTester.Core.TestSequence;
@@ -7,7 +8,7 @@ namespace MotorTester.Core.TestSequence;
 /// <summary>耐久测试模式</summary>
 public enum TestMode
 {
-    /// <summary>速度模式（正反转循环）</summary>
+    /// <summary>速度模式（正反转循环/单方向持续旋转）</summary>
     Velocity,
     /// <summary>位置模式（往复运动）</summary>
     Position,
@@ -31,6 +32,12 @@ public class TestConfig
     public int ReverseMs { get; set; } = 2000;
     /// <summary>换向停止时间 (ms)</summary>
     public int VelStopMs { get; set; } = 500;
+    /// <summary>速度模式运动方式</summary>
+    public VelocityMotionMode VelocityMotionMode { get; set; } = VelocityMotionMode.Bidirectional;
+    /// <summary>速度模式加速时间 (ms)</summary>
+    public int VelocityAccelMs { get; set; } = 200;
+    /// <summary>速度模式减速时间 (ms)</summary>
+    public int VelocityDecelMs { get; set; } = 200;
 
     // ── 位置模式参数（沿用 PositionCycleEngine）────────────
     /// <summary>位置 A (counts)</summary>
@@ -94,9 +101,6 @@ public class TestConfig
 
     /// <summary>负载序列步骤列表（由 CSV 加载）</summary>
     public List<LoadSequenceStep> LoadSteps { get; set; } = [];
-
-    /// <summary>采集时同步读取并记录到 CSV 的寄存器地址列表</summary>
-    public List<ushort> ModbusRecordRegisters { get; set; } = [];
 
     /// <summary>是否启用测功机（默认从站2，写寄存器）</summary>
     public bool DynamometerEnabled { get; set; } = false;

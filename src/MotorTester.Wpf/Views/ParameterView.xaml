@@ -23,13 +23,15 @@
                         Width="52" Margin="0,0,16,0"
                         IsEnabled="{Binding IsBusy}"/>
 
-                <Button Content="导出 CSV" Command="{Binding ExportCsvCommand}"
-                        CommandParameter="{x:Null}"
+                <Button Content="导出 CSV"
                         Style="{StaticResource BtnSecondary}"
                         Width="80" Margin="0,0,6,0"
                         Click="ExportCsv_Click"/>
-                <Button Content="导入 EDS" Command="{Binding ImportEdsCommand}"
-                        CommandParameter="{x:Null}"
+                <Button Content="导入 CSV"
+                        Style="{StaticResource BtnSecondary}"
+                        Width="80" Margin="0,0,6,0"
+                        Click="ImportCsv_Click"/>
+                <Button Content="导入 EDS"
                         Style="{StaticResource BtnSecondary}"
                         Width="80" Margin="0,0,6,0"
                         Click="ImportEds_Click"/>

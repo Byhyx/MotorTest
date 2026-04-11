@@ -1,5 +1,5 @@
-Step,SlaveId,Register,DurationH,Value,TargetTorqueNm,Description
-1,2,0x1E00,0.25,30,,预热低负载
-2,2,0x1E00,0.50,,8.0,中负载目标扭矩
-3,2,0x1E00,1.00,,12.5,高负载老化
-4,2,0x1E00,0.25,0,,冷却回零
+Step,Mode,SlaveId,Register,DurationH,Value,TargetTorqueNm,VelocityRpm,VelocityMotionMode,VelocityForwardMs,VelocityReverseMs,VelocityStopMs,VelocityAccelMs,VelocityDecelMs,PositionA,PositionB,PositionWindow,ProfileVelocity,AccelMs,DecelMs,MotorTargetTorque,MotorTorqueMaxSpeed,MotorTorqueRampMs,Description
+1,Velocity,2,0x1E00,0.25,30,,220,Bidirectional,1500,1200,400,200,200,,,,,,,,,,预热正反转
+2,Position,2,0x1E00,0.30,,8.0,,,,,,,12000,-12000,80,600,250,250,,,,位置往复加载
+3,Torque,2,0x1E00,0.20,,12.5,,,,,,,,,,,,,450,1200,180,恒扭矩保持
+4,Velocity,2,0x1E00,0.25,0,,180,SingleDirection,,,,180,180,,,,,,,,,,单方向冷却

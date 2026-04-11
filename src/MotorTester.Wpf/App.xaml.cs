@@ -46,10 +46,22 @@ public partial class App : Application
         sc.AddSingleton<ITorqueTelemetryCache, TorqueTelemetryCache>();
         sc.AddSingleton<ICanOpenRouter, CanOpenRouter>();
         sc.AddSingleton<INmtService, NmtService>();
-        sc.AddSingleton<ISdoClient>(sp => new SdoClient(
-            sp.GetRequiredService<ICanBus>(),
-            sp.GetRequiredService<ICanOpenRouter>(),
-            sp.GetRequiredService<ILogger<SdoClient>>()));
+        sc.AddSingleton<ISdoClient>(sp =>
+        {
+            var protocol = sp.GetRequiredService<ISettingsService>().Current.Protocol;
+            return new SdoClient(
+                sp.GetRequiredService<ICanBus>(),
+                sp.GetRequiredService<ICanOpenRouter>(),
+                sp.GetRequiredService<ILogger<SdoClient>>(),
+                protocol.SdoTimeoutMs,
+                protocol.SdoMaxConcurrentTransactions,
+                protocol.SdoInterFrameGapMs,
+                protocol.SdoSameNodeGapMs,
+                protocol.SdoWriteBurstBeforeRead);
+        });
+        sc.AddSingleton<SdoTelemetryService>();
+        sc.AddSingleton<ISdoTelemetryService>(sp => sp.GetRequiredService<SdoTelemetryService>());
+        sc.AddSingleton<ISdoSnapshotStore>(sp => sp.GetRequiredService<SdoTelemetryService>());
         sc.AddSingleton<ITpdoConfigurator>(sp => new TpdoConfigurator(
             sp.GetRequiredService<ISdoClient>()));
         sc.AddSingleton<IRpdoConfigurator>(sp => new RpdoConfigurator(

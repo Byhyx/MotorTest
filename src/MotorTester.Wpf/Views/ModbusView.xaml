@@ -1,36 +1,38 @@
-﻿<UserControl x:Class="MotorTester.Wpf.Views.ModbusView"
+<UserControl x:Class="MotorTester.Wpf.Views.ModbusView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="{StaticResource BgPage}">
 
     <DockPanel Margin="8">
         <GroupBox DockPanel.Dock="Top" Header="外设启用" Margin="0,0,0,8">
-            <StackPanel Orientation="Horizontal">
+            <WrapPanel Margin="8,6">
                 <CheckBox Content="启用测功机"
                           IsChecked="{Binding IsDynamometerEnabled}"
-                          Margin="0,0,18,0"/>
+                          Margin="0,0,16,4"/>
                 <CheckBox Content="启用扭矩传感器"
                           IsChecked="{Binding IsTorqueSensorEnabled}"
-                          Margin="0,0,18,0"/>
+                          Margin="0,0,16,4"/>
                 <CheckBox Content="启用继电器模块"
-                          IsChecked="{Binding IsRelayEnabled}"/>
-            </StackPanel>
+                          IsChecked="{Binding IsRelayEnabled}"
+                          Margin="0,0,0,4"/>
+            </WrapPanel>
         </GroupBox>
 
         <Grid IsEnabled="{Binding IsModbusEnabled}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="280"/>
+                <ColumnDefinition Width="1.2*"/>
                 <ColumnDefinition Width="8"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
             <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
-                <DockPanel>
-                    <GroupBox DockPanel.Dock="Top" Header="测功机手动扭矩设定">
-                        <Grid IsEnabled="{Binding IsDynamometerEnabled}">
+                <StackPanel>
+                    <GroupBox Header="测功机控制与标定" Margin="0,0,0,8">
+                        <Grid Margin="8,6,8,8" IsEnabled="{Binding IsDynamometerEnabled}">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="82"/>
-                                <ColumnDefinition/>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -45,94 +47,118 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,0,6,0" Height="16"/>
-                            <TextBox Grid.Row="0" Grid.Column="1"
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2"
                                      Text="{Binding DynamometerSlaveId, UpdateSourceTrigger=PropertyChanged}"
                                      Margin="0,4,0,4"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="寄存器" Style="{StaticResource FieldLabel}" Margin="0,0,6,0" Height="16"/>
-                            <TextBox Grid.Row="1" Grid.Column="1"
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="寄存器" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
                                      Text="{Binding DynamometerTorqueRegister, UpdateSourceTrigger=PropertyChanged}"
                                      Margin="0,4,0,4"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="扭矩值" Style="{StaticResource FieldLabel}" Margin="0,0,6,0" Height="16"/>
-                            <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,4,0,4">
-                                <TextBlock DockPanel.Dock="Right"
-                                           Text="{Binding ManualTorqueValue, StringFormat=F0}"
-                                           Width="42" TextAlignment="Right"/>
-                                <Slider Minimum="0" Maximum="{Binding DynamometerMaxStep}"
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="手动阶数" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="52"/>
+                                </Grid.ColumnDefinitions>
+                                <Slider Grid.Column="0"
+                                        Minimum="0"
+                                        Maximum="{Binding DynamometerMaxStep}"
                                         TickFrequency="1"
                                         IsSnapToTickEnabled="True"
                                         Value="{Binding ManualTorqueValue, UpdateSourceTrigger=PropertyChanged}"/>
-                            </DockPanel>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding ManualTorqueValue, StringFormat=F0}"
+                                           VerticalAlignment="Center"
+                                           TextAlignment="Right"
+                                           Margin="8,0,0,0"/>
+                            </Grid>
 
-                            <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
+                            <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
                                     Content="写入测功机扭矩"
                                     Command="{Binding WriteDynamometerTorqueCommand}"
-                                    Style="{StaticResource BtnSecondary}" Margin="0,6,0,0"/>
+                                    Style="{StaticResource BtnSecondary}"
+                                    Margin="0,4,0,8"/>
 
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="最大阶数" Style="{StaticResource FieldLabel}" Margin="0,0,6,0" Height="15"/>
-                            <DockPanel Grid.Row="4" Grid.Column="1" Margin="0,8,0,4">
-                                <TextBlock DockPanel.Dock="Right" Text="step" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                <TextBox Text="{Binding DynamometerMaxStep, UpdateSourceTrigger=PropertyChanged}"/>
-                            </DockPanel>
+                            <Separator Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,2,0,6"/>
 
-                            <TextBlock Grid.Row="5" Grid.Column="0" Text="量程上限" Style="{StaticResource FieldLabel}" Margin="0,0,6,0" Height="15"/>
-                            <DockPanel Grid.Row="5" Grid.Column="1" Margin="0,4,0,4">
-                                <TextBlock DockPanel.Dock="Right" Text="Nm" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                <TextBox Text="{Binding DynamometerRangeMaxNm, UpdateSourceTrigger=PropertyChanged}"/>
-                            </DockPanel>
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="最大阶数" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="5" Grid.Column="1"
+                                     Text="{Binding DynamometerMaxStep, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,4,0,4"/>
+                            <TextBlock Grid.Row="5" Grid.Column="2" Text="step" VerticalAlignment="Center" Margin="8,0,0,0"/>
 
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="稳定取值时间" Style="{StaticResource FieldLabel}" Margin="0,0,6,0" Height="15"/>
-                            <DockPanel Grid.Row="6" Grid.Column="1" Margin="0,4,0,4">
-                                <TextBlock DockPanel.Dock="Right" Text="ms" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                <TextBox Text="{Binding CalibrationSettleDelayMs, UpdateSourceTrigger=PropertyChanged}"/>
-                            </DockPanel>
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="量程上限" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="6" Grid.Column="1"
+                                     Text="{Binding DynamometerRangeMaxNm, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,4,0,4"/>
+                            <TextBlock Grid.Row="6" Grid.Column="2" Text="Nm" VerticalAlignment="Center" Margin="8,0,0,0"/>
 
-                            <TextBlock Grid.Row="7" Grid.Column="0" Text="目标扭矩" Style="{StaticResource FieldLabel}" Margin="0,0,6,0" Height="15"/>
-                            <DockPanel Grid.Row="7" Grid.Column="1" Margin="0,4,0,4">
-                                <TextBlock DockPanel.Dock="Right" Text="Nm" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                <TextBox Text="{Binding DynamometerTargetTorqueNm, UpdateSourceTrigger=PropertyChanged}"/>
-                            </DockPanel>
+                            <TextBlock Grid.Row="7" Grid.Column="0" Text="稳定取值时间" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="7" Grid.Column="1"
+                                     Text="{Binding CalibrationSettleDelayMs, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,4,0,4"/>
+                            <TextBlock Grid.Row="7" Grid.Column="2" Text="ms" VerticalAlignment="Center" Margin="8,0,0,0"/>
 
-                            <DockPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,6,0,16" Grid.RowSpan="2">
-                                <Button DockPanel.Dock="Right"
+                            <TextBlock Grid.Row="8" Grid.Column="0" Text="目标扭矩" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="8" Grid.Column="1"
+                                     Text="{Binding DynamometerTargetTorqueNm, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,4,0,4"/>
+                            <TextBlock Grid.Row="8" Grid.Column="2" Text="Nm" VerticalAlignment="Center" Margin="8,0,0,0"/>
+
+                            <TextBlock Grid.Row="9" Grid.Column="0" Text="量程表文件" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <Grid Grid.Row="9" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0"
+                                         Text="{Binding DynamometerRangeTablePath, Mode=OneWay}"
+                                         IsReadOnly="True"
+                                         Margin="0,0,8,0"/>
+                                <Button Grid.Column="1"
                                         Content="加载量程表..."
-                                        Width="90"
+                                        Width="96"
                                         Click="BrowseDynamometerRangeTable_Click"
                                         Style="{StaticResource BtnSecondary}"/>
-                                <TextBox Text="{Binding DynamometerRangeTablePath, Mode=OneWay}" IsReadOnly="True"/>
-                            </DockPanel>
+                            </Grid>
 
-                            <TextBlock Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2"
+                            <TextBlock Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="2"
                                        Text="{Binding DynamometerRangeTableStatus}"
                                        Foreground="{StaticResource AccentBlue}"
                                        FontSize="11"
-                                       TextWrapping="Wrap" Height="14" Grid.RowSpan="2"/>
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,2"/>
 
-                            <StackPanel Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,6,0,18" Grid.RowSpan="2">
+                            <WrapPanel Grid.Row="11" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,4">
                                 <Button Content="写入目标扭矩"
                                         Command="{Binding WriteDynamometerTorqueByTargetCommand}"
                                         Style="{StaticResource BtnPrimary}"
-                                        Margin="0,0,6,0"/>
+                                        Margin="0,0,6,6"/>
                                 <Button Content="自动校准量程表"
                                         Command="{Binding CalibrateDynamometerRangeTableCommand}"
-                                        Style="{StaticResource BtnWarning}"/>
-                            </StackPanel>
+                                        Style="{StaticResource BtnWarning}"
+                                        Margin="0,0,0,6"/>
+                            </WrapPanel>
 
-                            <TextBlock Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2"
+                            <TextBlock Grid.Row="12" Grid.Column="1" Grid.ColumnSpan="2"
                                        Text="{Binding CalibrationProgressText}"
                                        Foreground="{StaticResource TextSecondary}"
-                                       FontSize="11" Height="14"/>
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,0"/>
                         </Grid>
                     </GroupBox>
 
-                    <GroupBox DockPanel.Dock="Top" Header="继电器模块（FC06）">
-                        <Grid IsEnabled="{Binding IsRelayConfigEditable}">
+                    <GroupBox Header="继电器模块">
+                        <Grid Margin="8,6,8,8" IsEnabled="{Binding IsRelayConfigEditable}">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="84"/>
+                                <ColumnDefinition Width="110"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -145,92 +171,65 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="0" Grid.Column="1"
-                                     Text="{Binding RelaySlaveId, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding RelaySlaveId, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="起始寄存器" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="1" Grid.Column="1"
-                                     Text="{Binding RelayStartRegister, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,4"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="起始寄存器" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding RelayStartRegister, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="数量" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="2" Grid.Column="1"
-                                     Text="{Binding RelayQuantity, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,4"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="数量" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding RelayQuantity, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="关闭值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="3" Grid.Column="1"
-                                     Text="{Binding RelayOffValue, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,4"/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="关闭值" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding RelayOffValue, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="打开值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="4" Grid.Column="1"
-                                     Text="{Binding RelayOnValue, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,4"/>
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="打开值" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding RelayOnValue, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                            <TextBlock Grid.Row="5" Grid.Column="0" Text="关闭延时ms" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="5" Grid.Column="1"
-                                     Text="{Binding RelayOffDelayMs, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,4"/>
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="关闭延时(ms)" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding RelayOffDelayMs, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                            <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,6,0,0">
-                                <Button Content="写关闭值" Command="{Binding WriteRelayOffCommand}" Style="{StaticResource BtnWarning}" Margin="0,0,6,0"/>
-                                <Button Content="写打开值" Command="{Binding WriteRelayOnCommand}" Style="{StaticResource BtnSuccess}" Margin="0,0,6,0"/>
-                                <Button Content="关闭->延时->打开" Command="{Binding ExecuteRelayPowerCycleCommand}" Style="{StaticResource BtnSecondary}"/>
-                            </StackPanel>
+                            <WrapPanel Grid.Row="6" Grid.Column="1" Margin="0,8,0,0">
+                                <Button Content="写关闭值"
+                                        Command="{Binding WriteRelayOffCommand}"
+                                        Style="{StaticResource BtnWarning}"
+                                        Margin="0,0,6,6"/>
+                                <Button Content="写打开值"
+                                        Command="{Binding WriteRelayOnCommand}"
+                                        Style="{StaticResource BtnSuccess}"
+                                        Margin="0,0,6,6"/>
+                                <Button Content="关闭->延时->打开"
+                                        Command="{Binding ExecuteRelayPowerCycleCommand}"
+                                        Style="{StaticResource BtnSecondary}"
+                                        Margin="0,0,0,6"/>
+                            </WrapPanel>
                         </Grid>
                     </GroupBox>
-
-                    <GroupBox DockPanel.Dock="Top" Header="操作结果">
-                        <TextBox Text="{Binding ReadResult, Mode=OneWay}"
-                                 IsReadOnly="True" TextWrapping="Wrap"
-                                 AcceptsReturn="True"
-                                 VerticalScrollBarVisibility="Auto"
-                                 Height="120"
-                                 Background="{StaticResource BgInputDisabled}"
-                                 BorderThickness="0"
-                                 FontFamily="{StaticResource FontMono}" FontSize="11"/>
-                    </GroupBox>
-                </DockPanel>
+                </StackPanel>
             </ScrollViewer>
 
             <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch"/>
 
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
-                <DockPanel>
-                    <GroupBox DockPanel.Dock="Top" Header="扭矩传感器反馈">
-                        <Grid>
+                <StackPanel>
+                    <GroupBox Header="扭矩传感器" Margin="0,0,0,8">
+                        <Grid Margin="8,6,8,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="90"/>
+                                <ColumnDefinition Width="110"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="0" Grid.Column="1"
+                            <TextBlock Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Column="1"
                                      Text="{Binding SensorSlaveId, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,4"/>
-
+                                     Margin="0,4,0,4"/>
                         </Grid>
                     </GroupBox>
 
-                    <GroupBox DockPanel.Dock="Top" Header="采集时记录寄存器（CSV）">
-                        <StackPanel>
-                            <TextBlock Text="输入寄存器地址，逗号分隔（例如：0x0000,0x0001,0x0002）"
-                                       Style="{StaticResource HintText}" Margin="0,0,0,4"/>
-                            <TextBox Text="{Binding RecordRegistersInput, UpdateSourceTrigger=PropertyChanged}"
-                                     FontFamily="{StaticResource FontMono}"/>
-                        </StackPanel>
-                    </GroupBox>
-
-                    <GroupBox DockPanel.Dock="Top" Header="手动寄存器读写（调试）">
-                        <Grid>
+                    <GroupBox Header="手动寄存器读写" Margin="0,0,0,8">
+                        <Grid Margin="8,6,8,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="78"/>
+                                <ColumnDefinition Width="110"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -241,29 +240,67 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="0" Grid.Column="1"
-                                     Text="{Binding SlaveId, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SlaveId, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="读地址" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="1" Grid.Column="1"
-                                     Text="{Binding ReadAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="读地址" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReadAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="读数量" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                            <TextBox Grid.Row="2" Grid.Column="1"
-                                     Text="{Binding ReadCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="读数量" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReadCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                            <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,6,0,0">
-                                <Button Content="读取 (FC03)" Command="{Binding ReadRegistersCommand}" Style="{StaticResource BtnSecondary}" Margin="0,0,6,0"/>
-                                <TextBox Width="86" Text="{Binding WriteAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0"/>
-                                <TextBox Width="86" Text="{Binding WriteValue, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0"/>
-                                <Button Content="写入 (FC06)" Command="{Binding WriteRegisterCommand}" Style="{StaticResource BtnSecondary}"/>
-                            </StackPanel>
+                            <Button Grid.Row="3" Grid.Column="1"
+                                    Content="读取 (FC03)"
+                                    Command="{Binding ReadRegistersCommand}"
+                                    Style="{StaticResource BtnSecondary}"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,6,0,8"/>
+
+                            <Grid Grid.Row="4" Grid.Column="1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0"
+                                         Text="{Binding WriteAddress, UpdateSourceTrigger=PropertyChanged}"
+                                         Margin="0,0,6,0"/>
+                                <TextBox Grid.Column="1"
+                                         Text="{Binding WriteValue, UpdateSourceTrigger=PropertyChanged}"
+                                         Margin="0,0,6,0"/>
+                                <Button Grid.Column="2"
+                                        Content="写入 (FC06)"
+                                        Command="{Binding WriteRegisterCommand}"
+                                        Style="{StaticResource BtnSecondary}"/>
+                            </Grid>
                         </Grid>
                     </GroupBox>
-                </DockPanel>
+
+                    <GroupBox>
+                        <GroupBox.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="操作结果" VerticalAlignment="Center"/>
+                                <Button Content="清空"
+                                        Command="{Binding ClearOperationResultCommand}"
+                                        Style="{StaticResource BtnGhost}"
+                                        Margin="8,0,0,0"
+                                        Padding="8,2"/>
+                            </StackPanel>
+                        </GroupBox.Header>
+                        <TextBox Margin="8,6,8,8"
+                                 Text="{Binding ReadResult, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 MinHeight="160"
+                                 Background="{StaticResource BgInputDisabled}"
+                                 BorderThickness="0"
+                                 FontFamily="{StaticResource FontMono}"
+                                 FontSize="11"/>
+                    </GroupBox>
+                </StackPanel>
             </ScrollViewer>
         </Grid>
     </DockPanel>
 </UserControl>
-

@@ -83,7 +83,7 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="速度" Style="{StaticResource FieldLabel}" Width="36"/>
                                     <TextBox Text="{Binding TargetVelocity, UpdateSourceTrigger=PropertyChanged}" Width="85"/>
-                                    <TextBlock Text="rpm" Style="{StaticResource UnitSuffix}"/>
+                                    <TextBlock Text="0.1rpm" Style="{StaticResource UnitSuffix}"/>
                                 </StackPanel>
 
                                 <!-- 子模式选择 -->
@@ -287,6 +287,8 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="操作日志" VerticalAlignment="Center"/>
                             <Button Content="导出" Command="{Binding ExportLogCommand}"
+                                    Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Padding="8,2"/>
+                            <Button Content="清空" Command="{Binding ClearLogCommand}"
                                     Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Padding="8,2"/>
                         </StackPanel>
                     </GroupBox.Header>

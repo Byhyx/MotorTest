@@ -154,7 +154,14 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="操作日志" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8"/>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <Button Content="清空日志"
+                                Command="{Binding ClearLogCommand}"
+                                Style="{StaticResource BtnGhost}"
+                                DockPanel.Dock="Right"
+                                Padding="8,2"/>
+                        <TextBlock Text="操作日志" FontWeight="Bold" Foreground="{StaticResource AccentBlue}"/>
+                    </DockPanel>
                     <TextBox Grid.Row="1" Text="{Binding Log, Mode=OneWay}" IsReadOnly="True"
                              VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource FontMono}" FontSize="11"
                              Background="{StaticResource BgInput}"/>

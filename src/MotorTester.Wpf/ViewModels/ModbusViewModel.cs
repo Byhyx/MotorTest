@@ -33,6 +33,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
     private bool _syncingCombinedEnable;
     private bool _suppressRelaySettingsSave;
     private bool _suppressDynamometerSettingsSave;
+    private bool _suppressExternalSettingsSave;
     private int _calibrationSessionSeed;
     private CancellationTokenSource? _calibrationCts;
 
@@ -57,7 +58,6 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string _loadSequencePath = "";
     [ObservableProperty] private string _loadSequenceStatus = "未加载";
-    [ObservableProperty] private string _recordRegistersInput = "";
     [ObservableProperty] private byte _relaySlaveId = 1;
     [ObservableProperty] private ushort _relayStartRegister;
     [ObservableProperty] private ushort _relayQuantity = 1;
@@ -100,6 +100,10 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher;
         SensorMonitor = sensorMonitor;
 
+        LoadExternalSettings();
+        LoadRelaySettings();
+        LoadDynamometerSettings();
+
         SlaveId = DynamometerSlaveId;
         ReadAddress = $"0x{SensorStartRegister:X4}";
         ReadCount = SensorRegisterCount.ToString();
@@ -107,8 +111,6 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         WriteValue = "0";
         ManualTorqueValue = 0;
 
-        LoadRelaySettings();
-        LoadDynamometerSettings();
         _syncingCombinedEnable = true;
         IsModbusEnabled = IsDynamometerEnabled || IsTorqueSensorEnabled || IsRelayEnabled;
         _syncingCombinedEnable = false;
@@ -116,6 +118,27 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         SensorMonitor.SetExternalPause(false);
         _modbus.StatusChanged += OnStatusChanged;
         ApplyConnectionStatus(_modbus.Status);
+        RefreshCommandStates();
+        UpdatePeripheralAvailability();
+    }
+
+    public void ReloadFromSettings()
+    {
+        LoadExternalSettings();
+        LoadRelaySettings();
+        LoadDynamometerSettings();
+
+        SlaveId = DynamometerSlaveId;
+        ReadAddress = $"0x{SensorStartRegister:X4}";
+        ReadCount = SensorRegisterCount.ToString();
+        WriteAddress = $"0x{DynamometerTorqueRegister:X4}";
+
+        _syncingCombinedEnable = true;
+        IsModbusEnabled = IsDynamometerEnabled || IsTorqueSensorEnabled || IsRelayEnabled;
+        _syncingCombinedEnable = false;
+
+        SensorMonitor.SetConfiguration(IsTorqueSensorEnabled, SensorSlaveId);
+        SensorMonitor.SetExternalPause(false);
         RefreshCommandStates();
         UpdatePeripheralAvailability();
     }
@@ -447,6 +470,49 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             OffDelayMs = RelayOffDelayMs
         }.Normalize();
 
+    private void LoadExternalSettings()
+    {
+        _suppressExternalSettingsSave = true;
+        try
+        {
+            var cfg = _settings.Current.TestSequence;
+            IsDynamometerEnabled = cfg.DynamometerEnabled;
+            IsTorqueSensorEnabled = cfg.SensorEnabled;
+            DynamometerSlaveId = cfg.DynamometerSlaveId == 0
+                ? cfg.ModbusSlaveId == 0 ? (byte)2 : cfg.ModbusSlaveId
+                : cfg.DynamometerSlaveId;
+            SensorSlaveId = cfg.SensorSlaveId == 0 ? (byte)1 : cfg.SensorSlaveId;
+            DynamometerTorqueRegister = cfg.DynamometerTorqueRegister == 0
+                ? TorqueSensorRegisterParser.DefaultTorqueSetRegister
+                : cfg.DynamometerTorqueRegister;
+            IsModbusEnabled = cfg.ModbusEnabled || IsDynamometerEnabled || IsTorqueSensorEnabled;
+        }
+        finally
+        {
+            _suppressExternalSettingsSave = false;
+        }
+    }
+
+    private void SaveExternalSettings()
+    {
+        if (_suppressExternalSettingsSave)
+            return;
+
+        var cfg = _settings.Current.TestSequence;
+        cfg.ModbusEnabled = IsModbusEnabled;
+        cfg.ModbusSlaveId = DynamometerSlaveId == 0 ? (byte)2 : DynamometerSlaveId;
+        cfg.DynamometerEnabled = IsDynamometerEnabled;
+        cfg.SensorEnabled = IsTorqueSensorEnabled;
+        cfg.DynamometerSlaveId = DynamometerSlaveId == 0 ? (byte)2 : DynamometerSlaveId;
+        cfg.SensorSlaveId = SensorSlaveId == 0 ? (byte)1 : SensorSlaveId;
+        cfg.DynamometerTorqueRegister = DynamometerTorqueRegister == 0
+            ? TorqueSensorRegisterParser.DefaultTorqueSetRegister
+            : DynamometerTorqueRegister;
+        cfg.SensorStartRegister = SensorStartRegister;
+        cfg.SensorRegisterCount = SensorRegisterCount;
+        _ = _settings.SaveAsync();
+    }
+
     private void LoadRelaySettings()
     {
         _suppressRelaySettingsSave = true;
@@ -730,10 +796,6 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             LoadSteps.Add(step);
         LoadSequenceStatus = LoadSteps.Count > 0 ? $"已加载 {LoadSteps.Count} 个步骤" : "未加载";
 
-        RecordRegistersInput = config.ModbusRecordRegisters.Count > 0
-            ? string.Join(",", config.ModbusRecordRegisters.Select(r => $"0x{r:X4}"))
-            : "";
-
         _syncingCombinedEnable = true;
         IsModbusEnabled = IsDynamometerEnabled || IsTorqueSensorEnabled || IsRelayEnabled;
         _syncingCombinedEnable = false;
@@ -741,32 +803,13 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         SensorMonitor.SetConfiguration(IsTorqueSensorEnabled, SensorSlaveId);
         RefreshCommandStates();
         UpdatePeripheralAvailability();
-    }
-
-    public List<ushort> GetRecordRegisters()
-    {
-        var result = new List<ushort>();
-        foreach (var part in RecordRegistersInput.Split(',', StringSplitOptions.RemoveEmptyEntries))
-        {
-            try
-            {
-                result.Add(ParseUshort(part.Trim()));
-            }
-            catch
-            {
-                // Ignore invalid user input item.
-            }
-        }
-
-        return result;
+        SaveExternalSettings();
     }
 
     partial void OnIsModbusEnabledChanged(bool value)
     {
         if (_syncingCombinedEnable)
         {
-            if (!value && IsConnected)
-                _modbus.Disconnect();
             RefreshCommandStates();
             UpdatePeripheralAvailability();
             return;
@@ -777,8 +820,6 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             IsDynamometerEnabled = false;
             IsTorqueSensorEnabled = false;
             IsRelayEnabled = false;
-            if (IsConnected)
-                _modbus.Disconnect();
         }
         else if (!IsDynamometerEnabled && !IsTorqueSensorEnabled && !IsRelayEnabled)
         {
@@ -787,6 +828,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
         RefreshCommandStates();
         UpdatePeripheralAvailability();
+        SaveExternalSettings();
     }
 
     partial void OnIsDynamometerEnabledChanged(bool value)
@@ -794,6 +836,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         SyncCombinedEnable();
         RefreshCommandStates();
         UpdatePeripheralAvailability();
+        SaveExternalSettings();
     }
 
     partial void OnIsTorqueSensorEnabledChanged(bool value)
@@ -802,6 +845,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         SensorMonitor.SetConfiguration(value, SensorSlaveId);
         RefreshCommandStates();
         UpdatePeripheralAvailability();
+        SaveExternalSettings();
     }
 
     partial void OnIsRelayEnabledChanged(bool value)
@@ -810,11 +854,42 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         SaveRelaySettings();
         RefreshCommandStates();
         UpdatePeripheralAvailability();
+        SaveExternalSettings();
     }
 
     partial void OnSensorSlaveIdChanged(byte value)
     {
+        if (value == 0)
+        {
+            SensorSlaveId = 1;
+            return;
+        }
+
         SensorMonitor.SetConfiguration(IsTorqueSensorEnabled, value);
+        SaveExternalSettings();
+    }
+
+    partial void OnDynamometerSlaveIdChanged(byte value)
+    {
+        if (value == 0)
+        {
+            DynamometerSlaveId = 2;
+            return;
+        }
+
+        SaveExternalSettings();
+    }
+
+    partial void OnDynamometerTorqueRegisterChanged(ushort value)
+    {
+        if (value == 0)
+        {
+            DynamometerTorqueRegister = TorqueSensorRegisterParser.DefaultTorqueSetRegister;
+            return;
+        }
+
+        WriteAddress = $"0x{value:X4}";
+        SaveExternalSettings();
     }
 
     partial void OnManualTorqueValueChanged(int value)
@@ -999,6 +1074,13 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     private static bool IsTransientModbusReadError(Exception ex)
         => ex is TimeoutException or InvalidDataException or IOException;
+
+    [RelayCommand]
+    private void ClearOperationResult()
+    {
+        _operationLogLines.Clear();
+        ReadResult = string.Empty;
+    }
 
     private void AppendOperationResult(string message)
     {

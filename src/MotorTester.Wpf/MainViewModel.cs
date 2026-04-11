@@ -3,6 +3,7 @@ using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Wpf.ViewModels;
+using System.Windows;
 
 namespace MotorTester.Wpf;
 
@@ -46,7 +47,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private NodeSelectOption? _selectedNodeOption;
     [ObservableProperty] private NodeWorkspaceViewModel? _selectedWorkspace;
 
-    public string CheckStationButtonText => IsCheckStationEnabled ? "检查站号(开)" : "检查站号(关)";
+    public string CheckStationButtonText => IsCheckStationEnabled ? "取消检查" : "检查站号";
 
     public MainViewModel(
         ConnectionViewModel connection,
@@ -77,6 +78,8 @@ public partial class MainViewModel : ObservableObject
 
     private void OnNodeDiscovered(byte nodeId)
     {
+        if (nodeId == 0)
+            return;
         _workspaceManager.GetOrAdd(nodeId);
     }
 
@@ -111,7 +114,9 @@ public partial class MainViewModel : ObservableObject
             return;
 
         CanOpenDiag.SyncActiveNode(value.NodeId);
-        SelectedWorkspace = _workspaceManager.GetOrAdd(value.NodeId);
+        SelectedWorkspace = value.NodeId == 0
+            ? null
+            : _workspaceManager.GetOrAdd(value.NodeId);
     }
 
     partial void OnSelectedWorkspaceChanged(NodeWorkspaceViewModel? value)
@@ -119,6 +124,7 @@ public partial class MainViewModel : ObservableObject
         if (_lastActiveWorkspace is not null && !ReferenceEquals(_lastActiveWorkspace, value))
             _lastActiveWorkspace.TrendChart.SetUiActive(false);
 
+        value?.Modbus.ReloadFromSettings();
         value?.TrendChart.SetUiActive(true);
         _lastActiveWorkspace = value;
 
@@ -151,7 +157,9 @@ public partial class MainViewModel : ObservableObject
                 SelectedNodeOption = option;
 
             CanOpenDiag.SyncActiveNode(nodeId);
-            SelectedWorkspace = _workspaceManager.GetOrAdd(nodeId);
+            SelectedWorkspace = nodeId == 0
+                ? null
+                : _workspaceManager.GetOrAdd(nodeId);
         }
         finally
         {
@@ -178,6 +186,12 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ToggleCheckStation()
     {
+        if (!IsCheckStationEnabled && !Connection.IsConnected)
+        {
+            MessageBox.Show("请先连接CAN通信。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         IsCheckStationEnabled = !IsCheckStationEnabled;
         if (!IsCheckStationEnabled)
             return;

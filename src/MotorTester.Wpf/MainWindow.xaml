@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:MotorTester.Wpf.Views"
         xmlns:converters="clr-namespace:MotorTester.Wpf.Converters"
-        Title="电机测试软件" Height="760" Width="1200" MinHeight="620" MinWidth="960"
+        Title="电机测试软件" Height="760" Width="1150" MinHeight="620" MinWidth="960"
         Background="{StaticResource BgPage}"
         FontFamily="{StaticResource FontUI}">
     <Window.Resources>
@@ -82,9 +82,9 @@
                 <Button Content="{Binding DataContext.CheckStationButtonText, RelativeSource={RelativeSource AncestorType=Window}}"
                         Command="{Binding DataContext.ToggleCheckStationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                         Style="{StaticResource BtnSecondary}"
-                        Width="110" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        Width="81" Margin="8,0,0,0" VerticalAlignment="Center"/>
                 <TextBlock Text="节点切换" Style="{StaticResource FieldLabel}" Margin="12,0,8,0" VerticalAlignment="Center"/>
-                <ComboBox Width="180"
+                <ComboBox Width="120"
                           VerticalAlignment="Center"
                           ItemsSource="{Binding DataContext.NodeOptions, RelativeSource={RelativeSource AncestorType=Window}}"
                           SelectedItem="{Binding DataContext.SelectedNodeOption, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}">
@@ -144,7 +144,7 @@
             </StatusBar.ItemsPanel>
             <StatusBarItem DockPanel.Dock="Right" Padding="12,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="软件版本 v1.0.0" Foreground="#A8B8CC" Margin="0,0,16,0"/>
+                    <TextBlock Text="软件版本 v1.0.1" Foreground="#A8B8CC" Margin="0,0,16,0"/>
                     <TextBlock Text="{Binding SelectedWorkspace.MotorControl.FirmwareVersion, Mode=OneWay}"
                                Foreground="#A8B8CC"/>
                 </StackPanel>

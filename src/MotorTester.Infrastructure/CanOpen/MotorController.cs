@@ -19,6 +19,12 @@ public sealed class MotorController : IMotorController, IDisposable
     private const int EnableStepDelayMs = 50;       // 使能状态机步骤延迟
     private const int HomingPollingMs = 20;         // 回零轮询间隔
     private const int SdoRetryDelayMs = 500;        // SDO 重试间隔
+    private static readonly SdoRequestOptions SdoControlOptions =
+        new(Priority: SdoPriority.High, Owner: "MotorController.Control");
+    private static readonly SdoRequestOptions SdoConfigOptions =
+        new(Priority: SdoPriority.Normal, Owner: "MotorController.Config");
+    private static readonly SdoRequestOptions SdoInfoReadOptions =
+        new(Priority: SdoPriority.Low, Owner: "MotorController.InfoRead");
 
     private readonly byte _nodeId;
     private readonly ISdoClient _sdo;
@@ -71,21 +77,21 @@ public sealed class MotorController : IMotorController, IDisposable
             uint   cobId      = (uint)((tpdo switch { 1 => 0x180, 2 => 0x280, 3 => 0x380, _ => 0x480 }) + _nodeId);
 
             // 禁用 TPDO
-            if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct)) return false;
+            if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct, SdoConfigOptions)) return false;
             // 传输类型 / 禁止时间 / 事件定时器
-            if (!await WriteU8 (commIdx, 0x02, txType,  ct)) return false;
-            if (!await WriteU16(commIdx, 0x03, inhibit, ct)) return false;
-            if (!await WriteU16(commIdx, 0x05, eventMs, ct)) return false;
+            if (!await WriteU8 (commIdx, 0x02, txType,  ct, SdoConfigOptions)) return false;
+            if (!await WriteU16(commIdx, 0x03, inhibit, ct, SdoConfigOptions)) return false;
+            if (!await WriteU16(commIdx, 0x05, eventMs, ct, SdoConfigOptions)) return false;
             // 清空映射数量
-            if (!await WriteU8(mappingIdx, 0x00, 0, ct)) return false;
+            if (!await WriteU8(mappingIdx, 0x00, 0, ct, SdoConfigOptions)) return false;
             // 写入映射条目
             var entries = GetMappingEntries(tpdo);
             for (byte i = 0; i < entries.Length; i++)
-                if (!await WriteU32(mappingIdx, (byte)(i + 1), entries[i], ct)) return false;
+                if (!await WriteU32(mappingIdx, (byte)(i + 1), entries[i], ct, SdoConfigOptions)) return false;
             // 设置映射数量
-            if (!await WriteU8(mappingIdx, 0x00, (byte)entries.Length, ct)) return false;
+            if (!await WriteU8(mappingIdx, 0x00, (byte)entries.Length, ct, SdoConfigOptions)) return false;
             // 启用 TPDO
-            if (!await WriteU32(commIdx, 0x01, cobId, ct)) return false;
+            if (!await WriteU32(commIdx, 0x01, cobId, ct, SdoConfigOptions)) return false;
         }
 
         // 2. 切回 Operational，TPDO 开始发送
@@ -116,11 +122,11 @@ public sealed class MotorController : IMotorController, IDisposable
             ushort mappingIdx = Cia402ObjectDictionary.Pdo.TpdoMappingBase(tpdo);
             uint cobId = (uint)((tpdo switch { 1 => 0x180, 2 => 0x280, 3 => 0x380, _ => 0x480 }) + _nodeId);
             // 1. 禁用 TPDO
-            if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct)) return false;
+            if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct, SdoConfigOptions)) return false;
             // 2. 清除映射
-            if (!await WriteU8(mappingIdx, 0x00, 0, ct)) return false;
+            if (!await WriteU8(mappingIdx, 0x00, 0, ct, SdoConfigOptions)) return false;
             // 3. 启用 TPDO（保持禁用状态）
-            if (!await WriteU32(commIdx, 0x01, 0x80000000u, ct)) return false;
+            if (!await WriteU32(commIdx, 0x01, 0x80000000u, ct, SdoConfigOptions)) return false;
         }
 
         // 清除 4 路 RPDO
@@ -130,11 +136,11 @@ public sealed class MotorController : IMotorController, IDisposable
             ushort mappingIdx = Cia402ObjectDictionary.Pdo.RpdoMappingBase(rpdo);
             uint cobId = (uint)((rpdo switch { 1 => 0x200, 2 => 0x300, 3 => 0x400, _ => 0x500 }) + _nodeId);
             // 1. 禁用 RPDO
-            if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct)) return false;
+            if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct, SdoConfigOptions)) return false;
             // 2. 清除映射
-            if (!await WriteU8(mappingIdx, 0x00, 0, ct)) return false;
+            if (!await WriteU8(mappingIdx, 0x00, 0, ct, SdoConfigOptions)) return false;
             // 3. 启用 RPDO（保持禁用状态）
-            if (!await WriteU32(commIdx, 0x01, 0x80000000u, ct)) return false;
+            if (!await WriteU32(commIdx, 0x01, 0x80000000u, ct, SdoConfigOptions)) return false;
         }
 
         _nmt.SendCommand(NmtCommand.StartRemoteNode, _nodeId);
@@ -171,13 +177,13 @@ public sealed class MotorController : IMotorController, IDisposable
 
     public async Task<bool> SetModeAsync(Cia402Mode mode, CancellationToken ct = default)
     {
-        var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.OperationMode, [(byte)mode], ct);
+        var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.OperationMode, [(byte)mode], SdoControlOptions, ct);
         return r.Success;
     }
 
     public async Task<bool> SetVelocityAsync(int rpm, CancellationToken ct = default)
     {
-        var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.TargetVelocity, BitConverter.GetBytes(rpm), ct);
+        var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.TargetVelocity, BitConverter.GetBytes(rpm), SdoControlOptions, ct);
         if (!r.Success) return false;
         // 速度模式下必须保持控制字 0x000F（OperationEnabled），电机才会按目标速度运行
         return await WriteControlWord(0x000F, ct);
@@ -237,7 +243,7 @@ public sealed class MotorController : IMotorController, IDisposable
         for (int i = 0; i < maxIterations; i++)
         {
             await Task.Delay(HomingPollingMs, ct);
-            var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.StatusWord, ct);
+            var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.StatusWord, SdoControlOptions, ct);
             if (!r.Success || r.Data is null || r.Data.Length < 2) continue;
             ushort sw = BitConverter.ToUInt16(r.Data, 0);
             UpdateState(sw);
@@ -269,7 +275,7 @@ public sealed class MotorController : IMotorController, IDisposable
         for (int i = 0; i < 3; i++)
         {
             if (i > 0) await Task.Delay(SdoRetryDelayMs, ct);
-            var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.Vendor.FirmwareVersion, ct);
+            var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.Vendor.FirmwareVersion, SdoInfoReadOptions, ct);
             if (!r.Success || r.Data is null || r.Data.Length == 0) continue;
 
             // 按无符号整数解析，转十进制显示
@@ -286,14 +292,14 @@ public sealed class MotorController : IMotorController, IDisposable
     }
     private async Task<bool> WriteControlWord(ushort cw, CancellationToken ct)
     {
-        var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.ControlWord, BitConverter.GetBytes(cw), ct);
+        var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.ControlWord, BitConverter.GetBytes(cw), SdoControlOptions, ct);
         if (r.Success) await RefreshStatusWordAsync(ct);
         return r.Success;
     }
 
     private async Task RefreshStatusWordAsync(CancellationToken ct)
     {
-        var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.StatusWord, ct);
+        var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.StatusWord, SdoControlOptions, ct);
         if (!r.Success || r.Data is null || r.Data.Length < 2) return;
         ushort sw = BitConverter.ToUInt16(r.Data, 0);
         UpdateState(sw);
@@ -417,17 +423,17 @@ public sealed class MotorController : IMotorController, IDisposable
     private static double ElapsedMs(long startStamp, long endStamp)
         => (endStamp - startStamp) * 1000.0 / Stopwatch.Frequency;
 
-    private async Task<bool> WriteU8(ushort index, byte sub, byte value, CancellationToken ct)
-        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), [value], ct)).Success;
+    private async Task<bool> WriteU8(ushort index, byte sub, byte value, CancellationToken ct, SdoRequestOptions? options = null)
+        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), [value], options ?? SdoControlOptions, ct)).Success;
 
-    private async Task<bool> WriteU16(ushort index, byte sub, ushort value, CancellationToken ct)
-        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), ct)).Success;
+    private async Task<bool> WriteU16(ushort index, byte sub, ushort value, CancellationToken ct, SdoRequestOptions? options = null)
+        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), options ?? SdoControlOptions, ct)).Success;
 
-    private async Task<bool> WriteU32(ushort index, byte sub, uint value, CancellationToken ct)
-        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), ct)).Success;
+    private async Task<bool> WriteU32(ushort index, byte sub, uint value, CancellationToken ct, SdoRequestOptions? options = null)
+        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), options ?? SdoControlOptions, ct)).Success;
 
-    private async Task<bool> WriteI32(ushort index, byte sub, int value, CancellationToken ct)
-        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), ct)).Success;
+    private async Task<bool> WriteI32(ushort index, byte sub, int value, CancellationToken ct, SdoRequestOptions? options = null)
+        => (await _sdo.WriteAsync(_nodeId, new OdAddress(index, sub), BitConverter.GetBytes(value), options ?? SdoControlOptions, ct)).Success;
 
     public void Dispose() => _tpdoSub?.Dispose();
 }

@@ -1,7 +1,6 @@
 ﻿using MotorTester.Core.Abstractions;
 using MotorTester.Core.MultiNode;
 using MotorTester.Core.Protocols;
-using MotorTester.Core.Settings;
 
 namespace MotorTester.Core.Tests.MultiNode;
 
@@ -10,10 +9,11 @@ public class MultiNodeCoordinatorTests
     [Fact]
     public async Task StartPositionSequence_ShouldFinish_WhenControllerPublishesPosition()
     {
-        var motor = new FakeMotorController();
+        var latestPosition = new Dictionary<byte, int> { [0x01] = 0 };
+        var motor = new FakeMotorController(latestPosition, 0x01);
         var factory = new FakeMotorControllerFactory(motor);
-        var settings = new FakeSettingsService();
-        using var coordinator = new MultiNodeCoordinator(factory, settings);
+        var sdo = new FakeSdoClient(latestPosition);
+        using var coordinator = new MultiNodeCoordinator(factory, sdo);
 
         coordinator.StartPositionSequence(
             [0x01],
@@ -44,16 +44,44 @@ public class MultiNodeCoordinatorTests
         public IMotorController Create(byte nodeId) => _controller;
     }
 
-    private sealed class FakeSettingsService : ISettingsService
+    private sealed class FakeSdoClient : ISdoClient
     {
-        public AppSettings Current { get; } = new();
-        public Task SaveAsync() => Task.CompletedTask;
-        public TpdoMappingConfig LoadTpdoMapping() => new();
-        public Task SaveTpdoMappingAsync(TpdoMappingConfig config) => Task.CompletedTask;
+        private readonly Dictionary<byte, int> _positions;
+
+        public FakeSdoClient(Dictionary<byte, int> positions)
+        {
+            _positions = positions;
+        }
+
+        public Task<SdoResult> ReadAsync(byte nodeId, OdAddress address, CancellationToken ct = default)
+            => ReadAsync(nodeId, address, SdoRequestOptions.Default, ct);
+
+        public Task<SdoResult> ReadAsync(byte nodeId, OdAddress address, SdoRequestOptions options, CancellationToken ct = default)
+        {
+            if (address.Index == 0x6064 && address.SubIndex == 0 && _positions.TryGetValue(nodeId, out var value))
+                return Task.FromResult(SdoResult.Ok(BitConverter.GetBytes(value)));
+
+            return Task.FromResult(SdoResult.Fail(SdoAbortCode.ResourceNotAvailable));
+        }
+
+        public Task<SdoResult> WriteAsync(byte nodeId, OdAddress address, byte[] data, CancellationToken ct = default)
+            => Task.FromResult(SdoResult.Fail(SdoAbortCode.ResourceNotAvailable));
+
+        public Task<SdoResult> WriteAsync(byte nodeId, OdAddress address, byte[] data, SdoRequestOptions options, CancellationToken ct = default)
+            => Task.FromResult(SdoResult.Fail(SdoAbortCode.ResourceNotAvailable));
     }
 
     private sealed class FakeMotorController : IMotorController
     {
+        private readonly Dictionary<byte, int> _positions;
+        private readonly byte _nodeId;
+
+        public FakeMotorController(Dictionary<byte, int> positions, byte nodeId)
+        {
+            _positions = positions;
+            _nodeId = nodeId;
+        }
+
         public Cia402State State { get; private set; } = Cia402State.SwitchOnDisabled;
 
         public event Action<Cia402State>? StateChanged;
@@ -79,7 +107,7 @@ public class MultiNodeCoordinatorTests
         public Task<bool> SetPositionAsync(int targetPulse, CancellationToken ct = default)
         {
             SetPositionCallCount++;
-            DataUpdated?.Invoke(MotorRealtimeData.Empty with { UserPosition = targetPulse });
+            _positions[_nodeId] = targetPulse;
             return Task.FromResult(true);
         }
         public Task<bool> SetProfileVelocityAsync(int rpm, CancellationToken ct = default) => Task.FromResult(true);

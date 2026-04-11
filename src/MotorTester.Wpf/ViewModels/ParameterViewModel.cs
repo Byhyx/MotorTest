@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -257,20 +258,14 @@ public partial class ParameterViewModel : ObservableObject
         try
         {
             var sb = new StringBuilder();
-            sb.AppendLine("地址,名称,当前值,生效方式,权限,范围,默认值,单位,备注");
+            sb.AppendLine("地址,值,名称");
             foreach (var item in Items)
             {
                 var fields = new[]
                 {
-                    item.Address,
-                    item.Name,
+                    FormatAddress(item.Definition.Index, item.Definition.SubIndex),
                     item.CurrentValue,
-                    item.EffectText,
-                    item.AccessText,
-                    item.RangeText,
-                    item.DefaultText,
-                    item.Unit,
-                    item.Remark
+                    item.Name,
                 };
 
                 sb.AppendLine(string.Join(",", fields.Select(EscapeCsvField)));
@@ -327,6 +322,106 @@ public partial class ParameterViewModel : ObservableObject
         }
     }
 
+    // ── 导入参数 CSV（HJ14 模板格式）──────────────────────────
+
+    [RelayCommand]
+    private async Task ImportCsvAsync(string filePath)
+    {
+        if (IsBusy) return;
+        if (!TryAcquire(NodeTaskKind.Write, "Parameter.ImportCsv", out var writeLease))
+            return;
+
+        using var _ = writeLease;
+        IsBusy = true;
+
+        try
+        {
+            var allRows = ParseParameterCsvRows(filePath);
+            if (allRows.Count == 0)
+            {
+                StatusText = "导入失败: CSV 中没有有效参数行";
+                return;
+            }
+
+            // 导入文件允许是参数全集的子集；同地址重复时按最后一行生效。
+            var rows = allRows
+                .GroupBy(r => (r.Index, r.SubIndex))
+                .Select(g => g.Last())
+                .ToList();
+
+            ProgressMax = rows.Count;
+            Progress = 0;
+
+            var itemMap = Items
+                .GroupBy(i => (i.Definition.Index, i.Definition.SubIndex))
+                .ToDictionary(g => g.Key, g => g.First());
+            int success = 0;
+            int writeFail = 0;
+            int invalidValue = 0;
+            int notFound = 0;
+            int readOnly = 0;
+            var writeFailAddresses = new List<string>();
+            var invalidValueAddresses = new List<string>();
+            var notFoundAddresses = new List<string>();
+
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                Progress = i + 1;
+                var address = FormatAddress(row.Index, row.SubIndex);
+                StatusText = $"正在导入 {i + 1}/{rows.Count}  0x{row.Index:X4}";
+
+                if (!itemMap.TryGetValue((row.Index, row.SubIndex), out var item))
+                {
+                    notFound++;
+                    notFoundAddresses.Add(address);
+                    continue;
+                }
+
+                if (!item.CanWrite)
+                {
+                    readOnly++;
+                    continue;
+                }
+
+                if (!TryParseImportValue(row.ValueText, out var value))
+                {
+                    invalidValue++;
+                    invalidValueAddresses.Add(address);
+                    continue;
+                }
+
+                bool ok = await _service.WriteAsync(_nodeId, item.Definition, value);
+                if (!ok)
+                {
+                    writeFail++;
+                    writeFailAddresses.Add(address);
+                    continue;
+                }
+
+                item.CommitWrite(value.ToString(CultureInfo.InvariantCulture));
+                item.ReadStatus = ReadStatus.Ok;
+                success++;
+            }
+
+            StatusText = $"导入完成: 导入项 {rows.Count}，成功 {success}。"
+                + $"写入失败({writeFail})[{FormatAddressList(writeFailAddresses)}]；"
+                + $"值无效({invalidValue})[{FormatAddressList(invalidValueAddresses)}]；"
+                + $"未匹配({notFound})[{FormatAddressList(notFoundAddresses)}]；"
+                + $"只读跳过 {readOnly}。未导入的其他参数保持不变";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"导入失败: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+            Progress = 0;
+            ProgressMax = 1;
+        }
+    }
+
     // ── 导入 EDS ─────────────────────────────────────────────
 
     [RelayCommand]
@@ -362,6 +457,219 @@ public partial class ParameterViewModel : ObservableObject
         if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             return long.TryParse(s[2..], System.Globalization.NumberStyles.HexNumber, null, out value);
         return false;
+    }
+
+    private readonly record struct ParameterCsvRow(ushort Index, byte SubIndex, string ValueText);
+
+    private static List<ParameterCsvRow> ParseParameterCsvRows(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            throw new InvalidDataException("导入路径为空");
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException($"CSV 文件不存在: {filePath}");
+
+        var lines = ReadAllLinesWithEncodingFallback(filePath)
+            .Select(l => l.Trim())
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .ToList();
+
+        if (lines.Count < 2)
+            throw new InvalidDataException("CSV 至少需要表头和 1 行数据");
+
+        var header = ParseCsvLine(lines[0]).Select(NormalizeHeader).ToArray();
+        int addrCol = FindHeaderColumn(header, "地址", "address");
+        int valueCol = FindHeaderColumn(header, "值", "value");
+        if (addrCol < 0 || valueCol < 0)
+            throw new InvalidDataException("CSV 表头必须包含“地址”和“值”列");
+
+        var rows = new List<ParameterCsvRow>();
+        for (int i = 1; i < lines.Count; i++)
+        {
+            var cols = ParseCsvLine(lines[i]);
+            string addressText = GetColumn(cols, addrCol).Trim();
+            string valueText = GetColumn(cols, valueCol).Trim();
+
+            if (string.IsNullOrWhiteSpace(addressText))
+                continue;
+
+            if (!TryParseAddress(addressText, out ushort index, out byte subIndex))
+                continue;
+
+            rows.Add(new ParameterCsvRow(index, subIndex, valueText));
+        }
+
+        return rows;
+    }
+
+    private static bool TryParseImportValue(string text, out long value)
+    {
+        text = text.Trim();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            value = 0;
+            return false;
+        }
+
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return long.TryParse(text[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+
+        return long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+    }
+
+    private static bool TryParseAddress(string text, out ushort index, out byte subIndex)
+    {
+        index = 0;
+        subIndex = 0;
+
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        var normalized = text.Trim().Replace("：", ":").Replace("/", ":");
+        var parts = normalized.Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length is < 1 or > 2)
+            return false;
+
+        if (!TryParseAddressPart(parts[0], out var idx) || idx > ushort.MaxValue)
+            return false;
+
+        if (parts.Length == 2)
+        {
+            if (!TryParseAddressPart(parts[1], out var sub) || sub > byte.MaxValue)
+                return false;
+            subIndex = (byte)sub;
+        }
+
+        index = (ushort)idx;
+        return true;
+    }
+
+    private static bool TryParseAddressPart(string text, out uint value)
+    {
+        value = 0;
+        var s = text.Trim();
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return uint.TryParse(s[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+
+        // 地址字段默认按十六进制解析（兼容 HJ14 模板中的 2002/605A 写法）
+        if (uint.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value))
+            return true;
+
+        return uint.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+    }
+
+    private static int FindHeaderColumn(string[] header, params string[] aliases)
+    {
+        for (int i = 0; i < header.Length; i++)
+        {
+            if (aliases.Any(a => header[i].Equals(a, StringComparison.OrdinalIgnoreCase)))
+                return i;
+        }
+        return -1;
+    }
+
+    private static string NormalizeHeader(string text)
+        => text.Trim().TrimStart('\uFEFF', '\u200B', '\u2060', '\u0000');
+
+    private static string GetColumn(string[] cols, int index)
+        => index >= 0 && index < cols.Length ? cols[index] : "";
+
+    private static string[] ParseCsvLine(string line)
+    {
+        var fields = new List<string>();
+        var current = new StringBuilder();
+        bool inQuotes = false;
+
+        for (int i = 0; i < line.Length; i++)
+        {
+            char ch = line[i];
+            if (ch == '"')
+            {
+                if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
+                {
+                    current.Append('"');
+                    i++;
+                }
+                else
+                {
+                    inQuotes = !inQuotes;
+                }
+                continue;
+            }
+
+            if (ch == ',' && !inQuotes)
+            {
+                fields.Add(current.ToString());
+                current.Clear();
+                continue;
+            }
+
+            current.Append(ch);
+        }
+
+        fields.Add(current.ToString());
+        return fields.ToArray();
+    }
+
+    private static string[] ReadAllLinesWithEncodingFallback(string filePath)
+    {
+        var utf8Strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        var bytes = File.ReadAllBytes(filePath);
+        if (bytes.Length == 0)
+            return [];
+
+        if (TryDecode(bytes, utf8Strict, out var utf8Text))
+            return SplitLines(utf8Text);
+
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var gb18030 = Encoding.GetEncoding("GB18030");
+        if (TryDecode(bytes, gb18030, out var gbText))
+            return SplitLines(gbText);
+
+        return File.ReadAllLines(filePath, Encoding.UTF8);
+    }
+
+    private static bool TryDecode(byte[] bytes, Encoding encoding, out string text)
+    {
+        try
+        {
+            text = encoding.GetString(bytes);
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            text = string.Empty;
+            return false;
+        }
+    }
+
+    private static string[] SplitLines(string text)
+    {
+        if (text.Length > 0 && text[0] == '\uFEFF')
+            text = text[1..];
+
+        return text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+    }
+
+    private static string FormatAddress(ushort index, byte subIndex)
+        => subIndex == 0 ? $"{index:x4}" : $"{index:x4}:{subIndex:x2}";
+
+    private static string FormatAddressList(IReadOnlyList<string> addresses, int maxShow = 10)
+    {
+        if (addresses.Count == 0)
+            return "无";
+
+        var unique = addresses
+            .Where(a => !string.IsNullOrWhiteSpace(a))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (unique.Count == 0)
+            return "无";
+
+        if (unique.Count <= maxShow)
+            return string.Join("/", unique);
+
+        return $"{string.Join("/", unique.Take(maxShow))}...等{unique.Count}个";
     }
 
     private static string EscapeCsvField(string? value)

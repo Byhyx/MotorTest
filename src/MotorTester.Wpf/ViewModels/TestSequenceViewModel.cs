@@ -25,7 +25,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private readonly IMotorControllerFactory _factory;
     private readonly ISettingsService        _settings;
     private readonly IUiDispatcher           _dispatcher;
-    private readonly ISdoClient              _sdo;
+    private readonly ISdoSnapshotStore       _sdoSnapshotStore;
+    private readonly ISdoTelemetryService    _sdoTelemetryService;
     private readonly IModbusClient           _modbus;
     private readonly ITorqueSensorReader     _torqueSensorReader;
     private readonly ITorqueTelemetryCache   _torqueTelemetryCache;
@@ -50,6 +51,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _forwardMs = 2000;
     [ObservableProperty] private int _reverseMs = 2000;
     [ObservableProperty] private int _velStopMs = 500;
+    [ObservableProperty] private VelocityMotionMode _velocityMotionMode = VelocityMotionMode.Bidirectional;
+    [ObservableProperty] private int _velocityAccelMs = 200;
+    [ObservableProperty] private int _velocityDecelMs = 200;
 
     // ── 位置模式参数 ────────────────────────────────────────
     [ObservableProperty] private int _positionA = 10000;
@@ -101,11 +105,18 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _motorStateText  = "Unknown";
     [ObservableProperty] private string _motorStateColor = "#888888";
 
+    // ── 运行日志 ─────────────────────────────────────────────
+    private const int MaxRunLogLines = 600;
+    private readonly Queue<string> _runLogLines = new();
+    [ObservableProperty] private string _runLog = "";
+    [ObservableProperty] private bool _autoScrollLog = true;
+
     public TestSequenceViewModel(
         IMotorControllerFactory factory,
         ISettingsService settings,
         IUiDispatcher dispatcher,
-        ISdoClient sdo,
+        ISdoSnapshotStore sdoSnapshotStore,
+        ISdoTelemetryService sdoTelemetryService,
         IModbusClient modbus,
         ITorqueSensorReader torqueSensorReader,
         ITorqueTelemetryCache torqueTelemetryCache,
@@ -116,7 +127,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _factory    = factory;
         _settings   = settings;
         _dispatcher = dispatcher;
-        _sdo        = sdo;
+        _sdoSnapshotStore = sdoSnapshotStore;
+        _sdoTelemetryService = sdoTelemetryService;
         _modbus     = modbus;
         _torqueSensorReader = torqueSensorReader;
         _torqueTelemetryCache = torqueTelemetryCache;
@@ -131,6 +143,12 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
     /// <summary>供 XAML 绑定 Modbus 开关</summary>
     public ModbusViewModel ModbusVm => _modbusVm;
+    public bool IsVelocityBidirectional => VelocityMotionMode == VelocityMotionMode.Bidirectional;
+
+    partial void OnVelocityMotionModeChanged(VelocityMotionMode value)
+    {
+        OnPropertyChanged(nameof(IsVelocityBidirectional));
+    }
 
     private void LoadSettings()
     {
@@ -141,6 +159,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         ForwardMs          = s.ForwardMs;
         ReverseMs          = s.ReverseMs;
         VelStopMs          = s.VelStopMs;
+        VelocityMotionMode = s.VelocityMotionMode;
+        VelocityAccelMs    = s.VelocityAccelMs;
+        VelocityDecelMs    = s.VelocityDecelMs;
         PositionA          = s.PositionA;
         PositionB          = s.PositionB;
         PositionWindow     = s.PositionWindow;
@@ -274,6 +295,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
         try
         {
+            ClearRunLog();
+            AutoScrollLog = true;
+            AppendRunLog("准备启动耐久测试...");
             SaveSettings();
 
             var config = new TestConfig
@@ -283,6 +307,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 ForwardMs         = ForwardMs,
                 ReverseMs         = ReverseMs,
                 VelStopMs         = VelStopMs,
+                VelocityMotionMode = VelocityMotionMode,
+                VelocityAccelMs   = VelocityAccelMs,
+                VelocityDecelMs   = VelocityDecelMs,
                 PositionA         = PositionA,
                 PositionB         = PositionB,
                 PositionWindow    = PositionWindow,
@@ -306,7 +333,6 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 ModbusEnabled     = _modbusVm.IsModbusEnabled,
                 ModbusSlaveId     = _modbusVm.DynamometerSlaveId,
                 LoadSteps         = _modbusVm.IsDynamometerEnabled ? [.. _modbusVm.LoadSteps] : [],
-                ModbusRecordRegisters = _modbusVm.IsModbusEnabled ? _modbusVm.GetRecordRegisters() : [],
                 DynamometerEnabled = _modbusVm.IsDynamometerEnabled,
                 SensorEnabled = _modbusVm.IsTorqueSensorEnabled,
                 DynamometerSlaveId = _modbusVm.DynamometerSlaveId,
@@ -320,12 +346,14 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             _engine = new TestSequenceEngine(
                 _motor,
                 _timings,
-                _sdo,
+                _sdoSnapshotStore,
+                _sdoTelemetryService,
                 _modbusVm.IsModbusEnabled ? _modbus : null,
                 _modbusVm.IsTorqueSensorEnabled ? _torqueTelemetryCache : null,
                 _modbusVm.IsTorqueSensorEnabled ? _torqueSensorReader : null);
             _engine.StateChanged += OnEngineStateChanged;
             _engine.ThresholdExceeded += OnThresholdExceeded;
+            _engine.LogMessage += OnEngineLog;
             _engine.Start(config);
 
             IsRunning = true;
@@ -339,6 +367,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         }
         catch
         {
+            AppendRunLog("启动失败。");
             _modbusVm.SetTestRunning(false);
             ReleaseWriteLease();
             throw;
@@ -355,6 +384,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanStop))]
     private void StopTest()
     {
+        AppendRunLog("收到停止请求。");
         if (_engine is null)
         {
             ReleaseWriteLease();
@@ -402,6 +432,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                     StateText    = "空闲";
                     PhaseProgress = 0;
                     ProgressText  = "";
+                    AppendRunLog("测试流程已结束。");
                     IsRunning    = false;
                     _modbusVm.SetTestRunning(false);
                     ReleaseWriteLease();
@@ -420,9 +451,13 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         {
             HasAlarm = true;
             AlarmText = $"⚠️ {alarm.Message}";
+            AppendRunLog($"阈值超限：{alarm.Message}");
             MessageBox.Show($"{alarm.Message}\n测试流程已停止。", "阈值报警", MessageBoxButton.OK, MessageBoxImage.Warning);
         });
     }
+
+    private void OnEngineLog(string message)
+        => _dispatcher.Invoke(() => AppendRunLog(message));
 
     // ── 辅助 ─────────────────────────────────────────────────
 
@@ -504,6 +539,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         ForwardMs            = ForwardMs,
         ReverseMs            = ReverseMs,
         VelStopMs            = VelStopMs,
+        VelocityMotionMode   = VelocityMotionMode,
+        VelocityAccelMs      = VelocityAccelMs,
+        VelocityDecelMs      = VelocityDecelMs,
         PositionA            = PositionA,
         PositionB            = PositionB,
         PositionWindow       = PositionWindow,
@@ -524,7 +562,6 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         RecordFields         = GetSelectedRecordFields(),
         ModbusEnabled        = _modbusVm.IsModbusEnabled,
         ModbusSlaveId        = _modbusVm.DynamometerSlaveId,
-        ModbusRecordRegisters = [.. _modbusVm.GetRecordRegisters()],
         LoadSteps            = _modbusVm.IsDynamometerEnabled ? [.. _modbusVm.LoadSteps] : [],
         DynamometerEnabled   = _modbusVm.IsDynamometerEnabled,
         SensorEnabled        = _modbusVm.IsTorqueSensorEnabled,
@@ -542,6 +579,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         ForwardMs            = p.ForwardMs;
         ReverseMs            = p.ReverseMs;
         VelStopMs            = p.VelStopMs;
+        VelocityMotionMode   = p.VelocityMotionMode;
+        VelocityAccelMs      = p.VelocityAccelMs;
+        VelocityDecelMs      = p.VelocityDecelMs;
         PositionA            = p.PositionA;
         PositionB            = p.PositionB;
         PositionWindow       = p.PositionWindow;
@@ -571,6 +611,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         s.ForwardMs           = ForwardMs;
         s.ReverseMs           = ReverseMs;
         s.VelStopMs           = VelStopMs;
+        s.VelocityMotionMode  = VelocityMotionMode;
+        s.VelocityAccelMs     = VelocityAccelMs;
+        s.VelocityDecelMs     = VelocityDecelMs;
         s.PositionA           = PositionA;
         s.PositionB           = PositionB;
         s.PositionWindow      = PositionWindow;
@@ -626,9 +669,33 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         if (_engine is null) return;
         _engine.StateChanged -= OnEngineStateChanged;
         _engine.ThresholdExceeded -= OnThresholdExceeded;
+        _engine.LogMessage -= OnEngineLog;
         _engine.Dispose();
         _engine = null;
         ReleaseWriteLease();
+    }
+
+    private void AppendRunLog(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return;
+
+        var line = message;
+        if (line.Length < 8 || line[2] != ':' || line[5] != ':')
+            line = $"{DateTime.Now:HH:mm:ss.fff}  {line}";
+
+        _runLogLines.Enqueue(line);
+        while (_runLogLines.Count > MaxRunLogLines)
+            _runLogLines.Dequeue();
+
+        RunLog = string.Join(Environment.NewLine, _runLogLines);
+    }
+
+    [RelayCommand]
+    private void ClearRunLog()
+    {
+        _runLogLines.Clear();
+        RunLog = string.Empty;
     }
 
     private bool TryAcquireWrite(string owner, out IDisposable lease)

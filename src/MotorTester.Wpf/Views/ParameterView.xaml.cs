@@ -38,6 +38,17 @@ public partial class ParameterView : UserControl
             Vm?.ImportEdsCommand.Execute(dlg.FileName);
     }
 
+    private void ImportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "导入参数 CSV（HJ14 格式）",
+            Filter = "CSV 文件|*.csv|所有文件|*.*"
+        };
+        if (dlg.ShowDialog() == true)
+            Vm?.ImportCsvCommand.Execute(dlg.FileName);
+    }
+
     private void PdoConfig_Click(object sender, RoutedEventArgs e)
     {
         Vm?.OpenPdoConfigCommand.Execute(null);

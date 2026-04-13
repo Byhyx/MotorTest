@@ -10,82 +10,164 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0">
-            <!-- CAN 设置 -->
-            <GroupBox Header="CAN 通信" Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="80"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="80"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <!-- CAN 设置 -->
+                <GroupBox Header="CAN 通信" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="80"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="80"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="设备" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                    <ComboBox Grid.Row="0" Grid.Column="1" SelectedIndex="{Binding DeviceIndex}" Margin="0,4">
-                        <ComboBoxItem Content="0"/>
-                        <ComboBoxItem Content="1"/>
-                    </ComboBox>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="设备" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <ComboBox Grid.Row="0" Grid.Column="1" SelectedIndex="{Binding DeviceIndex}" Margin="0,4">
+                            <ComboBoxItem Content="0"/>
+                            <ComboBoxItem Content="1"/>
+                        </ComboBox>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="通道" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                    <ComboBox Grid.Row="1" Grid.Column="1" SelectedIndex="{Binding Channel}" Margin="0,4">
-                        <ComboBoxItem Content="CH0"/>
-                        <ComboBoxItem Content="CH1"/>
-                    </ComboBox>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="通道" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <ComboBox Grid.Row="1" Grid.Column="1" SelectedIndex="{Binding Channel}" Margin="0,4">
+                            <ComboBoxItem Content="CH0"/>
+                            <ComboBoxItem Content="CH1"/>
+                        </ComboBox>
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="波特率" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                    <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding BaudRates}"
-                              SelectedItem="{Binding SelectedBaudRate}" Margin="0,4"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="波特率" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding BaudRates}"
+                                  SelectedItem="{Binding SelectedBaudRate}" Margin="0,4"/>
 
-                    <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Content="连接" Command="{Binding ConnectCommand}"
-                                Style="{StaticResource BtnSuccess}" Width="80" Margin="0,0,8,0"/>
-                        <Button Content="断开" Command="{Binding DisconnectCommand}"
-                                Style="{StaticResource BtnDanger}" Width="80"/>
-                    </StackPanel>
-                </Grid>
-            </GroupBox>
+                        <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="连接" Command="{Binding ConnectCommand}"
+                                    Style="{StaticResource BtnSuccess}" Width="80" Margin="0,0,8,0"/>
+                            <Button Content="断开" Command="{Binding DisconnectCommand}"
+                                    Style="{StaticResource BtnDanger}" Width="80"/>
+                        </StackPanel>
+                    </Grid>
+                </GroupBox>
 
-            <!-- Modbus 设置 -->
-            <GroupBox Header="Modbus 通信">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="80"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="80"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                <!-- Modbus 设置 -->
+                <GroupBox Header="Modbus 通信" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="80"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="80"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="串口" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                    <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding AvailablePorts}"
-                              SelectedItem="{Binding ModbusPortName}"
-                              IsEditable="True"
-                              Text="{Binding ModbusPortName, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
-                    <Button Grid.Row="0" Grid.Column="2" Content="刷新" Command="{Binding RefreshPortsCommand}"
-                            Style="{StaticResource BtnGhost}" Margin="4,4,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="串口" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding AvailablePorts}"
+                                  SelectedItem="{Binding ModbusPortName}"
+                                  IsEditable="True"
+                                  Text="{Binding ModbusPortName, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
+                        <Button Grid.Row="0" Grid.Column="2" Content="刷新" Command="{Binding RefreshPortsCommand}"
+                                Style="{StaticResource BtnGhost}" Margin="4,4,0,4"/>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="波特率" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                    <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding ModbusBaudRates}"
-                              SelectedItem="{Binding ModbusBaudRate}" Margin="0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="波特率" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                        <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding ModbusBaudRates}"
+                                  SelectedItem="{Binding ModbusBaudRate}" Margin="0,4"/>
 
-                    <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Content="连接" Command="{Binding ModbusConnectCommand}"
-                                Style="{StaticResource BtnSuccess}" Width="80" Margin="0,0,8,0"/>
-                        <Button Content="断开" Command="{Binding ModbusDisconnectCommand}"
-                                Style="{StaticResource BtnDanger}" Width="80"/>
-                    </StackPanel>
-                </Grid>
-            </GroupBox>
-        </StackPanel>
+                        <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="连接" Command="{Binding ModbusConnectCommand}"
+                                    Style="{StaticResource BtnSuccess}" Width="80" Margin="0,0,8,0"/>
+                            <Button Content="断开" Command="{Binding ModbusDisconnectCommand}"
+                                    Style="{StaticResource BtnDanger}" Width="80"/>
+                        </StackPanel>
+                    </Grid>
+                </GroupBox>
+
+                <!-- 手动寄存器读写（来自当前选中节点） -->
+                <GroupBox Header="手动寄存器读写"
+                          DataContext="{Binding Owner.DataContext.SelectedWorkspace.Modbus, RelativeSource={RelativeSource AncestorType=Window}}">
+                    <Grid Margin="8,6,8,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SlaveId, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="读地址" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReadAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="读数量" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReadCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+
+                        <Button Grid.Row="3" Grid.Column="1"
+                                Content="读取 (FC03)"
+                                Command="{Binding ReadRegistersCommand}"
+                                Style="{StaticResource BtnSecondary}"
+                                HorizontalAlignment="Left"
+                                Margin="0,6,0,8"/>
+
+                        <Grid Grid.Row="4" Grid.Column="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding WriteAddress, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,0,6,0"/>
+                            <TextBox Grid.Column="1"
+                                     Text="{Binding WriteValue, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,0,6,0"/>
+                            <Button Grid.Column="2"
+                                    Content="写入 (FC06)"
+                                    Command="{Binding WriteRegisterCommand}"
+                                    Style="{StaticResource BtnSecondary}"/>
+                        </Grid>
+
+                        <Grid Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,8,0,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Orientation="Horizontal">
+                                <TextBlock Text="操作结果" VerticalAlignment="Center"/>
+                                <Button Content="清空"
+                                        Command="{Binding ClearOperationResultCommand}"
+                                        Style="{StaticResource BtnGhost}"
+                                        Margin="8,0,0,0"
+                                        Padding="8,2"/>
+                            </StackPanel>
+                            <TextBox Grid.Row="1"
+                                     Margin="0,6,0,0"
+                                     Text="{Binding ReadResult, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     TextWrapping="Wrap"
+                                     AcceptsReturn="True"
+                                     VerticalScrollBarVisibility="Auto"
+                                     MinHeight="120"
+                                     Background="{StaticResource BgInputDisabled}"
+                                     BorderThickness="0"
+                                     FontFamily="{StaticResource FontMono}"
+                                     FontSize="11"/>
+                        </Grid>
+                    </Grid>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
 
         <!-- 底部按钮 -->
         <Button Grid.Row="1" Content="关闭" Click="Close_Click"

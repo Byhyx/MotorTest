@@ -226,56 +226,6 @@
                         </Grid>
                     </GroupBox>
 
-                    <GroupBox Header="手动寄存器读写" Margin="0,0,0,8">
-                        <Grid Margin="8,6,8,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="110"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SlaveId, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
-
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="读地址" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReadAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="读数量" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReadCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
-
-                            <Button Grid.Row="3" Grid.Column="1"
-                                    Content="读取 (FC03)"
-                                    Command="{Binding ReadRegistersCommand}"
-                                    Style="{StaticResource BtnSecondary}"
-                                    HorizontalAlignment="Left"
-                                    Margin="0,6,0,8"/>
-
-                            <Grid Grid.Row="4" Grid.Column="1">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0"
-                                         Text="{Binding WriteAddress, UpdateSourceTrigger=PropertyChanged}"
-                                         Margin="0,0,6,0"/>
-                                <TextBox Grid.Column="1"
-                                         Text="{Binding WriteValue, UpdateSourceTrigger=PropertyChanged}"
-                                         Margin="0,0,6,0"/>
-                                <Button Grid.Column="2"
-                                        Content="写入 (FC06)"
-                                        Command="{Binding WriteRegisterCommand}"
-                                        Style="{StaticResource BtnSecondary}"/>
-                            </Grid>
-                        </Grid>
-                    </GroupBox>
-
                     <GroupBox>
                         <GroupBox.Header>
                             <StackPanel Orientation="Horizontal">

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Buffers.Binary;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
 
@@ -54,7 +55,8 @@ public sealed class MotorController : IMotorController, IDisposable
 
         _tpdoSub = _router.Subscribe(
             f => f.Id == 0x180u + nodeId || f.Id == 0x280u + nodeId
-              || f.Id == 0x380u + nodeId || f.Id == 0x480u + nodeId,
+              || f.Id == 0x380u + nodeId || f.Id == 0x480u + nodeId
+              || f.Id == 0x080u + nodeId,
             OnTpdo);
     }
 
@@ -399,6 +401,21 @@ public sealed class MotorController : IMotorController, IDisposable
                 _state = newState;
                 StateChanged?.Invoke(newState);
             }
+        }
+        else if (id == 0x080u + _nodeId && d.Length >= 4)
+        {
+            // EMCY 报文：按设备约定提取最后 4 字节，内容与 0x300A 一致。
+            var emcyAlarmCode = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(d.Length - 4, 4));
+            lock (_dataLock)
+            {
+                data = _lastData with
+                {
+                    AlarmCode = emcyAlarmCode,
+                    Timestamp = GetMonotonicNowUtc()
+                };
+                _lastData = data;
+            }
+            DataUpdated?.Invoke(data);
         }
     }
 

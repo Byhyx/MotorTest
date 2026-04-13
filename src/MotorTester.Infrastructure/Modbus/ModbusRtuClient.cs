@@ -1,21 +1,31 @@
 using System.IO.Ports;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Configuration;
 
 namespace MotorTester.Infrastructure.Modbus;
 
 /// <summary>
 /// Modbus RTU 客户端实现（手写帧，无第三方依赖）
-/// 支持 FC03 / FC04 / FC06 / FC10，支持优先级队列
+/// 支持 FC01 / FC02 / FC03 / FC04 / FC05 / FC06 / FC0F / FC10，支持优先级队列
 /// </summary>
 public sealed class ModbusRtuClient : IModbusClient, IDisposable
 {
     private SerialPort? _port;
-    private readonly ModbusRequestQueue _queue = new();
+    private readonly ModbusRequestQueue _queue;
     private ModbusConnectionStatus _status = ModbusConnectionStatus.Disconnected;
+    private long _modbusRxCount;
+    private long _modbusTxCount;
 
     public ModbusConnectionStatus Status => _status;
     public ModbusConfig? CurrentConfig { get; private set; }
+    public ModbusTrafficStats TrafficStats => new(_modbusRxCount, _modbusTxCount);
     public event Action<ModbusConnectionStatus>? StatusChanged;
+    public event Action<ModbusTrafficStats>? TrafficStatsChanged;
+
+    public ModbusRtuClient(ProtocolTimings timings)
+    {
+        _queue = new ModbusRequestQueue(timings.ModbusWriteBurstBeforeRead);
+    }
 
     // ── 连接管理 ─────────────────────────────────────────────────────────────
 
@@ -43,6 +53,7 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
         };
         _port.Open();
         CurrentConfig = config;
+        ResetTrafficStats();
         SetStatus(ModbusConnectionStatus.Connected);
     }
 
@@ -53,6 +64,7 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
         _port?.Dispose();
         _port = null;
         CurrentConfig = null;
+        ResetTrafficStats();
         SetStatus(ModbusConnectionStatus.Disconnected);
     }
 
@@ -63,6 +75,12 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
 
     public Task<ushort[]> ReadInputRegistersAsync(byte slaveId, ushort startAddress, ushort count, ModbusPriority priority, CancellationToken ct)
         => ReadRegistersAsync(0x04, slaveId, startAddress, count, priority, ct);
+
+    public Task<bool[]> ReadCoilsAsync(byte slaveId, ushort startAddress, ushort count, ModbusPriority priority, CancellationToken ct)
+        => ReadBitsAsync(0x01, slaveId, startAddress, count, priority, ct);
+
+    public Task<bool[]> ReadDiscreteInputsAsync(byte slaveId, ushort startAddress, ushort count, ModbusPriority priority, CancellationToken ct)
+        => ReadBitsAsync(0x02, slaveId, startAddress, count, priority, ct);
 
     public async Task WriteRegisterAsync(byte slaveId, ushort address, ushort value, ModbusPriority priority, CancellationToken ct)
     {
@@ -76,7 +94,26 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
         req[5] = (byte)(value & 0xFF);
         AppendCrc(req, 6);
 
-        using (await _queue.EnqueueAsync(priority, ct))
+        using (await _queue.EnqueueAsync(priority, isWrite: true, ct))
+        {
+            var resp = await SendReceiveAsync(req, 8, ct);
+            ValidateEcho(req, resp, 8);
+        }
+    }
+
+    public async Task WriteCoilAsync(byte slaveId, ushort address, bool value, ModbusPriority priority, CancellationToken ct)
+    {
+        // FC05: 写单个线圈
+        var req = new byte[8];
+        req[0] = slaveId;
+        req[1] = 0x05;
+        req[2] = (byte)(address >> 8);
+        req[3] = (byte)(address & 0xFF);
+        req[4] = value ? (byte)0xFF : (byte)0x00;
+        req[5] = 0x00;
+        AppendCrc(req, 6);
+
+        using (await _queue.EnqueueAsync(priority, isWrite: true, ct))
         {
             var resp = await SendReceiveAsync(req, 8, ct);
             ValidateEcho(req, resp, 8);
@@ -102,19 +139,47 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
         }
         AppendCrc(req, req.Length - 2);
 
-        using (await _queue.EnqueueAsync(priority, ct))
+        using (await _queue.EnqueueAsync(priority, isWrite: true, ct))
         {
-            await SendReceiveAsync(req, 8, ct);
+            var resp = await SendReceiveAsync(req, 8, ct);
+            ValidateWriteAddressCountResponse(resp, slaveId, 0x10, startAddress, (ushort)values.Length);
+        }
+    }
+
+    public async Task WriteCoilsAsync(byte slaveId, ushort startAddress, bool[] values, ModbusPriority priority, CancellationToken ct)
+    {
+        // FC15: 写多个线圈
+        int byteCount = (values.Length + 7) / 8;
+        var req = new byte[9 + byteCount];
+        req[0] = slaveId;
+        req[1] = 0x0F;
+        req[2] = (byte)(startAddress >> 8);
+        req[3] = (byte)(startAddress & 0xFF);
+        req[4] = (byte)(values.Length >> 8);
+        req[5] = (byte)(values.Length & 0xFF);
+        req[6] = (byte)byteCount;
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (values[i])
+                req[7 + (i / 8)] |= (byte)(1 << (i % 8));
+        }
+        AppendCrc(req, req.Length - 2);
+
+        using (await _queue.EnqueueAsync(priority, isWrite: true, ct))
+        {
+            var resp = await SendReceiveAsync(req, 8, ct);
+            ValidateWriteAddressCountResponse(resp, slaveId, 0x0F, startAddress, (ushort)values.Length);
         }
     }
 
     public async Task SendRawAsync(byte[] data, CancellationToken ct = default)
     {
         EnsureConnected();
-        using (await _queue.EnqueueAsync(ModbusPriority.Normal, ct))
+        using (await _queue.EnqueueAsync(ModbusPriority.Normal, isWrite: true, ct))
         {
             _port!.DiscardInBuffer();
             _port.Write(data, 0, data.Length);
+            OnTxFrameSent();
         }
     }
 
@@ -133,10 +198,12 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
 
         int expectedLen = 5 + count * 2;
 
-        using (await _queue.EnqueueAsync(priority, ct))
+        using (await _queue.EnqueueAsync(priority, isWrite: false, ct))
         {
             var resp = await SendReceiveAsync(req, expectedLen, ct);
             ValidateResponse(resp, slaveId, fc, expectedLen);
+            if (resp[2] != count * 2)
+                throw new InvalidDataException($"响应字节数不匹配：期望 {count * 2}，收到 {resp[2]}");
 
             var result = new ushort[count];
             for (int i = 0; i < count; i++)
@@ -145,11 +212,40 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
         }
     }
 
+    private async Task<bool[]> ReadBitsAsync(byte fc, byte slaveId, ushort startAddress, ushort count, ModbusPriority priority, CancellationToken ct)
+    {
+        var req = new byte[8];
+        req[0] = slaveId;
+        req[1] = fc;
+        req[2] = (byte)(startAddress >> 8);
+        req[3] = (byte)(startAddress & 0xFF);
+        req[4] = (byte)(count >> 8);
+        req[5] = (byte)(count & 0xFF);
+        AppendCrc(req, 6);
+
+        int byteCount = (count + 7) / 8;
+        int expectedLen = 5 + byteCount;
+
+        using (await _queue.EnqueueAsync(priority, isWrite: false, ct))
+        {
+            var resp = await SendReceiveAsync(req, expectedLen, ct);
+            ValidateResponse(resp, slaveId, fc, expectedLen);
+            if (resp[2] != byteCount)
+                throw new InvalidDataException($"响应字节数不匹配：期望 {byteCount}，收到 {resp[2]}");
+
+            var bits = new bool[count];
+            for (int i = 0; i < count; i++)
+                bits[i] = (resp[3 + (i / 8)] & (1 << (i % 8))) != 0;
+            return bits;
+        }
+    }
+
     private async Task<byte[]> SendReceiveAsync(byte[] request, int expectedLen, CancellationToken ct)
     {
         EnsureConnected();
         _port!.DiscardInBuffer();
         _port.Write(request, 0, request.Length);
+        OnTxFrameSent();
 
         var buffer = new byte[expectedLen];
         int received = 0;
@@ -167,6 +263,7 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
         }
 
         ValidateCrc(buffer, expectedLen);
+        OnRxFrameReceived();
         return buffer;
     }
 
@@ -184,13 +281,27 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
             throw new InvalidDataException($"Modbus 异常响应，错误码 0x{resp[2]:X2}");
         if (resp[1] != fc)
             throw new InvalidDataException($"功能码不匹配：期望 0x{fc:X2}，收到 0x{resp[1]:X2}");
+        if (resp.Length != expectedLen)
+            throw new InvalidDataException($"响应长度不匹配：期望 {expectedLen}，收到 {resp.Length}");
     }
 
     private static void ValidateEcho(byte[] req, byte[] resp, int len)
     {
         for (int i = 0; i < len; i++)
             if (req[i] != resp[i])
-                throw new InvalidDataException("FC06 响应与请求不一致");
+                throw new InvalidDataException("写单响应与请求不一致");
+    }
+
+    private static void ValidateWriteAddressCountResponse(byte[] resp, byte slaveId, byte fc, ushort startAddress, ushort count)
+    {
+        ValidateResponse(resp, slaveId, fc, 8);
+        var echoedStart = (ushort)((resp[2] << 8) | resp[3]);
+        var echoedCount = (ushort)((resp[4] << 8) | resp[5]);
+        if (echoedStart != startAddress || echoedCount != count)
+        {
+            throw new InvalidDataException(
+                $"写入响应地址/数量不一致：期望 start=0x{startAddress:X4}, count={count}；收到 start=0x{echoedStart:X4}, count={echoedCount}");
+        }
     }
 
     // ── CRC16 ────────────────────────────────────────────────────────────────
@@ -226,6 +337,25 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
     {
         _status = s;
         StatusChanged?.Invoke(s);
+    }
+
+    private void ResetTrafficStats()
+    {
+        Interlocked.Exchange(ref _modbusRxCount, 0);
+        Interlocked.Exchange(ref _modbusTxCount, 0);
+        TrafficStatsChanged?.Invoke(TrafficStats);
+    }
+
+    private void OnTxFrameSent()
+    {
+        Interlocked.Increment(ref _modbusTxCount);
+        TrafficStatsChanged?.Invoke(TrafficStats);
+    }
+
+    private void OnRxFrameReceived()
+    {
+        Interlocked.Increment(ref _modbusRxCount);
+        TrafficStatsChanged?.Invoke(TrafficStats);
     }
 
     public void Dispose() => Disconnect();

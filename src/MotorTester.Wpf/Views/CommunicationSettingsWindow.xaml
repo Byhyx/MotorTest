@@ -87,9 +87,8 @@
                     </Grid>
                 </GroupBox>
 
-                <!-- 手动寄存器读写（来自当前选中节点） -->
-                <GroupBox Header="手动寄存器读写"
-                          DataContext="{Binding Owner.DataContext.SelectedWorkspace.Modbus, RelativeSource={RelativeSource AncestorType=Window}}">
+                <!-- 手动 Modbus 读写 -->
+                <GroupBox Header="手动 Modbus 读写">
                     <Grid Margin="8,6,8,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110"/>
@@ -102,43 +101,47 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SlaveId, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="功能码" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                        <ComboBox Grid.Row="0" Grid.Column="1"
+                                  ItemsSource="{Binding ManualModbusFunctionOptions}"
+                                  SelectedItem="{Binding SelectedManualModbusFunction, Mode=TwoWay}"
+                                  DisplayMemberPath="Display"
+                                  Margin="0,4,0,4"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="读地址" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReadAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="从站号" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ManualModbusSlaveId, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="读数量" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReadCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="起始地址" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ManualModbusStartAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
 
-                        <Button Grid.Row="3" Grid.Column="1"
-                                Content="读取 (FC03)"
-                                Command="{Binding ReadRegistersCommand}"
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="数量" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ManualModbusQuantity, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="值" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                        <TextBox Grid.Row="4" Grid.Column="1"
+                                 Text="{Binding ManualModbusValue, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,4,0,4"
+                                 ToolTip="单写：填一个值。多写：按空格/逗号分隔，如 1,0,1 或 10,0x20,30"/>
+
+                        <Button Grid.Row="5" Grid.Column="1"
+                                Content="执行"
+                                Command="{Binding ExecuteManualModbusCommand}"
                                 Style="{StaticResource BtnSecondary}"
                                 HorizontalAlignment="Left"
                                 Margin="0,6,0,8"/>
 
-                        <Grid Grid.Row="4" Grid.Column="1">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0"
-                                     Text="{Binding WriteAddress, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,0,6,0"/>
-                            <TextBox Grid.Column="1"
-                                     Text="{Binding WriteValue, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,0,6,0"/>
-                            <Button Grid.Column="2"
-                                    Content="写入 (FC06)"
-                                    Command="{Binding WriteRegisterCommand}"
-                                    Style="{StaticResource BtnSecondary}"/>
-                        </Grid>
+                        <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2"
+                                   Text="{Binding ManualModbusHint}"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,4"/>
 
-                        <Grid Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,8,0,0">
+                        <Grid Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,8,0,0">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -146,14 +149,14 @@
                             <StackPanel Grid.Row="0" Orientation="Horizontal">
                                 <TextBlock Text="操作结果" VerticalAlignment="Center"/>
                                 <Button Content="清空"
-                                        Command="{Binding ClearOperationResultCommand}"
+                                        Command="{Binding ClearManualModbusResultCommand}"
                                         Style="{StaticResource BtnGhost}"
                                         Margin="8,0,0,0"
                                         Padding="8,2"/>
                             </StackPanel>
                             <TextBox Grid.Row="1"
                                      Margin="0,6,0,0"
-                                     Text="{Binding ReadResult, Mode=OneWay}"
+                                     Text="{Binding ManualModbusResult, Mode=OneWay}"
                                      IsReadOnly="True"
                                      TextWrapping="Wrap"
                                      AcceptsReturn="True"

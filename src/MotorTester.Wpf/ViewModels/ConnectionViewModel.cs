@@ -1,4 +1,6 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -8,13 +10,29 @@ using MotorTester.Wpf.Services;
 
 namespace MotorTester.Wpf.ViewModels;
 
+public sealed class ManualModbusFunctionOption
+{
+    public byte FunctionCode { get; }
+    public string Name { get; }
+    public string Display => $"FC{FunctionCode:X2} {Name}";
+
+    public ManualModbusFunctionOption(byte functionCode, string name)
+    {
+        FunctionCode = functionCode;
+        Name = name;
+    }
+}
+
 public partial class ConnectionViewModel : ObservableObject
 {
+    private const int MaxManualLogLines = 300;
+
     private readonly ICanBus _canBus;
     private readonly IModbusClient _modbus;
     private readonly CommunicationConnectService _connectService;
     private readonly IUiDispatcher _dispatcher;
     private readonly ILogger<ConnectionViewModel> _logger;
+    private readonly Queue<string> _manualOperationLines = new();
 
     [ObservableProperty] private uint _deviceIndex;
     [ObservableProperty] private uint _channel;
@@ -26,10 +44,31 @@ public partial class ConnectionViewModel : ObservableObject
     [ObservableProperty] private int _modbusBaudRate = 9600;
     [ObservableProperty] private bool _isModbusConnected;
     [ObservableProperty] private string _modbusStatusText = "Disconnected";
+    [ObservableProperty] private long _modbusRxCount;
+    [ObservableProperty] private long _modbusTxCount;
+
+    [ObservableProperty] private ManualModbusFunctionOption? _selectedManualModbusFunction;
+    [ObservableProperty] private string _manualModbusSlaveId = "1";
+    [ObservableProperty] private string _manualModbusStartAddress = "0x0000";
+    [ObservableProperty] private string _manualModbusQuantity = "1";
+    [ObservableProperty] private string _manualModbusValue = "";
+    [ObservableProperty] private string _manualModbusResult = "";
+    [ObservableProperty] private string _manualModbusHint = "";
 
     public BaudRate[] BaudRates { get; } = Enum.GetValues<BaudRate>();
     public int[] ModbusBaudRates { get; } = [9600, 19200, 38400, 57600, 115200];
     public ObservableCollection<string> AvailablePorts { get; } = [];
+    public IReadOnlyList<ManualModbusFunctionOption> ManualModbusFunctionOptions { get; } = new List<ManualModbusFunctionOption>
+    {
+        new(0x01, "读线圈"),
+        new(0x02, "读离散输入"),
+        new(0x03, "读保持寄存器"),
+        new(0x04, "读输入寄存器"),
+        new(0x05, "写单线圈"),
+        new(0x06, "写单寄存器"),
+        new(0x0F, "写多线圈"),
+        new(0x10, "写多寄存器")
+    };
 
     public ConnectionViewModel(
         ICanBus canBus,
@@ -53,7 +92,16 @@ public partial class ConnectionViewModel : ObservableObject
 
         _canBus.StatusChanged += OnStatusChanged;
         _modbus.StatusChanged += OnModbusStatusChanged;
+        _modbus.TrafficStatsChanged += OnModbusTrafficStatsChanged;
+
         RefreshPorts();
+        var initialStats = _modbus.TrafficStats;
+        ModbusRxCount = initialStats.RxCount;
+        ModbusTxCount = initialStats.TxCount;
+
+        SelectedManualModbusFunction = ManualModbusFunctionOptions.FirstOrDefault(x => x.FunctionCode == 0x03);
+        UpdateManualModbusHint();
+        OnModbusStatusChanged(_modbus.Status);
     }
 
     [RelayCommand(CanExecute = nameof(CanConnect))]
@@ -134,6 +182,101 @@ public partial class ConnectionViewModel : ObservableObject
         FirmwareUpdateRequested?.Invoke();
     }
 
+    [RelayCommand(CanExecute = nameof(CanExecuteManualModbus))]
+    private async Task ExecuteManualModbusAsync()
+    {
+        try
+        {
+            if (SelectedManualModbusFunction is null)
+                throw new InvalidOperationException("请先选择功能码。");
+
+            var functionCode = SelectedManualModbusFunction.FunctionCode;
+            var slaveId = ParseByte(ManualModbusSlaveId, "从站号");
+            var startAddress = ParseUshort(ManualModbusStartAddress, "起始地址");
+
+            switch (functionCode)
+            {
+                case 0x01:
+                {
+                    var count = ParseCount(ManualModbusQuantity, 1, 2000, "数量");
+                    var values = await _modbus.ReadCoilsAsync(slaveId, startAddress, count);
+                    AppendManualResult($"FC01 读取成功，slave={slaveId}, start=0x{startAddress:X4}, count={count}");
+                    AppendManualResult(string.Join("  ", values.Select((v, i) => $"[0x{(startAddress + i):X4}] {(v ? 1 : 0)}")));
+                    break;
+                }
+                case 0x02:
+                {
+                    var count = ParseCount(ManualModbusQuantity, 1, 2000, "数量");
+                    var values = await _modbus.ReadDiscreteInputsAsync(slaveId, startAddress, count);
+                    AppendManualResult($"FC02 读取成功，slave={slaveId}, start=0x{startAddress:X4}, count={count}");
+                    AppendManualResult(string.Join("  ", values.Select((v, i) => $"[0x{(startAddress + i):X4}] {(v ? 1 : 0)}")));
+                    break;
+                }
+                case 0x03:
+                {
+                    var count = ParseCount(ManualModbusQuantity, 1, 125, "数量");
+                    var values = await _modbus.ReadHoldingRegistersAsync(slaveId, startAddress, count);
+                    AppendManualResult($"FC03 读取成功，slave={slaveId}, start=0x{startAddress:X4}, count={count}");
+                    AppendManualResult(string.Join("  ", values.Select((v, i) => $"[0x{(startAddress + i):X4}] {v} (0x{v:X4})")));
+                    break;
+                }
+                case 0x04:
+                {
+                    var count = ParseCount(ManualModbusQuantity, 1, 125, "数量");
+                    var values = await _modbus.ReadInputRegistersAsync(slaveId, startAddress, count);
+                    AppendManualResult($"FC04 读取成功，slave={slaveId}, start=0x{startAddress:X4}, count={count}");
+                    AppendManualResult(string.Join("  ", values.Select((v, i) => $"[0x{(startAddress + i):X4}] {v} (0x{v:X4})")));
+                    break;
+                }
+                case 0x05:
+                {
+                    _ = ParseCount(ManualModbusQuantity, 1, 1, "数量");
+                    var value = ParseSingleBool(ManualModbusValue);
+                    await _modbus.WriteCoilAsync(slaveId, startAddress, value);
+                    AppendManualResult($"FC05 写入成功: slave={slaveId}, addr=0x{startAddress:X4}, value={(value ? 1 : 0)}");
+                    break;
+                }
+                case 0x06:
+                {
+                    _ = ParseCount(ManualModbusQuantity, 1, 1, "数量");
+                    var value = ParseSingleUshort(ManualModbusValue);
+                    await _modbus.WriteRegisterAsync(slaveId, startAddress, value);
+                    AppendManualResult($"FC06 写入成功: slave={slaveId}, addr=0x{startAddress:X4}, value={value} (0x{value:X4})");
+                    break;
+                }
+                case 0x0F:
+                {
+                    var count = ParseCount(ManualModbusQuantity, 1, 1968, "数量");
+                    var values = ParseBoolArray(ManualModbusValue, count);
+                    await _modbus.WriteCoilsAsync(slaveId, startAddress, values);
+                    AppendManualResult($"FC0F 写入成功: slave={slaveId}, start=0x{startAddress:X4}, count={count}");
+                    break;
+                }
+                case 0x10:
+                {
+                    var count = ParseCount(ManualModbusQuantity, 1, 123, "数量");
+                    var values = ParseUshortArray(ManualModbusValue, count);
+                    await _modbus.WriteRegistersAsync(slaveId, startAddress, values);
+                    AppendManualResult($"FC10 写入成功: slave={slaveId}, start=0x{startAddress:X4}, count={count}");
+                    break;
+                }
+                default:
+                    throw new NotSupportedException($"不支持的功能码: 0x{functionCode:X2}");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendManualResult($"错误: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void ClearManualModbusResult()
+    {
+        _manualOperationLines.Clear();
+        ManualModbusResult = string.Empty;
+    }
+
     public event Action? ImportConfigRequested;
     public event Action? ExportConfigRequested;
     public event Action? FirmwareUpdateRequested;
@@ -142,6 +285,7 @@ public partial class ConnectionViewModel : ObservableObject
     private bool CanDisconnect() => IsConnected;
     private bool CanModbusConnect() => !IsModbusConnected;
     private bool CanModbusDisconnect() => IsModbusConnected;
+    private bool CanExecuteManualModbus() => IsModbusConnected && SelectedManualModbusFunction is not null;
 
     private void OnStatusChanged(CanBusStatus status)
     {
@@ -175,7 +319,149 @@ public partial class ConnectionViewModel : ObservableObject
             };
             ModbusConnectCommand.NotifyCanExecuteChanged();
             ModbusDisconnectCommand.NotifyCanExecuteChanged();
+            ExecuteManualModbusCommand.NotifyCanExecuteChanged();
         });
     }
-}
 
+    private void OnModbusTrafficStatsChanged(ModbusTrafficStats stats)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            ModbusRxCount = stats.RxCount;
+            ModbusTxCount = stats.TxCount;
+        });
+    }
+
+    partial void OnSelectedManualModbusFunctionChanged(ManualModbusFunctionOption? value)
+    {
+        UpdateManualModbusHint();
+        ExecuteManualModbusCommand.NotifyCanExecuteChanged();
+    }
+
+    private void UpdateManualModbusHint()
+    {
+        ManualModbusHint = SelectedManualModbusFunction?.FunctionCode switch
+        {
+            0x01 => "FC01 读线圈：填写从站号、起始地址、数量。",
+            0x02 => "FC02 读离散输入：填写从站号、起始地址、数量。",
+            0x03 => "FC03 读保持寄存器：填写从站号、起始地址、数量。",
+            0x04 => "FC04 读输入寄存器：填写从站号、起始地址、数量。",
+            0x05 => "FC05 写单线圈：数量固定为1，值填写 0/1 或 false/true。",
+            0x06 => "FC06 写单寄存器：数量固定为1，值填写一个 0~65535 或 0xHHHH。",
+            0x0F => "FC0F 写多线圈：数量与值列表对应，值用空格/逗号分隔，如 1,0,1。",
+            0x10 => "FC10 写多寄存器：数量与值列表对应，值用空格/逗号分隔，如 10,0x20,30。",
+            _ => string.Empty
+        };
+    }
+
+    private void AppendManualResult(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return;
+
+        var line = $"[{DateTime.Now:HH:mm:ss}] {message}";
+        _manualOperationLines.Enqueue(line);
+        while (_manualOperationLines.Count > MaxManualLogLines)
+            _manualOperationLines.Dequeue();
+        ManualModbusResult = string.Join(Environment.NewLine, _manualOperationLines);
+    }
+
+    private static byte ParseByte(string text, string fieldName)
+    {
+        var value = ParseUshort(text, fieldName);
+        if (value == 0 || value > 247)
+            throw new ArgumentOutOfRangeException(fieldName, $"{fieldName}范围应为 1~247。");
+        return (byte)value;
+    }
+
+    private static ushort ParseCount(string text, ushort min, ushort max, string fieldName)
+    {
+        var value = ParseUshort(text, fieldName);
+        if (value < min || value > max)
+            throw new ArgumentOutOfRangeException(fieldName, $"{fieldName}范围应为 {min}~{max}。");
+        return value;
+    }
+
+    private static ushort ParseUshort(string text, string fieldName)
+    {
+        var trimmed = (text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            throw new FormatException($"{fieldName}不能为空。");
+
+        if (trimmed.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            if (ushort.TryParse(trimmed[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hexValue))
+                return hexValue;
+            throw new FormatException($"{fieldName}格式错误：{text}");
+        }
+
+        if (ushort.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var decValue))
+            return decValue;
+        throw new FormatException($"{fieldName}格式错误：{text}");
+    }
+
+    private static bool ParseSingleBool(string rawValues)
+    {
+        var tokens = SplitValueTokens(rawValues);
+        if (tokens.Length != 1)
+            throw new FormatException("值需要填写 1 个线圈值。");
+        return ParseBoolToken(tokens[0]);
+    }
+
+    private static ushort ParseSingleUshort(string rawValues)
+    {
+        var tokens = SplitValueTokens(rawValues);
+        if (tokens.Length != 1)
+            throw new FormatException("值需要填写 1 个寄存器值。");
+        return ParseUshort(tokens[0], "值");
+    }
+
+    private static bool[] ParseBoolArray(string rawValues, ushort count)
+    {
+        var tokens = SplitValueTokens(rawValues);
+        if (tokens.Length == 0)
+            throw new FormatException("值不能为空。");
+
+        if (tokens.Length == 1 && count > 1)
+            return Enumerable.Repeat(ParseBoolToken(tokens[0]), (int)count).ToArray();
+
+        if (tokens.Length != count)
+            throw new FormatException($"值数量({tokens.Length})与数量({count})不一致。");
+
+        return tokens.Select(ParseBoolToken).ToArray();
+    }
+
+    private static ushort[] ParseUshortArray(string rawValues, ushort count)
+    {
+        var tokens = SplitValueTokens(rawValues);
+        if (tokens.Length == 0)
+            throw new FormatException("值不能为空。");
+
+        if (tokens.Length == 1 && count > 1)
+        {
+            var value = ParseUshort(tokens[0], "值");
+            return Enumerable.Repeat(value, (int)count).ToArray();
+        }
+
+        if (tokens.Length != count)
+            throw new FormatException($"值数量({tokens.Length})与数量({count})不一致。");
+
+        return tokens.Select(token => ParseUshort(token, "值")).ToArray();
+    }
+
+    private static string[] SplitValueTokens(string rawValues)
+    {
+        return (rawValues ?? string.Empty)
+            .Split([' ', ',', ';', '|', '\t', '\r', '\n', '，', '；'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    private static bool ParseBoolToken(string token)
+    {
+        return token.Trim().ToLowerInvariant() switch
+        {
+            "1" or "true" or "on" or "yes" or "y" or "开" => true,
+            "0" or "false" or "off" or "no" or "n" or "关" => false,
+            _ => throw new FormatException($"无法识别线圈值：{token}")
+        };
+    }
+}

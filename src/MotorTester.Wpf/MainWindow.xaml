@@ -9,6 +9,7 @@
     <Window.Resources>
         <converters:DropCountToColorConverter x:Key="DropCountToColorConverter"/>
         <converters:NodeOnlineToHeaderConverter x:Key="NodeOnlineToHeaderConverter"/>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
     </Window.Resources>
 
     <Grid>
@@ -22,79 +23,45 @@
         <Border Grid.Row="0" Background="{StaticResource BgCard}"
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="0,0,0,1"
                 Padding="10,8">
-            <StackPanel Orientation="Horizontal" DataContext="{Binding Connection}">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="CAN连接状态" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
-                    <Ellipse Width="8" Height="8" Margin="0,0,6,0">
-                        <Ellipse.Style>
-                            <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="{StaticResource ColorDanger}"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsConnected}" Value="True">
-                                        <Setter Property="Fill" Value="{StaticResource ColorSuccess}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Ellipse.Style>
-                    </Ellipse>
-                    <TextBlock Text="{Binding StatusText}"
-                               Foreground="{StaticResource TextSecondary}"
-                               FontSize="{StaticResource FontSizeBase}"/>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" DataContext="{Binding Connection}">
+                    <Button Content="通信设置" Command="{Binding OpenCommunicationSettingsCommand}"
+                            Style="{StaticResource BtnPrimary}"
+                            Width="80" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <Button Content="导入配置" Command="{Binding ImportConfigCommand}"
+                            Style="{StaticResource BtnSecondary}"
+                            Width="80" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <Button Content="导出配置" Command="{Binding ExportConfigCommand}"
+                            Style="{StaticResource BtnSecondary}"
+                            Width="80" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <Button Content="固件升级" Command="{Binding OpenFirmwareUpdateCommand}"
+                            Style="{StaticResource BtnSecondary}"
+                            Width="80" VerticalAlignment="Center"/>
+                    <Button Content="{Binding DataContext.CheckStationButtonText, RelativeSource={RelativeSource AncestorType=Window}}"
+                            Command="{Binding DataContext.ToggleCheckStationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            Style="{StaticResource BtnSecondary}"
+                            Width="81" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                </WrapPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <TextBlock Text="节点切换" Style="{StaticResource FieldLabel}" Margin="12,0,8,0" VerticalAlignment="Center"/>
+                    <ComboBox Width="120"
+                              VerticalAlignment="Center"
+                              ItemsSource="{Binding NodeOptions}"
+                              SelectedItem="{Binding SelectedNodeOption, Mode=TwoWay}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Display}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                 </StackPanel>
-
-                <Separator Width="1" Height="20" Margin="0,0,16,0"
-                           Background="{StaticResource BorderDefault}"/>
-
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="Modbus连接状态" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
-                    <Ellipse Width="8" Height="8" Margin="0,0,6,0">
-                        <Ellipse.Style>
-                            <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="{StaticResource ColorDanger}"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsModbusConnected}" Value="True">
-                                        <Setter Property="Fill" Value="{StaticResource ColorSuccess}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Ellipse.Style>
-                    </Ellipse>
-                    <TextBlock Text="{Binding ModbusStatusText}"
-                               Foreground="{StaticResource TextSecondary}"
-                               FontSize="{StaticResource FontSizeBase}"/>
-                </StackPanel>
-
-                <Separator Width="1" Height="20" Margin="0,0,16,0"
-                           Background="{StaticResource BorderDefault}"/>
-
-                <Button Content="通信设置" Command="{Binding OpenCommunicationSettingsCommand}"
-                        Style="{StaticResource BtnPrimary}"
-                        Width="80" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                <Button Content="导入配置" Command="{Binding ImportConfigCommand}"
-                        Style="{StaticResource BtnSecondary}"
-                        Width="80" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                <Button Content="导出配置" Command="{Binding ExportConfigCommand}"
-                        Style="{StaticResource BtnSecondary}"
-                        Width="80" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                <Button Content="固件升级" Command="{Binding OpenFirmwareUpdateCommand}"
-                        Style="{StaticResource BtnSecondary}"
-                        Width="80" VerticalAlignment="Center"/>
-                <Button Content="{Binding DataContext.CheckStationButtonText, RelativeSource={RelativeSource AncestorType=Window}}"
-                        Command="{Binding DataContext.ToggleCheckStationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                        Style="{StaticResource BtnSecondary}"
-                        Width="81" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                <TextBlock Text="节点切换" Style="{StaticResource FieldLabel}" Margin="12,0,8,0" VerticalAlignment="Center"/>
-                <ComboBox Width="120"
-                          VerticalAlignment="Center"
-                          ItemsSource="{Binding DataContext.NodeOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                          SelectedItem="{Binding DataContext.SelectedNodeOption, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Display}"/>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-            </StackPanel>
+            </Grid>
         </Border>
 
         <TabControl Grid.Row="1" Margin="0,0,0,0">
@@ -103,32 +70,63 @@
             </TabItem>
 
             <TabItem Header="节点工作区">
-                <ContentControl Content="{Binding SelectedWorkspace}">
-                    <ContentControl.ContentTemplate>
-                        <DataTemplate>
-                            <TabControl>
-                                <TabItem Header="电机控制">
-                                    <views:MotorControlView DataContext="{Binding MotorControl}"/>
-                                </TabItem>
-                                <TabItem Header="参数管理">
-                                    <views:ParameterView DataContext="{Binding Parameter}"/>
-                                </TabItem>
-                                <TabItem Header="数据采集">
-                                    <views:TrendChartView DataContext="{Binding TrendChart}"/>
-                                </TabItem>
-                                <TabItem Header="耐久测试">
-                                    <views:TestSequenceView DataContext="{Binding TestSequence}"/>
-                                </TabItem>
-                                <TabItem Header="外设设置">
-                                    <views:ModbusView DataContext="{Binding Modbus}"/>
-                                </TabItem>
-                                <TabItem Header="上下电测试">
-                                    <views:PowerCycleView DataContext="{Binding PowerCycle}"/>
-                                </TabItem>
-                            </TabControl>
-                        </DataTemplate>
-                    </ContentControl.ContentTemplate>
-                </ContentControl>
+                <Grid>
+                    <Border Background="{StaticResource BgCard}"
+                            BorderBrush="{StaticResource BorderLight}"
+                            BorderThickness="1"
+                            CornerRadius="3"
+                            Margin="8"
+                            Padding="16">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedWorkspace}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="当前未选择有效节点工作区，请先检测并切换到在线节点。"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Center"/>
+                    </Border>
+
+                    <ContentControl Content="{Binding SelectedWorkspace}">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl">
+                                <Setter Property="Visibility" Value="Visible"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedWorkspace}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Style>
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate>
+                                <TabControl>
+                                    <TabItem Header="电机控制">
+                                        <views:MotorControlView DataContext="{Binding MotorControl}"/>
+                                    </TabItem>
+                                    <TabItem Header="参数管理">
+                                        <views:ParameterView DataContext="{Binding Parameter}"/>
+                                    </TabItem>
+                                    <TabItem Header="数据采集">
+                                        <views:TrendChartView DataContext="{Binding TrendChart}"/>
+                                    </TabItem>
+                                    <TabItem Header="耐久测试">
+                                        <views:TestSequenceView DataContext="{Binding TestSequence}"/>
+                                    </TabItem>
+                                    <TabItem Header="外设设置">
+                                        <views:ModbusView DataContext="{Binding Modbus}"/>
+                                    </TabItem>
+                                </TabControl>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                </Grid>
             </TabItem>
 
             <TabItem Header="多节点联动">
@@ -150,7 +148,12 @@
                 </StackPanel>
             </StatusBarItem>
             <StatusBarItem Padding="12,0">
-                <TextBlock Text="{Binding Connection.StatusText}" Foreground="#A8B8CC"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="CAN: " Foreground="#6B8CAE"/>
+                    <TextBlock Text="{Binding Connection.StatusText}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
+                    <TextBlock Text="Modbus: " Foreground="#6B8CAE"/>
+                    <TextBlock Text="{Binding Connection.ModbusStatusText}" Foreground="#A8B8CC"/>
+                </StackPanel>
             </StatusBarItem>
             <Separator/>
             <StatusBarItem Padding="8,0">
@@ -166,6 +169,16 @@
                                Foreground="{Binding RawFrameMonitor.RxDrop, Converter={StaticResource DropCountToColorConverter}}" Margin="0,0,10,0"/>
                     <TextBlock Text="负载 " Foreground="#6B8CAE"/>
                     <TextBlock Text="{Binding RawFrameMonitor.BusLoad, StringFormat={}{0:F1}%}" Foreground="#A8B8CC"/>
+                </StackPanel>
+            </StatusBarItem>
+            <Separator Visibility="{Binding Connection.IsModbusConnected, Converter={StaticResource BoolToVisibilityConverter}}"/>
+            <StatusBarItem Padding="8,0"
+                           Visibility="{Binding Connection.IsModbusConnected, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Modbus Rx " Foreground="#6B8CAE"/>
+                    <TextBlock Text="{Binding Connection.ModbusRxCount, Mode=OneWay}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
+                    <TextBlock Text="Tx " Foreground="#6B8CAE"/>
+                    <TextBlock Text="{Binding Connection.ModbusTxCount, Mode=OneWay}" Foreground="#A8B8CC"/>
                 </StackPanel>
             </StatusBarItem>
         </StatusBar>

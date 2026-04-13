@@ -12,6 +12,8 @@ Connection:
   DeviceIndex: 0
   Channel: 0
   BaudRate: Baud500K
+  ModbusPortName: COM2
+  ModbusBaudRate: 9600
 
 # ----------------------------
 # CANopen 协议配置
@@ -82,6 +84,7 @@ TestSequence:
   TorqueRampMs: 200
   StopTimeS: 3
   RunDurationHours: 1.0
+  LoadSequenceCycles: 1
   CurrentThreshold: 10.0
   TorqueThreshold: 80.0
   TemperatureThreshold: 70.0
@@ -89,6 +92,8 @@ TestSequence:
   VoltageMaxThreshold: 60.0
   CollectionTimeS: 60
   RecordDirectory: TestLogs
+  PowerRecoverRetryCount: 3
+  PowerCycleRecordFields: []
 
   # 外设联动相关
   ModbusEnabled: false
@@ -157,27 +162,6 @@ MotorControl:
   TorqueAccelMs: 200
 
 # ----------------------------
-# 上下电测试默认参数
-# ----------------------------
-PowerCycle:
-  ModbusPortName: COM2
-  ModbusBaudRate: 9600
-  ModbusParity: None
-  ModbusDataBits: 8
-  ModbusStopBits: 1
-  ModbusTimeoutMs: 1000
-  LoopCount: 10
-  VelocityRpm: 100
-  VelocityAccelMs: 200
-  VelocityDecelMs: 200
-  RunDurationMs: 3000
-  PositionVelocity: 100
-  PositionAccelMs: 200
-  PositionDecelMs: 200
-  AfterEnableDelayMs: 500
-  AfterDisableDelayMs: 500
-
-# ----------------------------
 # 多节点联动默认参数
 # ----------------------------
 MultiNodeLinkage:
@@ -192,6 +176,9 @@ MultiNodeLinkage:
 # ----------------------------
 ProtocolTimings:
   TestSequencePollingMs: 200
+  ModbusReadPollingMs: 500
+  ModbusWriteBurstBeforeRead: 5
+  ModbusTelemetryCacheMaxAgeMs: 1500
   VelocityZeroThresholdRpm: 5
   VelocityZeroTimeoutMs: 5000
   VelocityZeroPollingMs: 50

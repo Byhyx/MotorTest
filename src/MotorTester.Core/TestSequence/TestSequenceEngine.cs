@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Configuration;
 using MotorTester.Core.Peripherals;
@@ -15,6 +15,15 @@ public enum TestSequenceState
     Running,
 }
 
+public enum TestSequenceStopReason
+{
+    None,
+    Completed,
+    ManualStopped,
+    ThresholdExceeded,
+    Exception,
+}
+
 /// <summary>
 /// 鑰愪箙娴嬭瘯搴忓垪寮曟搸
 /// - 鏀寔閫熷害妯″紡锛堟鍙嶈浆寰幆锛夈€佷綅缃ā寮忥紙寰€澶嶈繍鍔級銆佸姏鐭╂ā寮?
@@ -25,12 +34,16 @@ public sealed class TestSequenceEngine : IDisposable
 {
     private readonly IMotorController _motor;
     private readonly IModbusClient?   _modbus;
+    private readonly ICanOpenRouter? _router;
+    private readonly ICanBus? _canBus;
     private readonly ISdoSnapshotStore _sdoSnapshotStore;
     private readonly ISdoTelemetryService _sdoTelemetryService;
     private readonly ITorqueTelemetryCache? _torqueTelemetryCache;
-    private readonly ITorqueSensorReader? _torqueSensorReader;
+    private readonly Func<IDisposable>? _enterModbusWritePriorityScope;
     private readonly ProtocolTimings  _timings;
+    private readonly TimeSpan _sensorTelemetryCacheMaxAge;
     private readonly RequestIntervalGate _dynamometerWriteGate = new(TimeSpan.FromMilliseconds(100));
+    private readonly RelayModuleExecutor _relayExecutor = new();
     private readonly TestDataRecorder _recorder = new();
     private readonly ThresholdDetector _thresholdDetector = new();
     private MotorRealtimeData _latestData = MotorRealtimeData.Empty;
@@ -39,6 +52,7 @@ public sealed class TestSequenceEngine : IDisposable
     private CancellationTokenSource? _cts;
     private Task _task = Task.CompletedTask;
     private int _startFlag; // 0=绌洪棽, 1=杩愯涓?
+    private volatile bool _manualStopRequested;
 
     private VelocityCycleEngine? _velocityEngine;
     private PositionCycleEngine? _positionEngine;
@@ -57,9 +71,10 @@ public sealed class TestSequenceEngine : IDisposable
     private ThresholdSettings _thresholdSettings = new();
     private bool _thresholdTriggered;
     private bool _recordInternalEncoder;
+    private bool _suspendTimeSampling;
     private IDisposable? _telemetryLease;
-
-    private static readonly TimeSpan SensorTelemetryCacheMaxAge = TimeSpan.FromMilliseconds(600);
+    private HashSet<string> _timeRecordFields = new(StringComparer.Ordinal);
+    private HashSet<string> _powerCycleRecordFields = new(StringComparer.Ordinal);
 
     public TestSequenceState State { get; private set; } = TestSequenceState.Idle;
     public int CompletedLoops { get; private set; }
@@ -68,6 +83,7 @@ public sealed class TestSequenceEngine : IDisposable
     public double TotalElapsedS { get; private set; }
     public bool HasThresholdAlarm { get; private set; }
     public ThresholdViolation? LastAlarm { get; private set; }
+    public TestSequenceStopReason StopReason { get; private set; } = TestSequenceStopReason.None;
 
     /// <summary>鐘舵€?杩涘害鍙樺寲閫氱煡锛堝悗鍙扮嚎绋嬭Е鍙戯紝闇€鑷 Dispatch 鍒?UI锛?/summary>
     public event Action? StateChanged;
@@ -84,16 +100,21 @@ public sealed class TestSequenceEngine : IDisposable
         ISdoSnapshotStore sdoSnapshotStore,
         ISdoTelemetryService sdoTelemetryService,
         IModbusClient? modbus = null,
+        ICanOpenRouter? router = null,
+        ICanBus? canBus = null,
         ITorqueTelemetryCache? torqueTelemetryCache = null,
-        ITorqueSensorReader? torqueSensorReader = null)
+        Func<IDisposable>? enterModbusWritePriorityScope = null)
     {
         _motor = motor;
         _timings = timings;
+        _sensorTelemetryCacheMaxAge = TimeSpan.FromMilliseconds(Math.Clamp(_timings.ModbusTelemetryCacheMaxAgeMs, 500, 10000));
         _sdoSnapshotStore = sdoSnapshotStore;
         _sdoTelemetryService = sdoTelemetryService;
         _modbus = modbus;
+        _router = router;
+        _canBus = canBus;
         _torqueTelemetryCache = torqueTelemetryCache;
-        _torqueSensorReader = torqueSensorReader;
+        _enterModbusWritePriorityScope = enterModbusWritePriorityScope;
     }
 
     public void Start(TestConfig config)
@@ -106,18 +127,29 @@ public sealed class TestSequenceEngine : IDisposable
         TotalElapsedS = 0;
         HasThresholdAlarm = false;
         LastAlarm = null;
+        StopReason = TestSequenceStopReason.None;
+        _manualStopRequested = false;
         _latestModbusValues = null;
         _latestSensorTelemetry = null;
         _currentSequenceTorqueSetting = null;
         _thresholdSettings = config.Thresholds;
         _thresholdTriggered = false;
+        _suspendTimeSampling = false;
         _lastCollectUtc = DateTime.MinValue;
-        _recordInternalEncoder = config.RecordFields.Count == 0
-                                 || config.RecordFields.Contains("InternalEncoder", StringComparer.Ordinal);
+        _timeRecordFields = BuildRecordFieldSet(config.RecordFields, defaultToAll: true);
+        _powerCycleRecordFields = BuildRecordFieldSet(config.PowerCycleRecordFields, defaultToAll: false);
+        var effectiveRecordFields = _timeRecordFields
+            .Concat(_powerCycleRecordFields)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (effectiveRecordFields.Count == 0)
+            effectiveRecordFields = [.. TestDataRecorder.AllFields];
 
-        // 鍙湁璁剧疆浜嗚褰曟枃浠惰矾寰勬椂鎵嶆墦寮€璁板綍鍣?
+        _recordInternalEncoder = effectiveRecordFields.Contains("InternalEncoder", StringComparer.Ordinal);
+
+        // 只有配置了记录文件路径时才打开记录器
         if (!string.IsNullOrWhiteSpace(config.RecordFilePath))
-            _recorder.Open(config.RecordFilePath, config.Mode, config.RecordFields, null,
+            _recorder.Open(config.RecordFilePath, config.Mode, effectiveRecordFields, null,
                 config.ModbusEnabled, config.ModbusEnabled && config.SensorEnabled);
 
         _task = RunAsync(config, _cts.Token);
@@ -125,6 +157,7 @@ public sealed class TestSequenceEngine : IDisposable
 
     public void Stop()
     {
+        _manualStopRequested = true;
         Log("收到停止请求。");
         _cts?.Cancel();
         _task?.Wait(TimeSpan.FromSeconds(2));
@@ -146,6 +179,7 @@ public sealed class TestSequenceEngine : IDisposable
             if (!await _motor.EnableAsync(ct))
             {
                 Log("电机使能失败，测试未启动。");
+                StopReason = TestSequenceStopReason.Exception;
                 SetState(TestSequenceState.Idle, 0);
                 return;
             }
@@ -193,7 +227,10 @@ public sealed class TestSequenceEngine : IDisposable
             // 负载序列：按步骤模式执行
             if (isLoadSequenceMode)
             {
-                Log($"进入负载序列模式，步骤数={config.LoadSteps.Count}。");
+                var cycleText = config.LoadSequenceCycles == 0
+                    ? "无限"
+                    : config.LoadSequenceCycles.ToString(CultureInfo.InvariantCulture);
+                Log($"进入负载序列模式，步骤数={config.LoadSteps.Count}，循环次数={cycleText}。");
                 await RunLoadSequenceAsync(config, ct);
             }
             else
@@ -214,13 +251,19 @@ public sealed class TestSequenceEngine : IDisposable
                         break;
                 }
             }
+
+            StopReason = TestSequenceStopReason.Completed;
         }
         catch (OperationCanceledException)
         {
+            StopReason = _thresholdTriggered
+                ? TestSequenceStopReason.ThresholdExceeded
+                : (_manualStopRequested ? TestSequenceStopReason.ManualStopped : TestSequenceStopReason.Completed);
             Log("测试任务已取消。");
         }
         catch (Exception ex)
         {
+            StopReason = TestSequenceStopReason.Exception;
             Log($"测试异常终止：{ex.Message}");
         }
         finally
@@ -253,76 +296,123 @@ public sealed class TestSequenceEngine : IDisposable
     private async Task RunLoadSequenceAsync(TestConfig config, CancellationToken ct)
     {
         _activeLoadStepMode = null;
+        var cycleTarget = Math.Max(0, config.LoadSequenceCycles);
+        var currentCycle = 0;
 
-        for (int i = 0; i < config.LoadSteps.Count && !ct.IsCancellationRequested; i++)
+        while (!ct.IsCancellationRequested && (cycleTarget == 0 || currentCycle < cycleTarget))
         {
-            var step = config.LoadSteps[i];
-            var stepMode = step.Mode ?? config.Mode;
-            var stepModeText = stepMode.ToString();
-            _currentLoadStep = step.StepIndex;
-            _currentLoadDesc = step.Description;
-            _currentSequenceTorqueSetting = step.TargetTorqueNm ?? step.Value;
-            Log($"步骤 {step.StepIndex} 开始：模式={stepMode}，时长={step.DurationHours:F3}h，描述={step.Description}");
+            currentCycle++;
+            Log(cycleTarget == 0
+                ? $"负载序列第 {currentCycle} 轮开始。"
+                : $"负载序列第 {currentCycle}/{cycleTarget} 轮开始。");
 
-            // 鍐?Modbus 瀵勫瓨鍣ㄨ瀹氳礋杞?
-            try
+            for (int i = 0; i < config.LoadSteps.Count && !ct.IsCancellationRequested; i++)
             {
-                var stepSlaveId = step.SlaveId == 0 ? config.DynamometerSlaveId : step.SlaveId;
-                var stepRegister = step.Register == 0 ? config.DynamometerTorqueRegister : step.Register;
-                ushort writeValue = step.Value;
-                Log($"步骤 {step.StepIndex}：准备写入负载，Slave={stepSlaveId} Register=0x{stepRegister:X4} 初始值={writeValue}");
-                if (step.TargetTorqueNm is double targetTorqueNm)
-                {
-                    if (!TryMapDynamometerStep(config.DynamometerTorqueTable, targetTorqueNm, out writeValue, out var mappedTorqueNm))
-                    {
-                        if (config.DynamometerTorqueTable.Count == 0)
-                            throw new InvalidOperationException("当前步骤使用了 TargetTorqueNm，但未加载有效量程表。");
+                var step = config.LoadSteps[i];
+                var stepMode = step.Mode ?? config.Mode;
+                var stepModeText = stepMode.ToString();
+                _currentLoadStep = step.StepIndex;
+                _currentLoadDesc = step.Description;
+                _currentSequenceTorqueSetting = step.TargetTorqueNm ?? step.Value;
+                Log($"步骤 {step.StepIndex} 开始：模式={stepMode}，时长={step.DurationHours:F3}h，描述={step.Description}");
 
-                        var minTorqueNm = config.DynamometerTorqueTable.Min(p => p.TorqueNm);
-                        var maxTorqueNm = config.DynamometerTorqueTable.Max(p => p.TorqueNm);
-                        throw new InvalidOperationException(
-                            $"当前设置值超量程: 目标扭矩={targetTorqueNm:F3}Nm, 量程表范围={minTorqueNm:F3}~{maxTorqueNm:F3}Nm");
+                // 写 Modbus 负载（可失败，失败不阻塞电机侧）
+                try
+                {
+                    var stepSlaveId = step.SlaveId == 0 ? config.DynamometerSlaveId : step.SlaveId;
+                    var stepRegister = step.Register == 0 ? config.DynamometerTorqueRegister : step.Register;
+                    ushort writeValue = step.Value;
+                    Log($"步骤 {step.StepIndex}：准备写入负载，Slave={stepSlaveId} Register=0x{stepRegister:X4} 初始值={writeValue}");
+                    if (step.TargetTorqueNm is double targetTorqueNm)
+                    {
+                        if (!TryMapDynamometerStep(config.DynamometerTorqueTable, targetTorqueNm, out writeValue, out var mappedTorqueNm))
+                        {
+                            if (config.DynamometerTorqueTable.Count == 0)
+                                throw new InvalidOperationException("当前步骤使用了 TargetTorqueNm，但未加载有效量程表。");
+
+                            var minTorqueNm = config.DynamometerTorqueTable.Min(p => p.TorqueNm);
+                            var maxTorqueNm = config.DynamometerTorqueTable.Max(p => p.TorqueNm);
+                            throw new InvalidOperationException(
+                                $"当前设置值超量程: 目标扭矩={targetTorqueNm:F3}Nm, 量程表范围={minTorqueNm:F3}~{maxTorqueNm:F3}Nm");
+                        }
+
+                        _currentLoadDesc = $"{step.Description}[目标={targetTorqueNm:F3}Nm, 阶数={writeValue}, 表值={mappedTorqueNm:F3}Nm]";
+                        Log($"步骤 {step.StepIndex}：目标扭矩 {targetTorqueNm:F3}Nm 映射为阶数 {writeValue}（表值 {mappedTorqueNm:F3}Nm）");
                     }
 
-                    _currentLoadDesc = $"{step.Description}[目标={targetTorqueNm:F3}Nm, 阶数={writeValue}, 表值={mappedTorqueNm:F3}Nm]";
-                    Log($"步骤 {step.StepIndex}：目标扭矩 {targetTorqueNm:F3}Nm 映射为阶数 {writeValue}（表值 {mappedTorqueNm:F3}Nm）");
+                    await WriteDynamometerStepWithRetryAsync(stepSlaveId, stepRegister, writeValue, ct);
+                    Log($"步骤 {step.StepIndex}：负载写入成功。");
+                }
+                catch (Exception ex)
+                {
+                    // Modbus 写失败仅告警，不中断耐久测试主流程
+                    _currentLoadDesc = $"{step.Description}[写入失败:{ex.Message}]";
+                    Log($"步骤 {step.StepIndex}：负载写入失败，继续执行。原因：{ex.Message}");
                 }
 
-                await WriteDynamometerStepWithRetryAsync(stepSlaveId, stepRegister, writeValue, ct);
-                Log($"步骤 {step.StepIndex}：负载写入成功。");
-            }
-            catch (Exception ex)
-            {
-                // Modbus 鍐欏け璐ヤ笉涓柇娴嬭瘯锛岃褰曞埌杩涘害鏂囨湰
-                _currentLoadDesc = $"{step.Description}[写入失败:{ex.Message}]";
-                Log($"步骤 {step.StepIndex}：负载写入失败，继续执行。原因：{ex.Message}");
-            }
+                var stepDuration = TimeSpan.FromHours(step.DurationHours);
+                var stepStart = DateTime.Now;
+                SetState(TestSequenceState.Running, stepDuration.TotalSeconds);
+                await ConfigureLoadStepModeAsync(config, step, stepMode, ct);
 
-            var stepDuration = TimeSpan.FromHours(step.DurationHours);
-            var stepStart = DateTime.Now;
-            SetState(TestSequenceState.Running, stepDuration.TotalSeconds);
-            await ConfigureLoadStepModeAsync(config, step, stepMode, ct);
-
-            switch (stepMode)
-            {
-                case TestMode.Velocity:
+                switch (stepMode)
                 {
-                    var stepVelocityMotionMode = step.VelocityMotionMode ?? config.VelocityMotionMode;
-                    var stepVelocityRpm = step.VelocityRpm ?? config.VelocityRpm;
-                    var stepForwardMs = step.VelocityForwardMs ?? config.ForwardMs;
-                    var stepReverseMs = step.VelocityReverseMs ?? config.ReverseMs;
-                    var stepStopMs = step.VelocityStopMs ?? config.VelStopMs;
+                    case TestMode.Velocity:
+                    {
+                        var stepVelocityMotionMode = step.VelocityMotionMode ?? config.VelocityMotionMode;
+                        var stepVelocityRpm = step.VelocityRpm ?? config.VelocityRpm;
+                        var stepForwardMs = step.VelocityForwardMs ?? config.ForwardMs;
+                        var stepReverseMs = step.VelocityReverseMs ?? config.ReverseMs;
+                        var stepStopMs = step.VelocityStopMs ?? config.VelStopMs;
 
-                    if (stepVelocityMotionMode == VelocityMotionMode.SingleDirection)
-                    {
-                        Log($"步骤 {step.StepIndex}：单方向速度运行，转速={stepVelocityRpm}rpm。");
-                        await _motor.SetVelocityAsync(stepVelocityRpm, ct);
-                        await WaitForLoadStepBoundaryAsync(ct, config, step.StepIndex, stepModeText, stepStart, stepDuration);
+                        if (stepVelocityMotionMode == VelocityMotionMode.SingleDirection)
+                        {
+                            Log($"步骤 {step.StepIndex}：单方向速度运行，转速={stepVelocityRpm}rpm。");
+                            await _motor.SetVelocityAsync(stepVelocityRpm, ct);
+                            await WaitForLoadStepBoundaryAsync(ct, config, step.StepIndex, stepModeText, stepStart, stepDuration);
+                        }
+                        else
+                        {
+                            _velocityEngine ??= new VelocityCycleEngine(
+                                async (rpm, t) => await _motor.SetVelocityAsync(rpm, t),
+                                () => _latestData.ActualVelocity,
+                                _timings);
+                            var stepCycle = 0;
+
+                            do
+                            {
+                                stepCycle++;
+                                Log($"步骤 {step.StepIndex}：速度循环第 {stepCycle} 次开始。");
+                                _velocityEngine!.Start(
+                                    stepVelocityRpm,
+                                    stepForwardMs,
+                                    stepReverseMs,
+                                    stepStopMs,
+                                    1,
+                                    stepVelocityMotionMode,
+                                    applyStopBeforeCompletion: true);
+                                await WaitForLoadStepCycleCompleteAsync(ct, config, step.StepIndex, stepModeText, stepStart, stepDuration,
+                                    () => _velocityEngine is { IsRunning: false });
+                            } while (!ct.IsCancellationRequested && DateTime.Now - stepStart < stepDuration);
+                        }
+                        break;
                     }
-                    else
+
+                    case TestMode.Position:
                     {
-                        _velocityEngine ??= new VelocityCycleEngine(
-                            async (rpm, t) => await _motor.SetVelocityAsync(rpm, t),
+                        var stepPositionA = step.PositionA ?? config.PositionA;
+                        var stepPositionB = step.PositionB ?? config.PositionB;
+                        var stepPositionWindow = step.PositionWindow ?? config.PositionWindow;
+                        var stepProfileVelocity = step.ProfileVelocity ?? config.ProfileVelocity;
+                        var stepAccelMs = step.AccelMs ?? config.AccelMs;
+                        var stepDecelMs = step.DecelMs ?? config.DecelMs;
+
+                        _positionEngine ??= new PositionCycleEngine(
+                            async (pos, t) => await _motor.SetPositionAsync(pos, t),
+                            async (vel, t) => await _motor.SetProfileVelocityAsync(vel, t),
+                            async (acc, t) => await _motor.SetProfileAccelAsync(acc, t),
+                            async (dec, t) => await _motor.SetProfileDecelAsync(dec, t),
+                            () => _latestData.UserPosition,
                             () => _latestData.ActualVelocity,
                             _timings);
                         var stepCycle = 0;
@@ -330,65 +420,37 @@ public sealed class TestSequenceEngine : IDisposable
                         do
                         {
                             stepCycle++;
-                            Log($"步骤 {step.StepIndex}：速度循环第 {stepCycle} 次开始。");
-                            _velocityEngine!.Start(
-                                stepVelocityRpm,
-                                stepForwardMs,
-                                stepReverseMs,
-                                stepStopMs,
-                                1,
-                                stepVelocityMotionMode,
-                                applyStopBeforeCompletion: true);
+                            Log($"步骤 {step.StepIndex}：位置循环第 {stepCycle} 次开始。");
+                            _positionEngine!.Start(stepPositionA, stepPositionB, stepPositionWindow, 1,
+                                stepProfileVelocity, stepAccelMs, stepDecelMs);
                             await WaitForLoadStepCycleCompleteAsync(ct, config, step.StepIndex, stepModeText, stepStart, stepDuration,
-                                () => _velocityEngine is { IsRunning: false });
+                                () => _positionEngine is { IsRunning: false });
                         } while (!ct.IsCancellationRequested && DateTime.Now - stepStart < stepDuration);
+                        break;
                     }
-                    break;
+
+                    case TestMode.Torque:
+                        Log($"步骤 {step.StepIndex}：力矩保持运行。");
+                        await WaitForLoadStepBoundaryAsync(ct, config, step.StepIndex, stepModeText, stepStart, stepDuration);
+                        break;
                 }
 
-                case TestMode.Position:
-                {
-                    var stepPositionA = step.PositionA ?? config.PositionA;
-                    var stepPositionB = step.PositionB ?? config.PositionB;
-                    var stepPositionWindow = step.PositionWindow ?? config.PositionWindow;
-                    var stepProfileVelocity = step.ProfileVelocity ?? config.ProfileVelocity;
-                    var stepAccelMs = step.AccelMs ?? config.AccelMs;
-                    var stepDecelMs = step.DecelMs ?? config.DecelMs;
+                if (ShouldRunStepEndPowerCycle())
+                    await ExecuteStepEndPowerCycleRecordFlowAsync(config, step.StepIndex, stepMode, stepModeText, ct);
 
-                    _positionEngine ??= new PositionCycleEngine(
-                        async (pos, t) => await _motor.SetPositionAsync(pos, t),
-                        async (vel, t) => await _motor.SetProfileVelocityAsync(vel, t),
-                        async (acc, t) => await _motor.SetProfileAccelAsync(acc, t),
-                        async (dec, t) => await _motor.SetProfileDecelAsync(dec, t),
-                        () => _latestData.UserPosition,
-                        () => _latestData.ActualVelocity,
-                        _timings);
-                    var stepCycle = 0;
-
-                    do
-                    {
-                        stepCycle++;
-                        Log($"步骤 {step.StepIndex}：位置循环第 {stepCycle} 次开始。");
-                        _positionEngine!.Start(stepPositionA, stepPositionB, stepPositionWindow, 1,
-                            stepProfileVelocity, stepAccelMs, stepDecelMs);
-                        await WaitForLoadStepCycleCompleteAsync(ct, config, step.StepIndex, stepModeText, stepStart, stepDuration,
-                            () => _positionEngine is { IsRunning: false });
-                    } while (!ct.IsCancellationRequested && DateTime.Now - stepStart < stepDuration);
-                    break;
-                }
-
-                case TestMode.Torque:
-                    Log($"步骤 {step.StepIndex}：力矩保持运行。");
-                    await WaitForLoadStepBoundaryAsync(ct, config, step.StepIndex, stepModeText, stepStart, stepDuration);
-                    break;
+                CompletedLoops++;
+                StateChanged?.Invoke();
+                Log($"步骤 {step.StepIndex} 完成。");
             }
 
-            CompletedLoops = i + 1;
-            StateChanged?.Invoke();
-            Log($"步骤 {step.StepIndex} 完成。");
+            if (ct.IsCancellationRequested || _thresholdTriggered)
+                break;
+
+            Log(cycleTarget == 0
+                ? $"负载序列第 {currentCycle} 轮完成。"
+                : $"负载序列第 {currentCycle}/{cycleTarget} 轮完成。");
         }
     }
-
     private async Task ConfigureLoadStepModeAsync(TestConfig config, LoadSequenceStep step, TestMode stepMode, CancellationToken ct)
     {
         await EnsureLoadStepModeAsync(stepMode, ct);
@@ -506,16 +568,7 @@ public sealed class TestSequenceEngine : IDisposable
             if (CheckThresholds(stepIndex, phaseName))
                 break;
 
-            var nowUtc = DateTime.UtcNow;
-            if (_recorder.IsOpen && nowUtc - _lastCollectUtc >= collectInterval)
-            {
-                await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
-                await PollPeripheralDataAsync(config, ct);
-                _recorder.Record(stepIndex, phaseName, _latestData, TotalElapsedS,
-                    _currentLoadStep, _currentLoadDesc, _latestModbusValues, _latestSensorTelemetry,
-                    _currentSequenceTorqueSetting, _latestSensorTelemetry?.Torque);
-                _lastCollectUtc = nowUtc;
-            }
+            await TryRecordTimedSampleAsync(config, stepIndex, phaseName, collectInterval, ct);
 
             if (isCompleted())
                 break;
@@ -546,16 +599,7 @@ public sealed class TestSequenceEngine : IDisposable
             if (CheckThresholds(stepIndex, phaseName))
                 break;
 
-            var nowUtc = DateTime.UtcNow;
-            if (_recorder.IsOpen && nowUtc - _lastCollectUtc >= collectInterval)
-            {
-                await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
-                await PollPeripheralDataAsync(config, ct);
-                _recorder.Record(stepIndex, phaseName, _latestData, TotalElapsedS,
-                    _currentLoadStep, _currentLoadDesc, _latestModbusValues, _latestSensorTelemetry,
-                    _currentSequenceTorqueSetting, _latestSensorTelemetry?.Torque);
-                _lastCollectUtc = nowUtc;
-            }
+            await TryRecordTimedSampleAsync(config, stepIndex, phaseName, collectInterval, ct);
 
             if (now - stepStart >= stepDuration)
                 break;
@@ -641,17 +685,7 @@ public sealed class TestSequenceEngine : IDisposable
             if (CheckThresholds(loop, mode))
                 break;
 
-            var nowUtc = DateTime.UtcNow;
-            if (_recorder.IsOpen && nowUtc - _lastCollectUtc >= collectInterval)
-            {
-                await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
-                await PollPeripheralDataAsync(config, ct);
-                _recorder.Record(loop, mode, _latestData, TotalElapsedS,
-                    0, "",
-                    _latestModbusValues, _latestSensorTelemetry,
-                    _currentSequenceTorqueSetting, _latestSensorTelemetry?.Torque);
-                _lastCollectUtc = nowUtc;
-            }
+            await TryRecordTimedSampleAsync(config, loop, mode, collectInterval, ct);
 
             if (isCompleted())
                 break;
@@ -726,17 +760,7 @@ public sealed class TestSequenceEngine : IDisposable
             if (CheckThresholds(1, "Torque"))
                 break;
 
-            var nowUtc = DateTime.UtcNow;
-            if (_recorder.IsOpen && nowUtc - _lastCollectUtc >= collectInterval)
-            {
-                await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
-                await PollPeripheralDataAsync(config, ct);
-                _recorder.Record(1, "Torque", _latestData, TotalElapsedS,
-                    0, "",
-                    _latestModbusValues, _latestSensorTelemetry,
-                    _currentSequenceTorqueSetting, _latestSensorTelemetry?.Torque);
-                _lastCollectUtc = nowUtc;
-            }
+            await TryRecordTimedSampleAsync(config, 1, "Torque", collectInterval, ct);
 
             if (now - modeStart >= runDuration)
                 break;
@@ -795,6 +819,272 @@ public sealed class TestSequenceEngine : IDisposable
     private static bool IsTransientModbusWriteError(Exception ex)
         => ex is TimeoutException or IOException or InvalidDataException;
 
+    private static HashSet<string> BuildRecordFieldSet(IEnumerable<string>? fields, bool defaultToAll)
+    {
+        var set = new HashSet<string>(
+            (fields ?? []).Where(TestDataRecorder.AllFields.Contains),
+            StringComparer.Ordinal);
+
+        if (set.Count == 0 && defaultToAll)
+            set.UnionWith(TestDataRecorder.AllFields);
+
+        return set;
+    }
+
+    private async Task TryRecordTimedSampleAsync(
+        TestConfig config,
+        int loop,
+        string phase,
+        TimeSpan collectInterval,
+        CancellationToken ct)
+    {
+        if (!_recorder.IsOpen || _suspendTimeSampling)
+            return;
+        if (_timeRecordFields.Count == 0)
+            return;
+
+        var nowUtc = DateTime.UtcNow;
+        if (nowUtc - _lastCollectUtc < collectInterval)
+            return;
+
+        await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
+        await PollPeripheralDataAsync(config, ct);
+        WriteRecordRow(loop, phase, "", TestRecordModes.Time, "", _timeRecordFields);
+        _lastCollectUtc = nowUtc;
+    }
+
+    private void WriteRecordRow(
+        int loop,
+        string phase,
+        string remark,
+        string recordMode,
+        string recordTag,
+        IReadOnlySet<string>? enabledFields)
+    {
+        _recorder.Record(loop, phase, _latestData, TotalElapsedS,
+            _currentLoadStep, _currentLoadDesc,
+            _latestModbusValues, _latestSensorTelemetry,
+            _currentSequenceTorqueSetting, _latestSensorTelemetry?.Torque,
+            remark, recordMode, recordTag, enabledFields);
+    }
+
+    private bool ShouldRunStepEndPowerCycle()
+        => _recorder.IsOpen
+           && _powerCycleRecordFields.Count > 0;
+
+    private async Task ExecuteStepEndPowerCycleRecordFlowAsync(
+        TestConfig config,
+        int stepIndex,
+        TestMode stepMode,
+        string phaseName,
+        CancellationToken ct)
+    {
+        if (!config.RelayEnabled)
+        {
+            Log($"步骤 {stepIndex}：已启用步骤末上下电记录，但继电器未启用，跳过。");
+            return;
+        }
+
+        if (_modbus is null)
+            throw new InvalidOperationException("步骤末上下电记录流程失败：Modbus 未连接。");
+        if (_router is null || _canBus is null)
+            throw new InvalidOperationException("步骤末上下电记录流程失败：CAN 通道未就绪。");
+
+        _suspendTimeSampling = true;
+        try
+        {
+            Log($"步骤 {stepIndex}：开始步骤末上下电记录流程。");
+
+            await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
+            await PollPeripheralDataAsync(config, ct);
+            WriteRecordRow(stepIndex, phaseName, "", TestRecordModes.PowerCycleBefore, "继电器操作前", _powerCycleRecordFields);
+
+            using (var writePriorityScope = _enterModbusWritePriorityScope?.Invoke())
+            {
+                Log($"步骤 {stepIndex}：断电前快照完成，已暂停扭矩轮询。");
+                await ExecuteRelayPowerCycleAndRecoverAsync(config, stepMode, stepIndex, ct);
+            }
+
+            await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
+            await PollPeripheralDataAsync(config, ct);
+            WriteRecordRow(stepIndex, phaseName, "", TestRecordModes.PowerCycleAfter, "继电器操作后", _powerCycleRecordFields);
+
+            _recorder.Flush();
+            Log($"步骤 {stepIndex}：步骤末上下电记录流程完成。");
+        }
+        finally
+        {
+            _suspendTimeSampling = false;
+            _lastCollectUtc = DateTime.UtcNow;
+        }
+    }
+
+    private async Task ExecuteRelayPowerCycleAndRecoverAsync(
+        TestConfig config,
+        TestMode stepMode,
+        int stepIndex,
+        CancellationToken ct)
+    {
+        var relayConfig = config.RelayModule.Normalize();
+        if (_modbus is null)
+            throw new InvalidOperationException("继电器流程失败：Modbus 未连接。");
+
+        Log($"步骤 {stepIndex}：执行继电器断电。");
+        await _relayExecutor.WriteOffAsync(_modbus, relayConfig, ModbusPriority.High, ct);
+        await Task.Delay(relayConfig.OffDelayMs, ct);
+        Log($"步骤 {stepIndex}：执行继电器上电。");
+        await _relayExecutor.WriteOnAsync(_modbus, relayConfig, ModbusPriority.High, ct);
+
+        var maxAttempts = Math.Max(1, config.PowerRecoverRetryCount);
+        Exception? lastError = null;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                Log($"步骤 {stepIndex}：执行激活+使能恢复（尝试 {attempt}/{maxAttempts}）。");
+                await WaitWithTimeoutAsync(
+                    token => WaitHeartbeatAndActivateIfNeededAsync(config.NodeId, token),
+                    TimeSpan.FromSeconds(30),
+                    "等待上电后心跳",
+                    ct);
+
+                if (!await _motor.EnableAsync(ct))
+                    throw new InvalidOperationException("使能失败。");
+
+                await WaitWithTimeoutAsync(
+                    token => WaitMotorStateAsync(config.NodeId, Cia402State.OperationEnabled, token),
+                    TimeSpan.FromSeconds(30),
+                    "等待使能确认",
+                    ct);
+
+                if (!await _motor.SetModeAsync(MapToCia402Mode(stepMode), ct))
+                    Log($"步骤 {stepIndex}：恢复后模式设置失败({stepMode})，将在后续步骤重设。");
+
+                return;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (attempt < maxAttempts)
+            {
+                lastError = ex;
+                Log($"步骤 {stepIndex}：恢复失败，准备重试：{ex.Message}");
+                await Task.Delay(200 * attempt, ct);
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                break;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"步骤 {stepIndex}：上下电后恢复失败(已重试{maxAttempts - 1}次): {lastError?.Message ?? "未知错误"}",
+            lastError);
+    }
+
+    private async Task WaitHeartbeatAndActivateIfNeededAsync(byte nodeId, CancellationToken ct)
+    {
+        var heartbeat = await WaitHeartbeatAsync(nodeId, ct);
+        if (!IsAllZero(heartbeat))
+            return;
+
+        if (_canBus is null)
+            throw new InvalidOperationException("无法发送激活帧：CAN 总线未初始化。");
+
+        Log("检测到心跳全 0，发送激活帧 0x10 0x10。");
+        _canBus.Send(new CanFrame(nodeId, [0x10, 0x10]));
+        await Task.Delay(200, ct);
+        await WaitHeartbeat7FAsync(nodeId, ct);
+    }
+
+    private async Task<byte[]> WaitHeartbeatAsync(byte nodeId, CancellationToken ct)
+    {
+        if (_router is null)
+            throw new InvalidOperationException("无法订阅心跳：CAN 路由未初始化。");
+
+        var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        uint cobId = (uint)(0x700 + nodeId);
+        IDisposable? sub = null;
+        try
+        {
+            sub = _router.Subscribe(cobId, frame =>
+            {
+                if (frame.Data.Length > 0)
+                    tcs.TrySetResult(frame.Data);
+            });
+
+            using var _ = ct.Register(() => tcs.TrySetCanceled(ct));
+            return await tcs.Task;
+        }
+        finally
+        {
+            sub?.Dispose();
+        }
+    }
+
+    private async Task WaitHeartbeat7FAsync(byte nodeId, CancellationToken ct)
+    {
+        if (_router is null)
+            throw new InvalidOperationException("无法订阅心跳：CAN 路由未初始化。");
+
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        uint cobId = (uint)(0x700 + nodeId);
+        IDisposable? sub = null;
+        try
+        {
+            sub = _router.Subscribe(cobId, frame =>
+            {
+                if (frame.Data.Length > 0 && frame.Data[0] == 0x7F)
+                    tcs.TrySetResult();
+            });
+
+            using var _ = ct.Register(() => tcs.TrySetCanceled(ct));
+            await tcs.Task;
+        }
+        finally
+        {
+            sub?.Dispose();
+        }
+    }
+
+    private static bool IsAllZero(byte[] data)
+    {
+        foreach (var b in data)
+            if (b != 0) return false;
+        return true;
+    }
+
+    private async Task WaitMotorStateAsync(byte nodeId, Cia402State target, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            await RefreshMotorTelemetryAsync(nodeId, includeSlowFields: false, ct);
+            if (_latestData.State == target)
+                return;
+            await Task.Delay(50, ct);
+        }
+    }
+
+    private static async Task WaitWithTimeoutAsync(
+        Func<CancellationToken, Task> action,
+        TimeSpan timeout,
+        string stepName,
+        CancellationToken externalToken)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+        cts.CancelAfter(timeout);
+        try
+        {
+            await action(cts.Token);
+        }
+        catch (OperationCanceledException) when (!externalToken.IsCancellationRequested && cts.IsCancellationRequested)
+        {
+            throw new TimeoutException($"{stepName} 超时({timeout.TotalSeconds:F0}s)。");
+        }
+    }
+
 
     /// <summary>绛夊緟浣嶇疆杩愬姩瀹屾垚</summary>
     private async Task WaitForPositionCompleteAsync(CancellationToken ct, int loop, int collectionIntervalS, TestConfig config)
@@ -811,17 +1101,7 @@ public sealed class TestSequenceEngine : IDisposable
             if (CheckThresholds(loop, "Position"))
                 break;
 
-            var nowUtc = DateTime.UtcNow;
-            if (_recorder.IsOpen && nowUtc - _lastCollectUtc >= collectInterval)
-            {
-                await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
-                await PollPeripheralDataAsync(config, ct);
-                _recorder.Record(loop, "Position", _latestData, TotalElapsedS,
-                    0, "",
-                    _latestModbusValues, _latestSensorTelemetry,
-                    _currentSequenceTorqueSetting, _latestSensorTelemetry?.Torque);
-                _lastCollectUtc = nowUtc;
-            }
+            await TryRecordTimedSampleAsync(config, loop, "Position", collectInterval, ct);
 
             if (_positionEngine is { IsRunning: false })
                 break;
@@ -830,33 +1110,22 @@ public sealed class TestSequenceEngine : IDisposable
         }
     }
 
-    private async Task PollPeripheralDataAsync(TestConfig config, CancellationToken ct)
+    private Task PollPeripheralDataAsync(TestConfig config, CancellationToken _)
     {
         if (!config.ModbusEnabled || _modbus is null)
         {
             _latestModbusValues = null;
             _latestSensorTelemetry = null;
-            return;
+            return Task.CompletedTask;
         }
 
         if (config.SensorEnabled)
         {
             if (_torqueTelemetryCache is not null
                 && _torqueTelemetryCache.TryGetLatest(config.SensorSlaveId, out var cachedReading, out var sampledAtUtc)
-                && DateTime.UtcNow - sampledAtUtc <= SensorTelemetryCacheMaxAge)
+                && DateTime.UtcNow - sampledAtUtc <= _sensorTelemetryCacheMaxAge)
             {
                 _latestSensorTelemetry = cachedReading;
-            }
-            else if (_torqueSensorReader is not null)
-            {
-                try
-                {
-                    _latestSensorTelemetry = await _torqueSensorReader.ReadAsync(config.SensorSlaveId, ModbusPriority.High, ct);
-                }
-                catch
-                {
-                    _latestSensorTelemetry = null;
-                }
             }
             else
             {
@@ -869,6 +1138,7 @@ public sealed class TestSequenceEngine : IDisposable
         }
 
         _latestModbusValues = null;
+        return Task.CompletedTask;
     }
 
     private Task RefreshMotorTelemetryAsync(byte nodeId, bool includeSlowFields, CancellationToken ct)
@@ -933,9 +1203,7 @@ public sealed class TestSequenceEngine : IDisposable
 
         if (_recorder.IsOpen)
         {
-            _recorder.Record(loop, phase, _latestData, TotalElapsedS,
-                _currentLoadStep, _currentLoadDesc, _latestModbusValues, _latestSensorTelemetry,
-                _currentSequenceTorqueSetting, _latestSensorTelemetry?.Torque, alarm.Remark);
+            WriteRecordRow(loop, phase, alarm.Remark, TestRecordModes.Time, "", _timeRecordFields);
             _recorder.Flush();
         }
 

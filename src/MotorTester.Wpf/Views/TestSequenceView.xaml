@@ -42,6 +42,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -51,11 +52,14 @@
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="当前状态" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding StateText}" HorizontalAlignment="Center"/>
 
-                    <TextBlock Grid.Row="0" Grid.Column="1" Text="已完成周期" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
-                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CompletedLoops}" HorizontalAlignment="Center"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ProgressPrimaryLabel}" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ProgressPrimaryValue}" HorizontalAlignment="Center"/>
 
-                    <TextBlock Grid.Row="0" Grid.Column="2" Text="目标时长(h)" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
-                    <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding RunDurationHours, StringFormat=F3}" HorizontalAlignment="Center"/>
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding ProgressSecondaryLabel}" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding ProgressSecondaryValue}" HorizontalAlignment="Center"/>
+
+                    <TextBlock Grid.Row="0" Grid.Column="3" Text="当前任务时长(h)" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                    <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding CurrentTaskDurationText}" HorizontalAlignment="Center"/>
                 </Grid>
             </Border>
 
@@ -268,6 +272,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="电流阈值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
                                 <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding CurrentThreshold, UpdateSourceTrigger=PropertyChanged}"
@@ -293,6 +298,11 @@
                                 <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding VoltageMaxThreshold, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
                                 <TextBlock Grid.Row="4" Grid.Column="2" Text="V" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="恢复重试次数" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding PowerRecoverRetryCount, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
+                                <TextBlock Grid.Row="5" Grid.Column="2" Text="次" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
                             </Grid>
                         </TabItem>
 
@@ -309,6 +319,9 @@
                                         <DataGridCheckBoxColumn Header="记录"
                                                                 Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                                 Width="60"/>
+                                        <DataGridCheckBoxColumn Header="上下电记录"
+                                                                Binding="{Binding IsPowerCycleSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                Width="90"/>
                                         <DataGridTextColumn Header="字段" Binding="{Binding DisplayName}" Width="*"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
@@ -332,6 +345,7 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="*"/>
                                     </Grid.RowDefinitions>
 
@@ -340,7 +354,22 @@
                                                Text="CSV 格式：Step,Mode,SlaveId,Register,DurationH,Value,TargetTorqueNm,...(各模式参数),Description"
                                                Style="{StaticResource HintText}"
                                                Margin="0,0,0,6"/>
-                                    <DockPanel Grid.Row="2" Margin="0,0,0,8">
+                                    <DockPanel Grid.Row="2" Margin="0,0,0,8"
+                                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}">
+                                        <TextBlock DockPanel.Dock="Left"
+                                                   Text="循环次数"
+                                                   Style="{StaticResource FieldLabel}"
+                                                   VerticalAlignment="Center"
+                                                   Width="56"/>
+                                        <TextBox Width="96"
+                                                 Text="{Binding LoadSequenceCycles, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <TextBlock Text="0=无限"
+                                                   Style="{StaticResource HintText}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0,0,0"/>
+                                    </DockPanel>
+
+                                    <DockPanel Grid.Row="3" Margin="0,0,0,8">
                                         <Button DockPanel.Dock="Right" Content="浏览..."
                                                 Style="{StaticResource BtnSecondary}"
                                                 Width="64" Click="BrowseLoadSequence_Click" Margin="6,0,0,0"
@@ -349,7 +378,7 @@
                                                  IsReadOnly="True"/>
                                     </DockPanel>
 
-                                    <DataGrid Grid.Row="3"
+                                    <DataGrid Grid.Row="4"
                                               ItemsSource="{Binding ModbusVm.LoadSteps}"
                                               AutoGenerateColumns="False"
                                               IsReadOnly="True"

@@ -66,6 +66,8 @@ public class TestConfig
     public int StopTimeS { get; set; } = 3;
     /// <summary>运行时长（小时）</summary>
     public double RunDurationHours { get; set; } = 1.0;
+    /// <summary>负载序列循环次数，0 = 无限循环</summary>
+    public int LoadSequenceCycles { get; set; } = 1;
 
     // ── 阈值参数 ────────────────────────────────────────────
     /// <summary>电流阈值 (A)</summary>
@@ -85,6 +87,12 @@ public class TestConfig
 
     /// <summary>记录字段（空表示记录全部默认字段）。</summary>
     public List<string> RecordFields { get; set; } = [];
+
+    /// <summary>步骤末上下电记录字段（空表示不进行上下电记录）。</summary>
+    public List<string> PowerCycleRecordFields { get; set; } = [];
+
+    /// <summary>上下电后恢复激活+使能的重试次数，最小 1。</summary>
+    public int PowerRecoverRetryCount { get; set; } = 3;
 
     /// <summary>数据记录文件路径（空则不记录）</summary>
     public string RecordFilePath { get; set; } = string.Empty;
@@ -122,6 +130,12 @@ public class TestConfig
 
     /// <summary>扭矩传感器读取寄存器数量（默认 6）</summary>
     public ushort SensorRegisterCount { get; set; } = 6;
+
+    /// <summary>是否启用继电器模块。</summary>
+    public bool RelayEnabled { get; set; } = false;
+
+    /// <summary>继电器配置（步骤末上下电记录流程使用）。</summary>
+    public RelayModuleConfig RelayModule { get; set; } = new();
 
     /// <summary>运行时用的测功机量程表（目标扭矩查表）；不参与配置文件序列化。</summary>
     [JsonIgnore]

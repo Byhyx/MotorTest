@@ -9,6 +9,8 @@ public class ConnectionSettings
     public uint DeviceIndex { get; set; } = 0;
     public uint Channel { get; set; } = 0;
     public string BaudRate { get; set; } = "Baud500K";
+    public string ModbusPortName { get; set; } = "COM2";
+    public int ModbusBaudRate { get; set; } = 9600;
 }
 
 public class ProtocolSettings
@@ -90,6 +92,7 @@ public class TestSequenceSettings
     // 公共参数
     public int StopTimeS { get; set; } = 3;
     public double RunDurationHours { get; set; } = 1.0;
+    public int LoadSequenceCycles { get; set; } = 1;
 
     // 阈值参数
     public double CurrentThreshold { get; set; } = 10.0;
@@ -102,6 +105,8 @@ public class TestSequenceSettings
     public int CollectionTimeS { get; set; } = 60;
     public string RecordDirectory { get; set; } = "TestLogs";
     public List<string> RecordFields { get; set; } = [];
+    public List<string> PowerCycleRecordFields { get; set; } = [];
+    public int PowerRecoverRetryCount { get; set; } = 3;
 
     // 带载序列参数
     public bool ModbusEnabled { get; set; } = false;
@@ -175,35 +180,6 @@ public class MotorControlSettings
     public int TorqueAccelMs { get; set; } = 200;
 }
 
-public class PowerCycleSettings
-{
-    // Modbus 连接
-    public string ModbusPortName { get; set; } = "COM2";
-    public int ModbusBaudRate { get; set; } = 9600;
-    public string ModbusParity { get; set; } = "None";
-    public int ModbusDataBits { get; set; } = 8;
-    public float ModbusStopBits { get; set; } = 1;
-    public int ModbusTimeoutMs { get; set; } = 1000;
-
-    // 测试参数
-    public int LoopCount { get; set; } = 10;
-
-    // 速度模式参数
-    public int VelocityRpm { get; set; } = 100;
-    public int VelocityAccelMs { get; set; } = 200;
-    public int VelocityDecelMs { get; set; } = 200;
-    public int RunDurationMs { get; set; } = 3000;
-
-    // 位置模式参数
-    public int PositionVelocity { get; set; } = 100;
-    public int PositionAccelMs { get; set; } = 200;
-    public int PositionDecelMs { get; set; } = 200;
-
-    // 延时参数
-    public int AfterEnableDelayMs { get; set; } = 500;
-    public int AfterDisableDelayMs { get; set; } = 500;
-}
-
 public class AppSettings
 {
     public ConnectionSettings Connection { get; set; } = new();
@@ -214,7 +190,7 @@ public class AppSettings
     public PeripheralSettings Peripheral { get; set; } = new();
     public UiSettings Ui { get; set; } = new();
     public MotorControlSettings MotorControl { get; set; } = new();
-    public PowerCycleSettings PowerCycle { get; set; } = new();
     public MultiNodeLinkageConfig MultiNodeLinkage { get; set; } = new();
     public ProtocolTimings ProtocolTimings { get; set; } = new();
 }
+

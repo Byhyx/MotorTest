@@ -87,7 +87,9 @@
                         <Button Content="默认对象" Command="{Binding ReloadDefaultObjectsCommand}"
                                 Style="{StaticResource BtnSecondary}" Width="90" Margin="0,0,6,0"/>
                         <Button Content="读取当前配置" Command="{Binding ReadConfigCommand}"
-                                Style="{StaticResource BtnSecondary}" Width="110"/>
+                                Style="{StaticResource BtnSecondary}" Width="110" Margin="0,0,6,0"/>
+                        <Button Content="清除PDO配置" Command="{Binding ClearPdoCommand}"
+                                Style="{StaticResource BtnDanger}" Width="110"/>
                     </StackPanel>
 
                     <TabControl Grid.Row="1">
@@ -221,6 +223,8 @@
                 <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center"
                            Foreground="{StaticResource TextSecondary}"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="保存FLASH" Command="{Binding SaveFlashCommand}"
+                            Style="{StaticResource BtnWarning}" Width="90" Margin="0,0,6,0"/>
                     <Button Content="应用配置" Command="{Binding ApplyConfigCommand}"
                             Style="{StaticResource BtnPrimary}" Width="90" Margin="0,0,6,0"/>
                     <Button Content="关闭" Click="Close_Click"

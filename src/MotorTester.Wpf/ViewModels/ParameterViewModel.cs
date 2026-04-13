@@ -446,7 +446,7 @@ public partial class ParameterViewModel : ObservableObject
     private void OpenPdoConfig()
     {
         var edsDefinitions = ParameterRegistry.IsImportedFromEds ? ParameterRegistry.Current : null;
-        var vm = new PdoConfigViewModel(_tpdoConfig, _rpdoConfig, _sdo, _nmt, _nodeId, edsDefinitions);
+        var vm = new PdoConfigViewModel(_tpdoConfig, _rpdoConfig, _sdo, _nmt, _factory, _nodeId, edsDefinitions);
         var dialog = new MotorTester.Wpf.Views.PdoConfigDialog { DataContext = vm, Owner = System.Windows.Application.Current.MainWindow };
         dialog.ShowDialog();
     }

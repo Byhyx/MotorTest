@@ -90,6 +90,7 @@ public partial class PdoConfigViewModel : ObservableObject
     private readonly IRpdoConfigurator _rpdoConfig;
     private readonly ISdoClient _sdo;
     private readonly INmtService _nmt;
+    private readonly IMotorControllerFactory _motorFactory;
     private readonly byte _nodeId;
 
     [ObservableProperty] private string _statusText = "就绪";
@@ -106,6 +107,7 @@ public partial class PdoConfigViewModel : ObservableObject
         IRpdoConfigurator rpdoConfig,
         ISdoClient sdo,
         INmtService nmt,
+        IMotorControllerFactory motorFactory,
         byte nodeId,
         IReadOnlyList<ParameterDefinition>? edsDefinitions = null)
     {
@@ -113,6 +115,7 @@ public partial class PdoConfigViewModel : ObservableObject
         _rpdoConfig = rpdoConfig;
         _sdo = sdo;
         _nmt = nmt;
+        _motorFactory = motorFactory;
         _nodeId = nodeId;
         FilteredMappableObjects = CollectionViewSource.GetDefaultView(MappableObjects);
         FilteredMappableObjects.Filter = FilterMappableObject;
@@ -469,6 +472,38 @@ public partial class PdoConfigViewModel : ObservableObject
         await ReadTpdoConfigAsync();
         await ReadRpdoConfigAsync();
         StatusText = "PDO配置读取完成";
+    }
+
+    [RelayCommand]
+    private async Task ClearPdoAsync()
+    {
+        StatusText = "正在清除 PDO 配置...";
+        try
+        {
+            var motor = _motorFactory.Create(_nodeId);
+            bool ok = await motor.ClearPdoConfigAsync();
+            StatusText = ok ? "PDO 配置已清除" : "PDO 配置清除失败";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"PDO 配置清除出错: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveFlashAsync()
+    {
+        StatusText = "正在保存参数到 FLASH...";
+        try
+        {
+            var data = BitConverter.GetBytes(0x65766173u);
+            var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.Vendor.SaveParameters, data);
+            StatusText = r.Success ? "FLASH 保存成功" : "FLASH 保存失败";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"FLASH 保存出错: {ex.Message}";
+        }
     }
 
     private async Task ReadTpdoConfigAsync()

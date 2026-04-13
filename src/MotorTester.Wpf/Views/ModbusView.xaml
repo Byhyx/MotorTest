@@ -155,56 +155,6 @@
                         </Grid>
                     </GroupBox>
 
-                    <GroupBox Header="继电器模块">
-                        <Grid Margin="8,6,8,8" IsEnabled="{Binding IsRelayConfigEditable}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="110"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding RelaySlaveId, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
-
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="起始寄存器" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding RelayStartRegister, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="数量" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding RelayQuantity, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
-
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="关闭值" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding RelayOffValue, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
-
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="打开值" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding RelayOnValue, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
-
-                            <TextBlock Grid.Row="5" Grid.Column="0" Text="关闭延时(ms)" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
-                            <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding RelayOffDelayMs, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
-
-                            <WrapPanel Grid.Row="6" Grid.Column="1" Margin="0,8,0,0">
-                                <Button Content="写关闭值"
-                                        Command="{Binding WriteRelayOffCommand}"
-                                        Style="{StaticResource BtnWarning}"
-                                        Margin="0,0,6,6"/>
-                                <Button Content="写打开值"
-                                        Command="{Binding WriteRelayOnCommand}"
-                                        Style="{StaticResource BtnSuccess}"
-                                        Margin="0,0,6,6"/>
-                                <Button Content="关闭->延时->打开"
-                                        Command="{Binding ExecuteRelayPowerCycleCommand}"
-                                        Style="{StaticResource BtnSecondary}"
-                                        Margin="0,0,0,6"/>
-                            </WrapPanel>
-                        </Grid>
-                    </GroupBox>
                 </StackPanel>
             </ScrollViewer>
 
@@ -226,29 +176,90 @@
                         </Grid>
                     </GroupBox>
 
-                    <GroupBox>
-                        <GroupBox.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="操作结果" VerticalAlignment="Center"/>
-                                <Button Content="清空"
-                                        Command="{Binding ClearOperationResultCommand}"
-                                        Style="{StaticResource BtnGhost}"
-                                        Margin="8,0,0,0"
-                                        Padding="8,2"/>
-                            </StackPanel>
-                        </GroupBox.Header>
-                        <TextBox Margin="8,6,8,8"
-                                 Text="{Binding ReadResult, Mode=OneWay}"
-                                 IsReadOnly="True"
-                                 TextWrapping="Wrap"
-                                 AcceptsReturn="True"
-                                 VerticalScrollBarVisibility="Auto"
-                                 MinHeight="160"
-                                 Background="{StaticResource BgInputDisabled}"
-                                 BorderThickness="0"
-                                 FontFamily="{StaticResource FontMono}"
-                                 FontSize="11"/>
-                    </GroupBox>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <GroupBox Grid.Column="0" Header="继电器模块" Margin="0,0,0,8">
+                            <Grid Margin="8,6,8,8" IsEnabled="{Binding IsRelayConfigEditable}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="110"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="从站ID" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding RelaySlaveId, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="起始寄存器" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding RelayStartRegister, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="数量" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding RelayQuantity, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="关闭值" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding RelayOffValue, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="打开值" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding RelayOnValue, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="关闭延时(ms)" Style="{StaticResource FieldLabel}" Margin="0,4,8,4"/>
+                                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding RelayOffDelayMs, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"/>
+
+                                <WrapPanel Grid.Row="6" Grid.Column="1" Margin="0,8,0,0">
+                                    <Button Content="写关闭值"
+                                            Command="{Binding WriteRelayOffCommand}"
+                                            Style="{StaticResource BtnWarning}"
+                                            Margin="0,0,6,6"/>
+                                    <Button Content="写打开值"
+                                            Command="{Binding WriteRelayOnCommand}"
+                                            Style="{StaticResource BtnSuccess}"
+                                            Margin="0,0,6,6"/>
+                                    <Button Content="关闭->延时->打开"
+                                            Command="{Binding ExecuteRelayPowerCycleCommand}"
+                                            Style="{StaticResource BtnSecondary}"
+                                            Margin="0,0,0,6"/>
+                                </WrapPanel>
+                            </Grid>
+                        </GroupBox>
+
+                        <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch"/>
+
+                        <GroupBox Grid.Column="2" Margin="0,0,0,8">
+                            <GroupBox.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="操作结果" VerticalAlignment="Center"/>
+                                    <Button Content="清空"
+                                            Command="{Binding ClearOperationResultCommand}"
+                                            Style="{StaticResource BtnGhost}"
+                                            Margin="8,0,0,0"
+                                            Padding="8,2"/>
+                                </StackPanel>
+                            </GroupBox.Header>
+                            <TextBox Margin="8,6,8,8"
+                                     Text="{Binding ReadResult, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     TextWrapping="Wrap"
+                                     AcceptsReturn="True"
+                                     VerticalScrollBarVisibility="Auto"
+                                     MinHeight="160"
+                                     Background="{StaticResource BgInputDisabled}"
+                                     BorderThickness="0"
+                                     FontFamily="{StaticResource FontMono}"
+                                     FontSize="11"/>
+                        </GroupBox>
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

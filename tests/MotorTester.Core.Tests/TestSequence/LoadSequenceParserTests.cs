@@ -116,4 +116,98 @@ public class LoadSequenceParserTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void SaveCsv_ShouldExportFileThatCanBeParsed()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var source = new List<LoadSequenceStep>
+            {
+                new()
+                {
+                    StepIndex = 1,
+                    Mode = TestMode.Velocity,
+                    SlaveId = 2,
+                    Register = 0x1E00,
+                    DurationHours = 0.25,
+                    Value = 30,
+                    Description = "速度阶段,预热",
+                    VelocityRpm = 200,
+                    VelocityMotionMode = VelocityMotionMode.Bidirectional,
+                    VelocityForwardMs = 1500,
+                    VelocityReverseMs = 1200,
+                    VelocityStopMs = 300,
+                    VelocityAccelMs = 220,
+                    VelocityDecelMs = 220,
+                },
+                new()
+                {
+                    StepIndex = 2,
+                    Mode = TestMode.Position,
+                    SlaveId = 2,
+                    Register = 0x1E00,
+                    DurationHours = 0.1,
+                    Value = 0,
+                    TargetTorqueNm = 8.5,
+                    Description = "位置阶段",
+                    PositionA = 10000,
+                    PositionB = -10000,
+                    PositionWindow = 80,
+                    ProfileVelocity = 600,
+                    AccelMs = 200,
+                    DecelMs = 200,
+                }
+            };
+
+            LoadSequenceParser.SaveCsv(path, source);
+            var parsed = LoadSequenceParser.ParseCsv(path);
+
+            Assert.Equal(2, parsed.Count);
+            Assert.Equal(TestMode.Velocity, parsed[0].Mode);
+            Assert.Equal((ushort)0x1E00, parsed[0].Register);
+            Assert.Equal("速度阶段,预热", parsed[0].Description);
+            Assert.Equal(220, parsed[0].VelocityAccelMs);
+
+            Assert.Equal(TestMode.Position, parsed[1].Mode);
+            Assert.Equal(8.5, parsed[1].TargetTorqueNm!.Value, 6);
+            Assert.Equal(10000, parsed[1].PositionA);
+            Assert.Equal(-10000, parsed[1].PositionB);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void SaveCsv_ShouldFormatDurationHTo4DecimalPlaces()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var source = new List<LoadSequenceStep>
+            {
+                new()
+                {
+                    StepIndex = 1,
+                    SlaveId = 2,
+                    Register = 0x1E00,
+                    DurationHours = 0.123456,
+                    Value = 10,
+                }
+            };
+
+            LoadSequenceParser.SaveCsv(path, source);
+            var lines = File.ReadAllLines(path, Encoding.UTF8);
+            var columns = lines[1].Split(',');
+
+            Assert.Equal("0.1235", columns[4]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

@@ -34,6 +34,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
     private bool _suppressRelaySettingsSave;
     private bool _suppressDynamometerSettingsSave;
     private bool _suppressExternalSettingsSave;
+    private bool _isReloadingSettings;
     private int _calibrationSessionSeed;
     private CancellationTokenSource? _calibrationCts;
 
@@ -100,22 +101,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher;
         SensorMonitor = sensorMonitor;
 
-        LoadExternalSettings();
-        LoadRelaySettings();
-        LoadDynamometerSettings();
-
-        SlaveId = DynamometerSlaveId;
-        ReadAddress = $"0x{SensorStartRegister:X4}";
-        ReadCount = SensorRegisterCount.ToString();
-        WriteAddress = $"0x{DynamometerTorqueRegister:X4}";
-        WriteValue = "0";
-        ManualTorqueValue = 0;
-
-        _syncingCombinedEnable = true;
-        IsModbusEnabled = IsDynamometerEnabled || IsTorqueSensorEnabled || IsRelayEnabled;
-        _syncingCombinedEnable = false;
-        SensorMonitor.SetConfiguration(IsTorqueSensorEnabled, SensorSlaveId);
-        SensorMonitor.SetExternalPause(false);
+        ReloadFromSettings();
         _modbus.StatusChanged += OnStatusChanged;
         ApplyConnectionStatus(_modbus.Status);
         RefreshCommandStates();
@@ -124,21 +110,32 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     public void ReloadFromSettings()
     {
-        LoadExternalSettings();
-        LoadRelaySettings();
-        LoadDynamometerSettings();
+        _isReloadingSettings = true;
+        try
+        {
+            LoadExternalSettings();
+            LoadRelaySettings();
+            LoadDynamometerSettings();
 
-        SlaveId = DynamometerSlaveId;
-        ReadAddress = $"0x{SensorStartRegister:X4}";
-        ReadCount = SensorRegisterCount.ToString();
-        WriteAddress = $"0x{DynamometerTorqueRegister:X4}";
+            SlaveId = DynamometerSlaveId;
+            ReadAddress = $"0x{SensorStartRegister:X4}";
+            ReadCount = SensorRegisterCount.ToString();
+            WriteAddress = $"0x{DynamometerTorqueRegister:X4}";
+            WriteValue = "0";
+            ManualTorqueValue = 0;
 
-        _syncingCombinedEnable = true;
-        IsModbusEnabled = IsDynamometerEnabled || IsTorqueSensorEnabled || IsRelayEnabled;
-        _syncingCombinedEnable = false;
+            _syncingCombinedEnable = true;
+            IsModbusEnabled = IsDynamometerEnabled || IsTorqueSensorEnabled || IsRelayEnabled;
+            _syncingCombinedEnable = false;
 
-        SensorMonitor.SetConfiguration(IsTorqueSensorEnabled, SensorSlaveId);
-        SensorMonitor.SetExternalPause(false);
+            SensorMonitor.SetConfiguration(IsTorqueSensorEnabled, SensorSlaveId);
+            SensorMonitor.SetExternalPause(false);
+        }
+        finally
+        {
+            _isReloadingSettings = false;
+        }
+
         RefreshCommandStates();
         UpdatePeripheralAvailability();
     }
@@ -470,6 +467,9 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             OffDelayMs = RelayOffDelayMs
         }.Normalize();
 
+    public IDisposable EnterWritePriorityScope()
+        => TorqueSensorRealtimeMonitor.PauseAllPolling();
+
     private void LoadExternalSettings()
     {
         _suppressExternalSettingsSave = true;
@@ -485,7 +485,8 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             DynamometerTorqueRegister = cfg.DynamometerTorqueRegister == 0
                 ? TorqueSensorRegisterParser.DefaultTorqueSetRegister
                 : cfg.DynamometerTorqueRegister;
-            IsModbusEnabled = cfg.ModbusEnabled || IsDynamometerEnabled || IsTorqueSensorEnabled;
+            // IsModbusEnabled 在 ReloadFromSettings 里统一按三类外设开关求值，
+            // 避免加载阶段触发联动回写覆盖配置。
         }
         finally
         {
@@ -623,17 +624,39 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         try
         {
             var steps = LoadSequenceParser.ParseCsv(path);
-            LoadSteps.Clear();
-            foreach (var s in steps)
-                LoadSteps.Add(s);
-
-            LoadSequencePath = path;
-            LoadSequenceStatus = $"已加载 {steps.Count} 个步骤: {Path.GetFileName(path)}";
+            SetLoadSteps(
+                steps,
+                $"已加载 {steps.Count} 个步骤: {Path.GetFileName(path)}",
+                path);
         }
         catch (Exception ex)
         {
             LoadSequenceStatus = $"加载失败: {ex.Message}";
         }
+    }
+
+    public List<LoadSequenceStep> GetLoadStepsSnapshot()
+        => LoadSteps.Select(CloneLoadStep).ToList();
+
+    public void ApplyConfiguredLoadSteps(IEnumerable<LoadSequenceStep> steps)
+    {
+        var snapshot = steps.Select(CloneLoadStep).ToList();
+        SetLoadSteps(snapshot, $"已配置 {snapshot.Count} 个步骤");
+    }
+
+    private void SetLoadSteps(IEnumerable<LoadSequenceStep> steps, string statusText, string? path = null)
+    {
+        LoadSteps.Clear();
+        var ordered = steps.OrderBy(s => s.StepIndex).ToList();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var cloned = CloneLoadStep(ordered[i]);
+            cloned.StepIndex = i + 1;
+            LoadSteps.Add(cloned);
+        }
+
+        LoadSequencePath = path ?? string.Empty;
+        LoadSequenceStatus = statusText;
     }
 
     private async Task WriteDynamometerStepWithRetryAsync(ushort stepValue, string description, CancellationToken ct)
@@ -712,7 +735,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         {
             using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             readCts.CancelAfter(CalibrationSensorReadTimeoutMs);
-                    var reading = await _torqueSensorReader.ReadAsync(SensorSlaveId, ModbusPriority.High, readCts.Token);
+            var reading = await _torqueSensorReader.ReadAsync(SensorSlaveId, ModbusPriority.Normal, readCts.Token);
             values.Add(reading.Torque);
             if (i < sampleCount - 1)
                 await Task.Delay(sampleGapMs, ct);
@@ -732,7 +755,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
                         DynamometerSlaveId,
                         DynamometerTorqueRegister,
                         1,
-                        ModbusPriority.High,
+                        ModbusPriority.Normal,
                         innerCt),
                     ct);
                 return values.Length > 0 ? values[0] : null;
@@ -791,10 +814,9 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             ? TorqueSensorRegisterParser.DefaultTorqueSetRegister
             : config.DynamometerTorqueRegister;
 
-        LoadSteps.Clear();
-        foreach (var step in config.LoadSteps)
-            LoadSteps.Add(step);
-        LoadSequenceStatus = LoadSteps.Count > 0 ? $"已加载 {LoadSteps.Count} 个步骤" : "未加载";
+        SetLoadSteps(
+            config.LoadSteps,
+            config.LoadSteps.Count > 0 ? $"已加载 {config.LoadSteps.Count} 个步骤" : "未加载");
 
         _syncingCombinedEnable = true;
         IsModbusEnabled = IsDynamometerEnabled || IsTorqueSensorEnabled || IsRelayEnabled;
@@ -806,8 +828,44 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         SaveExternalSettings();
     }
 
+    private static LoadSequenceStep CloneLoadStep(LoadSequenceStep step)
+        => new()
+        {
+            StepIndex = step.StepIndex,
+            Mode = step.Mode,
+            SlaveId = step.SlaveId,
+            Register = step.Register,
+            Value = step.Value,
+            TargetTorqueNm = step.TargetTorqueNm,
+            DurationHours = step.DurationHours,
+            Description = step.Description,
+            VelocityRpm = step.VelocityRpm,
+            VelocityMotionMode = step.VelocityMotionMode,
+            VelocityForwardMs = step.VelocityForwardMs,
+            VelocityReverseMs = step.VelocityReverseMs,
+            VelocityStopMs = step.VelocityStopMs,
+            VelocityAccelMs = step.VelocityAccelMs,
+            VelocityDecelMs = step.VelocityDecelMs,
+            PositionA = step.PositionA,
+            PositionB = step.PositionB,
+            PositionWindow = step.PositionWindow,
+            ProfileVelocity = step.ProfileVelocity,
+            AccelMs = step.AccelMs,
+            DecelMs = step.DecelMs,
+            MotorTargetTorque = step.MotorTargetTorque,
+            MotorTorqueMaxSpeed = step.MotorTorqueMaxSpeed,
+            MotorTorqueRampMs = step.MotorTorqueRampMs,
+        };
+
     partial void OnIsModbusEnabledChanged(bool value)
     {
+        if (_isReloadingSettings)
+        {
+            RefreshCommandStates();
+            UpdatePeripheralAvailability();
+            return;
+        }
+
         if (_syncingCombinedEnable)
         {
             RefreshCommandStates();
@@ -833,6 +891,9 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     partial void OnIsDynamometerEnabledChanged(bool value)
     {
+        if (_isReloadingSettings)
+            return;
+
         SyncCombinedEnable();
         RefreshCommandStates();
         UpdatePeripheralAvailability();
@@ -841,6 +902,9 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     partial void OnIsTorqueSensorEnabledChanged(bool value)
     {
+        if (_isReloadingSettings)
+            return;
+
         SyncCombinedEnable();
         SensorMonitor.SetConfiguration(value, SensorSlaveId);
         RefreshCommandStates();
@@ -850,6 +914,9 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     partial void OnIsRelayEnabledChanged(bool value)
     {
+        if (_isReloadingSettings)
+            return;
+
         SyncCombinedEnable();
         SaveRelaySettings();
         RefreshCommandStates();

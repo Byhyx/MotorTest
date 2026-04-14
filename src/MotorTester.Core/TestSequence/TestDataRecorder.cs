@@ -4,6 +4,13 @@ using MotorTester.Core.Abstractions;
 
 namespace MotorTester.Core.TestSequence;
 
+public static class TestRecordModes
+{
+    public const string Time = "Time";
+    public const string PowerCycleBefore = "PowerCycleBefore";
+    public const string PowerCycleAfter = "PowerCycleAfter";
+}
+
 /// <summary>
 /// 测试过程数据记录器：实时追加写入 CSV。
 /// </summary>
@@ -97,7 +104,9 @@ public sealed class TestDataRecorder : IDisposable
             "循环",
             "阶段",
             "负载步骤",
-            "负载描述"
+            "负载描述",
+            "记录方式",
+            "记录标签"
         };
 
         headerColumns.AddRange(_recordFields.Select(f =>
@@ -141,7 +150,10 @@ public sealed class TestDataRecorder : IDisposable
         TorqueSensorReading? sensorTelemetry = null,
         double? sequenceTorqueSetting = null,
         double? sensorTorqueValue = null,
-        string remark = "")
+        string remark = "",
+        string recordMode = TestRecordModes.Time,
+        string recordTag = "",
+        IReadOnlySet<string>? enabledFields = null)
     {
         if (_writer is null)
             return;
@@ -158,9 +170,14 @@ public sealed class TestDataRecorder : IDisposable
             phase,
             loadStep.ToString(CultureInfo.InvariantCulture),
             SanitizeText(loadDesc),
+            SanitizeText(recordMode),
+            SanitizeText(recordTag),
         };
 
-        rowColumns.AddRange(_recordFields.Select(f => FormatFieldValue(f, data)));
+        rowColumns.AddRange(_recordFields.Select(f =>
+            enabledFields is null || enabledFields.Contains(f)
+                ? FormatFieldValue(f, data)
+                : string.Empty));
 
         if (_modbusColumnCount > 0)
         {

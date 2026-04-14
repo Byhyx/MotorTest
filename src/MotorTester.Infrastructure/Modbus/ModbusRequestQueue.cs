@@ -3,20 +3,25 @@ using MotorTester.Core.Abstractions;
 namespace MotorTester.Infrastructure.Modbus;
 
 /// <summary>
-/// Modbus 请求优先级队列,支持 High/Normal 两级优先级。
-/// High 优先级请求(控制指令)优先于 Normal 优先级(监控读取)。
+/// Modbus 请求优先级队列。
+/// - 支持 High/Normal 两级优先级。
+/// - 同优先级下按“写优先读”，并在写达到阈值后插入一次读（默认写5读1）。
 /// </summary>
 internal sealed class ModbusRequestQueue
 {
-    private const int HighBurstLimit = 3;
-
-    private readonly Queue<QueueItem> _highQueue = new();
-    private readonly Queue<QueueItem> _normalQueue = new();
+    private readonly List<QueueItem> _queue = [];
     private readonly object _lock = new();
+    private readonly int _writeBurstBeforeRead;
     private bool _isProcessing;
-    private int _consecutiveHigh;
+    private int _consecutiveWrites;
+    private long _sequence;
 
-    public async Task<IDisposable> EnqueueAsync(ModbusPriority priority, CancellationToken ct)
+    public ModbusRequestQueue(int writeBurstBeforeRead)
+    {
+        _writeBurstBeforeRead = Math.Clamp(writeBurstBeforeRead, 1, 1000);
+    }
+
+    public async Task<IDisposable> EnqueueAsync(ModbusPriority priority, bool isWrite, CancellationToken ct)
     {
         QueueItem? item = null;
         var grantedImmediately = false;
@@ -27,15 +32,12 @@ internal sealed class ModbusRequestQueue
             {
                 _isProcessing = true;
                 grantedImmediately = true;
-                _consecutiveHigh = priority == ModbusPriority.High ? 1 : 0;
+                _consecutiveWrites = isWrite ? 1 : 0;
             }
             else
             {
-                item = new QueueItem();
-                if (priority == ModbusPriority.High)
-                    _highQueue.Enqueue(item);
-                else
-                    _normalQueue.Enqueue(item);
+                item = new QueueItem(priority, isWrite, Interlocked.Increment(ref _sequence));
+                _queue.Add(item);
             }
         }
 
@@ -56,11 +58,11 @@ internal sealed class ModbusRequestQueue
         {
             while (true)
             {
-                var next = DequeueNextFair();
+                var next = TakeNextNoLock();
                 if (next is null)
                 {
                     _isProcessing = false;
-                    _consecutiveHigh = 0;
+                    _consecutiveWrites = 0;
                     break;
                 }
 
@@ -70,39 +72,98 @@ internal sealed class ModbusRequestQueue
         }
     }
 
-    private QueueItem? DequeueNextFair()
+    private QueueItem? TakeNextNoLock()
     {
-        while (true)
+        for (int i = _queue.Count - 1; i >= 0; i--)
         {
-            QueueItem? next = null;
-            if (_highQueue.Count > 0 && (_normalQueue.Count == 0 || _consecutiveHigh < HighBurstLimit))
-            {
-                next = _highQueue.Dequeue();
-                _consecutiveHigh++;
-            }
-            else if (_normalQueue.Count > 0)
-            {
-                next = _normalQueue.Dequeue();
-                _consecutiveHigh = 0;
-            }
-            else if (_highQueue.Count > 0)
-            {
-                next = _highQueue.Dequeue();
-                _consecutiveHigh++;
-            }
-
-            if (next is null)
-                return null;
-
-            if (!next.IsFinished)
-                return next;
+            if (_queue[i].IsFinished)
+                _queue.RemoveAt(i);
         }
+
+        if (_queue.Count == 0)
+            return null;
+
+        var activePriority = ModbusPriority.Normal;
+        var activePriorityRank = int.MaxValue;
+        for (int i = 0; i < _queue.Count; i++)
+        {
+            var item = _queue[i];
+            if (item.IsFinished)
+                continue;
+
+            var rank = PriorityRank(item.Priority);
+            if (rank < activePriorityRank)
+            {
+                activePriorityRank = rank;
+                activePriority = item.Priority;
+            }
+        }
+        var selected = SelectIndexNoLock(activePriority);
+        if (selected < 0)
+            return null;
+
+        var request = _queue[selected];
+        _queue.RemoveAt(selected);
+
+        if (request.IsWrite)
+            _consecutiveWrites++;
+        else
+            _consecutiveWrites = 0;
+
+        return request;
     }
+
+    private int SelectIndexNoLock(ModbusPriority activePriority)
+    {
+        int bestWrite = -1;
+        int bestRead = -1;
+
+        for (int i = 0; i < _queue.Count; i++)
+        {
+            var candidate = _queue[i];
+            if (candidate.IsFinished || candidate.Priority != activePriority)
+                continue;
+
+            if (candidate.IsWrite)
+            {
+                if (bestWrite < 0 || candidate.Sequence < _queue[bestWrite].Sequence)
+                    bestWrite = i;
+            }
+            else
+            {
+                if (bestRead < 0 || candidate.Sequence < _queue[bestRead].Sequence)
+                    bestRead = i;
+            }
+        }
+
+        if (bestWrite < 0)
+            return bestRead;
+
+        if (bestRead < 0)
+            return bestWrite;
+
+        return _consecutiveWrites >= _writeBurstBeforeRead
+            ? bestRead
+            : bestWrite;
+    }
+
+    private static int PriorityRank(ModbusPriority priority)
+        => priority == ModbusPriority.High ? 0 : 1;
 
     private sealed class QueueItem
     {
         private readonly TaskCompletionSource _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public ModbusPriority Priority { get; }
+        public bool IsWrite { get; }
+        public long Sequence { get; }
         public bool IsFinished => _tcs.Task.IsCompleted;
+
+        public QueueItem(ModbusPriority priority, bool isWrite, long sequence)
+        {
+            Priority = priority;
+            IsWrite = isWrite;
+            Sequence = sequence;
+        }
 
         public Task WaitAsync()
         {

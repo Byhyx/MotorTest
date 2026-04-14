@@ -1,15 +1,15 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Configuration;
 
 namespace MotorTester.Wpf.ViewModels;
 
 /// <summary>
 /// 扭矩传感器实时监控器。
-/// 仅在“启用扭矩传感器”且 Modbus 已连接时，以 200ms 周期读取。
+/// 仅在“启用扭矩传感器”且 Modbus 已连接时，按统一配置周期读取。
 /// </summary>
 public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
 {
-    private const int PollIntervalMs = 200;
     private const int ReadTimeoutMs = 500;
     private const string StatusDisabled = "未启用";
     private const string StatusDisconnected = "未连接";
@@ -25,6 +25,7 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
     private readonly IUiDispatcher _dispatcher;
     private readonly ITorqueTelemetryCache _telemetryCache;
     private readonly object _syncRoot = new();
+    private readonly int _pollIntervalMs;
 
     private CancellationTokenSource? _pollCts;
     private Task _pollTask = Task.CompletedTask;
@@ -56,12 +57,14 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
         ITorqueSensorReader reader,
         IModbusClient modbus,
         IUiDispatcher dispatcher,
-        ITorqueTelemetryCache telemetryCache)
+        ITorqueTelemetryCache telemetryCache,
+        ProtocolTimings timings)
     {
         _reader = reader;
         _modbus = modbus;
         _dispatcher = dispatcher;
         _telemetryCache = telemetryCache;
+        _pollIntervalMs = Math.Clamp(timings.ModbusReadPollingMs, 100, 5000);
         GlobalPauseChanged += OnGlobalPauseChanged;
         _modbus.StatusChanged += OnModbusStatusChanged;
         RefreshPollingState();
@@ -165,7 +168,7 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
 
     private async Task PollLoopAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(PollIntervalMs));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_pollIntervalMs));
 
         try
         {

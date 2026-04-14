@@ -41,9 +41,6 @@ public partial class CanOpenDiagView : UserControl
     private RawFrameMonitorViewModel? RawFrameVm =>
         (DataContext as MainViewModel)?.RawFrameMonitor;
 
-    private ConnectionViewModel? ConnectionVm =>
-        (DataContext as MainViewModel)?.Connection;
-
     private void SubscribeEvents()
     {
         if (DiagVm is { } vm)
@@ -62,13 +59,6 @@ public partial class CanOpenDiagView : UserControl
             vm2.BatchSendRequested -= OnBatchSendRequested;
             vm2.BatchSendRequested += OnBatchSendRequested;
         }
-        if (ConnectionVm is { } vm3)
-        {
-            vm3.ImportConfigRequested -= OnImportConfig;
-            vm3.ImportConfigRequested += OnImportConfig;
-            vm3.ExportConfigRequested -= OnExportConfig;
-            vm3.ExportConfigRequested += OnExportConfig;
-        }
     }
 
     private void UnsubscribeEvents()
@@ -80,11 +70,6 @@ public partial class CanOpenDiagView : UserControl
             vm2.FilterConfigRequested -= OnFilterConfigRequested;
             vm2.FrameTrendRequested -= OnFrameTrendRequested;
             vm2.BatchSendRequested -= OnBatchSendRequested;
-        }
-        if (ConnectionVm is { } vm3)
-        {
-            vm3.ImportConfigRequested -= OnImportConfig;
-            vm3.ExportConfigRequested -= OnExportConfig;
         }
     }
 
@@ -144,51 +129,6 @@ public partial class CanOpenDiagView : UserControl
         _batchSendWindow = new BatchSendWindow(vm) { Owner = System.Windows.Window.GetWindow(this) };
         _batchSendWindow.Closed += (_, _) => _batchSendWindow = null;
         _batchSendWindow.Show();
-    }
-
-    private static void OnImportConfig()
-    {
-        var dlg = new OpenFileDialog
-        {
-            Filter = "YAML配置文件|*.yaml;*.yml|所有文件|*.*",
-            Title = "导入配置文件"
-        };
-        if (dlg.ShowDialog() == true)
-        {
-            try
-            {
-                var targetPath = Path.Combine(AppContext.BaseDirectory, "appsettings.yaml");
-                File.Copy(dlg.FileName, targetPath, true);
-                MessageBox.Show("配置导入成功，请重启应用使配置生效。", "导入成功", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"导入失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-    }
-
-    private static void OnExportConfig()
-    {
-        var dlg = new SaveFileDialog
-        {
-            Filter = "YAML配置文件|*.yaml|所有文件|*.*",
-            FileName = "appsettings.yaml",
-            Title = "导出配置文件"
-        };
-        if (dlg.ShowDialog() == true)
-        {
-            try
-            {
-                var sourcePath = Path.Combine(AppContext.BaseDirectory, "appsettings.yaml");
-                File.Copy(sourcePath, dlg.FileName, true);
-                MessageBox.Show("配置导出成功。", "导出成功", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"导出失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
     }
 
     private void NodeStates_MouseDoubleClick(object sender, MouseButtonEventArgs e)

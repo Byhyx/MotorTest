@@ -294,10 +294,10 @@ public partial class ConnectionViewModel : ObservableObject
             IsConnected = status == CanBusStatus.Connected;
             StatusText  = status switch
             {
-                CanBusStatus.Connected    => $"Connected DEV{DeviceIndex} CH{Channel} {SelectedBaudRate}",
-                CanBusStatus.Disconnected => "Disconnected",
-                CanBusStatus.Error        => "Transmission error",
-                _                         => "Unknown status"
+                CanBusStatus.Connected    => $"已连接 设备号{DeviceIndex} 通道号{Channel} {SelectedBaudRate}",
+                CanBusStatus.Disconnected => "未连接",
+                CanBusStatus.Error        => "通信错误",
+                _                         => "未知状态"
             };
             ConnectCommand.NotifyCanExecuteChanged();
             DisconnectCommand.NotifyCanExecuteChanged();
@@ -312,9 +312,9 @@ public partial class ConnectionViewModel : ObservableObject
             var cfg = _modbus.CurrentConfig;
             ModbusStatusText = status switch
             {
-                ModbusConnectionStatus.Connected => cfg != null ? $"Connected {cfg.PortName}" : "Connected",
-                ModbusConnectionStatus.Disconnected => "Disconnected",
-                ModbusConnectionStatus.Error => "Connection error",
+                ModbusConnectionStatus.Connected => cfg != null ? $"已连接 {cfg.PortName}" : "已连接",
+                ModbusConnectionStatus.Disconnected => "未连接",
+                ModbusConnectionStatus.Error => "连接错误",
                 _ => "Unknown status"
             };
             ModbusConnectCommand.NotifyCanExecuteChanged();

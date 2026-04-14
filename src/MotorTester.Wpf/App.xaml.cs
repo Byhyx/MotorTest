@@ -74,6 +74,7 @@ public partial class App : Application
         sc.AddSingleton<INodeExecutionPolicy, NodeExecutionPolicy>();
         sc.AddSingleton<INodeCommandBroker, NodeCommandBroker>();
         sc.AddSingleton<CommunicationConnectService>();
+        sc.AddSingleton<CanBaudRateDetectionService>();
 
         sc.AddSingleton<IMultiNodeCoordinator, MultiNodeCoordinator>();
 

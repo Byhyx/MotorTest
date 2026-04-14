@@ -28,21 +28,20 @@ public sealed class CommunicationConnectService
     public CommunicationSettingsSnapshot GetSnapshot()
     {
         var conn = _settings.Current.Connection;
-        var powerCycle = _settings.Current.PowerCycle;
         var baudRate = Enum.TryParse<BaudRate>(conn.BaudRate, out var parsed) ? parsed : BaudRate.Baud500K;
 
         return new CommunicationSettingsSnapshot(
             conn.DeviceIndex,
             conn.Channel,
             baudRate,
-            powerCycle.ModbusPortName,
-            powerCycle.ModbusBaudRate);
+            conn.ModbusPortName,
+            conn.ModbusBaudRate);
     }
 
     public IReadOnlyList<string> GetAvailablePorts() =>
         SerialPort.GetPortNames().OrderBy(static p => p, StringComparer.OrdinalIgnoreCase).ToArray();
 
-    public async Task ConnectCanAndSaveAsync(uint deviceIndex, uint channel, BaudRate baudRate)
+    public async Task ConnectCanAsync(uint deviceIndex, uint channel, BaudRate baudRate)
     {
         await _canBus.OpenAsync(new CanBusConfig
         {
@@ -50,6 +49,11 @@ public sealed class CommunicationConnectService
             Channel = channel,
             BaudRate = baudRate
         });
+    }
+
+    public async Task ConnectCanAndSaveAsync(uint deviceIndex, uint channel, BaudRate baudRate)
+    {
+        await ConnectCanAsync(deviceIndex, channel, baudRate);
 
         _settings.Current.Connection.DeviceIndex = deviceIndex;
         _settings.Current.Connection.Channel = channel;
@@ -65,8 +69,8 @@ public sealed class CommunicationConnectService
             BaudRate = baudRate
         }));
 
-        _settings.Current.PowerCycle.ModbusPortName = portName;
-        _settings.Current.PowerCycle.ModbusBaudRate = baudRate;
+        _settings.Current.Connection.ModbusPortName = portName;
+        _settings.Current.Connection.ModbusBaudRate = baudRate;
         await _settings.SaveAsync();
     }
 }

@@ -1,4 +1,5 @@
 using MotorTester.Core.Abstractions;
+using MotorTester.Core.Configuration;
 using MotorTester.Core.TestSequence;
 using System.IO;
 
@@ -10,16 +11,17 @@ namespace MotorTester.Infrastructure.Modbus;
 /// </summary>
 public sealed class TorqueSensorReader : ITorqueSensorReader
 {
-    private static readonly TimeSpan MinReadInterval = TimeSpan.FromMilliseconds(200);
-    private const int MaxReadAttempts = 3;
+    private const int MaxHighPriorityReadAttempts = 3;
     private const int RetryDelayMs = 120;
 
     private readonly IModbusClient _modbus;
-    private readonly RequestIntervalGate _readGate = new(MinReadInterval);
+    private readonly RequestIntervalGate _readGate;
 
-    public TorqueSensorReader(IModbusClient modbus)
+    public TorqueSensorReader(IModbusClient modbus, ProtocolTimings timings)
     {
         _modbus = modbus;
+        var minReadIntervalMs = Math.Clamp(timings.ModbusReadPollingMs, 100, 5000);
+        _readGate = new RequestIntervalGate(TimeSpan.FromMilliseconds(minReadIntervalMs));
     }
 
     public Task<TorqueSensorReading> ReadAsync(byte slaveId, CancellationToken ct = default)
@@ -27,10 +29,12 @@ public sealed class TorqueSensorReader : ITorqueSensorReader
 
     public async Task<TorqueSensorReading> ReadAsync(byte slaveId, ModbusPriority priority, CancellationToken ct = default)
     {
+        var maxReadAttempts = priority == ModbusPriority.High ? MaxHighPriorityReadAttempts : 1;
+
         return await _readGate.RunAsync(async innerCt =>
         {
             Exception? lastError = null;
-            for (var attempt = 1; attempt <= MaxReadAttempts; attempt++)
+            for (var attempt = 1; attempt <= maxReadAttempts; attempt++)
             {
                 try
                 {
@@ -43,7 +47,7 @@ public sealed class TorqueSensorReader : ITorqueSensorReader
 
                     return TorqueSensorRegisterParser.Parse(registers);
                 }
-                catch (Exception ex) when (IsTransientReadError(ex) && attempt < MaxReadAttempts)
+                catch (Exception ex) when (IsTransientReadError(ex) && attempt < maxReadAttempts)
                 {
                     lastError = ex;
                     await Task.Delay(RetryDelayMs * attempt, innerCt).ConfigureAwait(false);
@@ -56,7 +60,7 @@ public sealed class TorqueSensorReader : ITorqueSensorReader
             }
 
             throw new InvalidOperationException(
-                $"扭矩传感器读取失败(已重试{MaxReadAttempts - 1}次): {lastError?.Message ?? "未知错误"}",
+                $"扭矩传感器读取失败(已重试{maxReadAttempts - 1}次): {lastError?.Message ?? "未知错误"}",
                 lastError);
         }, ct);
     }

@@ -237,7 +237,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _torqueSensorReader,
             _modbus,
             _dispatcher,
-            _torqueTelemetryCache);
+            _torqueTelemetryCache,
+            _timings);
         var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _sdo, _sdoSnapshotStore, _sdoTelemetryService, _settings, _nmt, _timings, torqueSensorMonitor);
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
@@ -247,6 +248,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _factory,
             _settings,
             _dispatcher,
+            _router,
+            _canBus,
             _sdoSnapshotStore,
             _sdoTelemetryService,
             _modbus,
@@ -255,23 +258,11 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             modbusVm,
             _broker,
             _timings);
-        var powerCycle = new PowerCycleViewModel(
-            _factory,
-            _router,
-            _modbus,
-            modbusVm,
-            _dispatcher,
-            _broker,
-            _canBus,
-            _sdoSnapshotStore,
-            _sdoTelemetryService,
-            _settings);
 
         motorControl.SetNodeId(nodeId);
         parameter.SetNodeId(nodeId);
         trend.SetNodeId(nodeId);
         testSequence.SetNodeId(nodeId);
-        powerCycle.NodeIdInput = nodeId.ToString();
 
         return new NodeWorkspaceViewModel(
             nodeId,
@@ -279,7 +270,6 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             parameter,
             trend,
             testSequence,
-            modbusVm,
-            powerCycle);
+            modbusVm);
     }
 }

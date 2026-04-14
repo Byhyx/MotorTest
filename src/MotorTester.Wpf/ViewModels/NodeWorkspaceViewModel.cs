@@ -16,7 +16,6 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
     public TrendChartViewModel TrendChart { get; }
     public TestSequenceViewModel TestSequence { get; }
     public ModbusViewModel Modbus { get; }
-    public PowerCycleViewModel PowerCycle { get; }
 
     public NodeWorkspaceViewModel(
         byte nodeId,
@@ -24,8 +23,7 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
         ParameterViewModel parameter,
         TrendChartViewModel trendChart,
         TestSequenceViewModel testSequence,
-        ModbusViewModel modbus,
-        PowerCycleViewModel powerCycle)
+        ModbusViewModel modbus)
     {
         NodeId = nodeId;
         MotorControl = motorControl;
@@ -33,7 +31,6 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
         TrendChart = trendChart;
         TestSequence = testSequence;
         Modbus = modbus;
-        PowerCycle = powerCycle;
 
         _suppressSdoMonitorDuringRecording = TrendChart.SuppressSdoMonitorDuringRecording;
         TrendChart.SuppressSdoMonitorOptionChanged += OnSuppressSdoMonitorOptionChanged;
@@ -46,7 +43,6 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
     {
         await Task.WhenAll(
             TestSequence.StopAsync(),
-            PowerCycle.StopAsync(),
             MotorControl.StopAllCyclesAsync()
         );
     }
@@ -57,7 +53,6 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
         TrendChart.Dispose();
         TestSequence.Dispose();
         Modbus.Dispose();
-        PowerCycle.Dispose();
         MotorControl.Dispose();
     }
 

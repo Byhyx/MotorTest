@@ -344,41 +344,55 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="*"/>
                                     </Grid.RowDefinitions>
 
                                     <TextBlock Grid.Row="0" Text="负载序列" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                                    <TextBlock Grid.Row="1"
-                                               Text="CSV 格式：Step,Mode,SlaveId,Register,DurationH,Value,TargetTorqueNm,...(各模式参数),Description"
-                                               Style="{StaticResource HintText}"
-                                               Margin="0,0,0,6"/>
-                                    <DockPanel Grid.Row="2" Margin="0,0,0,8"
-                                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}">
-                                        <TextBlock DockPanel.Dock="Left"
+                                    <Grid Grid.Row="1" Margin="0,0,0,8"
+                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="56"/>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="56"/>
+                                            <ColumnDefinition Width="10"/>
+                                            <ColumnDefinition Width="66"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="64"/>
+                                            <ColumnDefinition Width="64"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0"
                                                    Text="循环次数"
                                                    Style="{StaticResource FieldLabel}"
-                                                   VerticalAlignment="Center"
-                                                   Width="56"/>
-                                        <TextBox Width="96"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBox Grid.Column="1"
                                                  Text="{Binding LoadSequenceCycles, UpdateSourceTrigger=PropertyChanged}"/>
-                                        <TextBlock Text="0=无限"
+                                        <TextBlock Grid.Column="2"
+                                                   Text="0=无限"
                                                    Style="{StaticResource HintText}"
                                                    VerticalAlignment="Center"
                                                    Margin="8,0,0,0"/>
-                                    </DockPanel>
-
-                                    <DockPanel Grid.Row="3" Margin="0,0,0,8">
-                                        <Button DockPanel.Dock="Right" Content="浏览..."
-                                                Style="{StaticResource BtnSecondary}"
-                                                Width="64" Click="BrowseLoadSequence_Click" Margin="6,0,0,0"
-                                                IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"/>
-                                        <TextBox Text="{Binding ModbusVm.LoadSequencePath, Mode=OneWay}"
+                                        <TextBlock Grid.Column="4"
+                                                   Text="加载目录"
+                                                   Style="{StaticResource FieldLabel}"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBox Grid.Column="5"
+                                                 Text="{Binding ModbusVm.LoadSequencePath, Mode=OneWay}"
                                                  IsReadOnly="True"/>
-                                    </DockPanel>
+                                        <Button Grid.Column="6"
+                                                Content="配置..."
+                                                Style="{StaticResource BtnSecondary}"
+                                                Width="64"
+                                                Click="ConfigureLoadSequence_Click"
+                                                Margin="6,0,0,0"/>
+                                        <Button Grid.Column="7"
+                                                Content="浏览..."
+                                                Style="{StaticResource BtnSecondary}"
+                                                Width="64"
+                                                Click="BrowseLoadSequence_Click"
+                                                Margin="6,0,0,0"/>
+                                    </Grid>
 
-                                    <DataGrid Grid.Row="4"
+                                    <DataGrid Grid.Row="2"
                                               ItemsSource="{Binding ModbusVm.LoadSteps}"
                                               AutoGenerateColumns="False"
                                               IsReadOnly="True"
@@ -406,91 +420,114 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <Border Grid.Row="2"
-                    Background="{StaticResource BgCard}"
-                    BorderBrush="{StaticResource BorderLight}"
-                    BorderThickness="1"
-                    CornerRadius="3"
-                    Padding="10,8"
-                    Margin="0,8,0,8">
-                <StackPanel>
-                    <DockPanel Margin="0,0,0,8"
-                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}">
-                        <CheckBox DockPanel.Dock="Left"
-                                  Content="记录测试数据到 CSV"
-                                  IsChecked="{Binding IsRecordEnabled}"
-                                  Margin="0,0,16,0"/>
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,16,0">
-                            <TextBlock Text="采集间隔" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
-                            <TextBox Text="{Binding CollectionTimeS, UpdateSourceTrigger=PropertyChanged}"
-                                     Width="72"
-                                     Margin="6,0,4,0"/>
-                            <TextBlock Text="秒" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <TextBlock DockPanel.Dock="Left"
-                                   Text="记录目录"
-                                   Style="{StaticResource FieldLabel}"
-                                   VerticalAlignment="Center"
-                                   Width="64"/>
-                        <TextBox Text="{Binding RecordDirectory, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
+            <Grid Grid.Row="2" Grid.RowSpan="2" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3*"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="7*"/>
+                </Grid.ColumnDefinitions>
 
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="开始测试" Command="{Binding StartTestCommand}"
-                                Style="{StaticResource BtnSuccess}"
-                                Width="88" Margin="0,0,8,0"/>
-                        <Button Content="停止测试" Command="{Binding StopTestCommand}"
-                                Style="{StaticResource BtnDanger}"
-                                Width="88" Margin="0,0,16,0"/>
-                        <Button Content="导出配置" Click="ExportConfig_Click"
-                                IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
-                                Style="{StaticResource BtnSecondary}"
-                                Width="80" Margin="0,0,8,0"/>
-                        <Button Content="导入配置" Click="ImportConfig_Click"
-                                IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
-                                Style="{StaticResource BtnSecondary}"
-                                Width="80"/>
+                <Border Grid.Column="0"
+                        Background="{StaticResource BgCard}"
+                        BorderBrush="{StaticResource BorderLight}"
+                        BorderThickness="1"
+                        CornerRadius="3"
+                        Padding="10,8">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8"
+                              IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <CheckBox Grid.Row="0"
+                                      Content="记录测试数据到 CSV"
+                                      IsChecked="{Binding IsRecordEnabled}"
+                                      Click="RecordToCsvCheckBox_Click"
+                                      Margin="0,0,0,6"/>
+
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="采集间隔" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                                <TextBox Text="{Binding CollectionTimeS, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="72"
+                                         Margin="6,0,4,0"/>
+                                <TextBlock Text="秒" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <Grid Grid.Row="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="记录目录"
+                                           Style="{StaticResource FieldLabel}"
+                                           VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1"
+                                         Text="{Binding RecordDirectory, UpdateSourceTrigger=PropertyChanged}"
+                                         Margin="6,0,0,0"/>
+                            </Grid>
+                        </Grid>
+
+                        <WrapPanel>
+                            <Button Content="开始测试" Command="{Binding StartTestCommand}"
+                                    Style="{StaticResource BtnSuccess}"
+                                    Width="88" Margin="0,0,8,0"/>
+                            <Button Content="停止测试" Command="{Binding StopTestCommand}"
+                                    Style="{StaticResource BtnDanger}"
+                                    Width="88" Margin="0,0,16,0"/>
+                            <Button Content="导出配置" Click="ExportConfig_Click"
+                                    IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                    Style="{StaticResource BtnSecondary}"
+                                    Width="80" Margin="0,0,8,0"/>
+                            <Button Content="导入配置" Click="ImportConfig_Click"
+                                    IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                    Style="{StaticResource BtnSecondary}"
+                                    Width="80"/>
+                        </WrapPanel>
                     </StackPanel>
-                </StackPanel>
-            </Border>
+                </Border>
 
-            <GroupBox Grid.Row="3" Header="运行日志">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
+                <GroupBox Grid.Column="2" Header="运行日志">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
 
-                    <DockPanel Margin="0,0,0,6">
-                        <Button Content="清空日志"
-                                Command="{Binding ClearRunLogCommand}"
-                                Style="{StaticResource BtnGhost}"
-                                DockPanel.Dock="Right"
-                                Margin="8,0,0,0"
-                                Padding="8,2"/>
-                        <CheckBox Content="自动滚动"
-                                  IsChecked="{Binding AutoScrollLog}"
-                                  VerticalAlignment="Center"/>
-                        <TextBlock Margin="12,0,0,0"
-                                   VerticalAlignment="Center"
-                                   Foreground="{StaticResource TextSecondary}"
-                                   Text="滚轮浏览日志后会自动关闭自动滚动。"/>
-                    </DockPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <Button Content="清空日志"
+                                    Command="{Binding ClearRunLogCommand}"
+                                    Style="{StaticResource BtnGhost}"
+                                    DockPanel.Dock="Right"
+                                    Margin="8,0,0,0"
+                                    Padding="8,2"/>
+                            <CheckBox Content="自动滚动"
+                                      IsChecked="{Binding AutoScrollLog}"
+                                      VerticalAlignment="Center"/>
+                            <TextBlock Margin="12,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       Text="滚轮浏览日志后会自动关闭自动滚动。"/>
+                        </DockPanel>
 
-                    <TextBox x:Name="RunLogBox"
-                             Grid.Row="1"
-                             Text="{Binding RunLog, Mode=OneWay}"
-                             IsReadOnly="True"
-                             AcceptsReturn="True"
-                             VerticalScrollBarVisibility="Auto"
-                             HorizontalScrollBarVisibility="Auto"
-                             TextWrapping="NoWrap"
-                             FontFamily="Consolas"
-                             FontSize="12"
-                             TextChanged="RunLogBox_TextChanged"
-                             PreviewMouseWheel="RunLogBox_PreviewMouseWheel"/>
-                </Grid>
-            </GroupBox>
+                        <TextBox x:Name="RunLogBox"
+                                 Grid.Row="1"
+                                 Text="{Binding RunLog, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 TextWrapping="NoWrap"
+                                 FontFamily="Consolas"
+                                 FontSize="12"
+                                 TextChanged="RunLogBox_TextChanged"
+                                 PreviewMouseWheel="RunLogBox_PreviewMouseWheel"/>
+                    </Grid>
+                </GroupBox>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

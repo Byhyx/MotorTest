@@ -1,12 +1,16 @@
 # ============================================
 # MotorTester 主配置文件（UTF-8）
-# 说明：
-# 1) 修改后建议重启程序生效。
-# 2) 数值单位请参考注释（ms / rpm / V / h）。
+# 说明：修改后建议重启程序生效
 # ============================================
 
 # ----------------------------
-# 连接配置（CAN）
+# 连接配置
+# 参数说明：
+# DeviceIndex：CAN 设备索引号
+# Channel：CAN 通道号
+# BaudRate：CAN 波特率枚举值
+# ModbusPortName：Modbus 串口名称
+# ModbusBaudRate：Modbus 串口波特率
 # ----------------------------
 Connection:
   DeviceIndex: 0
@@ -17,6 +21,17 @@ Connection:
 
 # ----------------------------
 # CANopen 协议配置
+# 参数说明：
+# SdoTimeoutMs：SDO 请求超时时间（毫秒）
+# SdoMaxConcurrentTransactions：SDO 最大并发事务数
+# SdoInterFrameGapMs：SDO 帧间最小间隔（毫秒）
+# SdoSameNodeGapMs：同节点 SDO 请求间隔（毫秒）
+# SdoWriteBurstBeforeRead：SDO 写优先突发次数
+# HeartbeatTimeoutMs：心跳超时判定时间（毫秒）
+# DefaultNodeId：默认节点 ID
+# DefaultSdoIndex：默认 SDO 索引
+# DefaultSdoSub：默认 SDO 子索引
+# AutoConfigureTpdo：是否自动配置 TPDO
 # ----------------------------
 Protocol:
   SdoTimeoutMs: 5000
@@ -32,6 +47,12 @@ Protocol:
 
 # ----------------------------
 # SDO 遥测轮询配置
+# 参数说明：
+# FastIntervalMs：快速轮询周期（毫秒）
+# SlowIntervalMs：慢速轮询周期（毫秒）
+# StaleAfterMs：数据过期时间（毫秒）
+# FastAddresses：快速轮询地址列表
+# SlowAddresses：慢速轮询地址列表
 # ----------------------------
 SdoTelemetry:
   FastIntervalMs: 100
@@ -55,6 +76,10 @@ SdoTelemetry:
 
 # ----------------------------
 # 里程计算参数
+# 参数说明：
+# WheelDiameterM：车轮直径（米）
+# GearRatio：传动比
+# EncoderResolution：编码器分辨率
 # ----------------------------
 Mileage:
   WheelDiameterM: 0.2
@@ -63,6 +88,45 @@ Mileage:
 
 # ----------------------------
 # 耐久测试默认参数
+# 参数说明：
+# Mode：测试模式（Velocity/Position/Torque）
+# VelocityRpm：速度模式目标转速（rpm）
+# ForwardMs：速度模式正转持续时间（毫秒）
+# ReverseMs：速度模式反转持续时间（毫秒）
+# VelStopMs：速度模式换向停顿时间（毫秒）
+# VelocityMotionMode：速度模式运动方式
+# VelocityAccelMs：速度模式加速时间（毫秒）
+# VelocityDecelMs：速度模式减速时间（毫秒）
+# PositionA：位置模式位置 A（count）
+# PositionB：位置模式位置 B（count）
+# PositionWindow：位置模式到位窗口（count）
+# ProfileVelocity：位置模式轮廓速度（rpm）
+# AccelMs：位置模式加速时间（毫秒）
+# DecelMs：位置模式减速时间（毫秒）
+# TargetTorque：力矩模式目标力矩（x0.1% 额定）
+# TorqueMaxSpeed：力矩模式最大速度限制（rpm）
+# TorqueRampMs：力矩模式斜坡时间（毫秒）
+# StopTimeS：停止等待时间（秒）
+# RunDurationHours：非负载序列运行时长（小时）
+# LoadSequenceCycles：负载序列循环次数（0 表示无限）
+# CurrentThreshold：电流阈值（A）
+# TorqueThreshold：力矩阈值（%）
+# TemperatureThreshold：温度阈值（℃）
+# VoltageMinThreshold：母线电压最小阈值（V）
+# VoltageMaxThreshold：母线电压最大阈值（V）
+# CollectionTimeS：数据采样间隔（秒）
+# RecordDirectory：数据记录目录
+# PowerRecoverRetryCount：上下电后恢复重试次数
+# PowerCycleRecordFields：上下电记录字段列表
+# ModbusEnabled：是否启用 Modbus 联动
+# ModbusSlaveId：默认 Modbus 从站 ID
+# DynamometerEnabled：是否启用测功机
+# SensorEnabled：是否启用扭矩传感器
+# DynamometerSlaveId：测功机从站 ID
+# SensorSlaveId：扭矩传感器从站 ID
+# DynamometerTorqueRegister：测功机扭矩写入寄存器
+# SensorStartRegister：扭矩传感器读取起始寄存器
+# SensorRegisterCount：扭矩传感器读取寄存器数量
 # ----------------------------
 TestSequence:
   Mode: Velocity
@@ -95,7 +159,6 @@ TestSequence:
   PowerRecoverRetryCount: 3
   PowerCycleRecordFields: []
 
-  # 外设联动相关
   ModbusEnabled: false
   ModbusSlaveId: 1
   DynamometerEnabled: false
@@ -107,7 +170,20 @@ TestSequence:
   SensorRegisterCount: 6
 
 # ----------------------------
-# 外设设置（继电器 / 测功机）
+# 外设配置（继电器/测功机）
+# 参数说明：
+# RelayModule.Enabled：是否启用继电器模块
+# RelayModule.SlaveId：继电器从站 ID
+# RelayModule.StartRegister：继电器起始寄存器
+# RelayModule.Quantity：继电器写入寄存器数量
+# RelayModule.OffValue：继电器断电写入值
+# RelayModule.OnValue：继电器上电写入值
+# RelayModule.OffDelayMs：断电到上电延时（毫秒）
+# Dynamometer.MaxStep：测功机最大阶数
+# Dynamometer.RangeMaxNm：测功机量程上限（Nm）
+# Dynamometer.CalibrationSettleDelayMs：校准稳定等待时间（毫秒）
+# Dynamometer.TargetTorqueNm：目标扭矩（Nm）
+# Dynamometer.RangeTablePath：量程表文件路径
 # ----------------------------
 Peripheral:
   RelayModule:
@@ -127,6 +203,14 @@ Peripheral:
 
 # ----------------------------
 # UI 显示参数
+# 参数说明：
+# ChartMaxPoints：图表最大点数
+# LogMaxLines：日志最大行数
+# ChartSampleIntervalMs：图表采样间隔（毫秒）
+# ChartRefreshIntervalMs：图表刷新间隔（毫秒）
+# ChartStatIntervalMs：图表统计更新间隔（毫秒）
+# ChartAutoFitIntervalMs：图表自动缩放间隔（毫秒）
+# ChartPointDensity：图表点密度
 # ----------------------------
 Ui:
   ChartMaxPoints: 800
@@ -139,6 +223,26 @@ Ui:
 
 # ----------------------------
 # 电机控制默认参数
+# 参数说明：
+# TargetVelocity：速度模式目标转速（rpm）
+# VelAccelMs：速度模式加速时间（毫秒）
+# VelDecelMs：速度模式减速时间（毫秒）
+# VelCycleForwardMs：正反转循环正转时间（毫秒）
+# VelCycleReverseMs：正反转循环反转时间（毫秒）
+# VelCycleStopMs：正反转循环停顿时间（毫秒）
+# VelCycleLoops：正反转循环次数（0 表示无限）
+# PositionA：位置模式位置 A（count）
+# PositionB：位置模式位置 B（count）
+# PositionWindow：位置模式到位窗口（count）
+# LoopCount：位置往复循环次数（0 表示无限）
+# ProfileVelocity：位置模式速度（rpm）
+# CycleAccelMs：位置模式加速时间（毫秒）
+# CycleDecelMs：位置模式减速时间（毫秒）
+# HomingParam2034：回零参数 0x2034
+# HomingTimeout：回零超时时间（秒）
+# TargetTorque：力矩模式目标力矩（x0.1% 额定）
+# MaxSpeedRpm：力矩模式最大速度（rpm）
+# TorqueAccelMs：力矩模式加速时间（毫秒）
 # ----------------------------
 MotorControl:
   TargetVelocity: 100
@@ -163,6 +267,12 @@ MotorControl:
 
 # ----------------------------
 # 多节点联动默认参数
+# 参数说明：
+# JogVelocity：点动速度（rpm）
+# PositionTolerance：位置容差（count）
+# PositionVelocity：联动定位速度（rpm）
+# PositionAccelMs：联动定位加速时间（毫秒）
+# PositionDecelMs：联动定位减速时间（毫秒）
 # ----------------------------
 MultiNodeLinkage:
   JogVelocity: 100
@@ -173,6 +283,15 @@ MultiNodeLinkage:
 
 # ----------------------------
 # 协议时序参数
+# 参数说明：
+# TestSequencePollingMs：耐久测试状态轮询间隔（毫秒）
+# ModbusReadPollingMs：Modbus 读轮询间隔（毫秒）
+# ModbusWriteBurstBeforeRead：Modbus 写优先突发次数
+# ModbusTelemetryCacheMaxAgeMs：Modbus 遥测缓存最大有效时长（毫秒）
+# VelocityZeroThresholdRpm：速度归零判定阈值（rpm）
+# VelocityZeroTimeoutMs：速度归零等待超时（毫秒）
+# VelocityZeroPollingMs：速度归零检测轮询间隔（毫秒）
+# PositionArrivalPollingMs：位置到位检测轮询间隔（毫秒）
 # ----------------------------
 ProtocolTimings:
   TestSequencePollingMs: 200

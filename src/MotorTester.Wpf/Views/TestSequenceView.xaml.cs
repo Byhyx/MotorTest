@@ -98,6 +98,50 @@ public partial class TestSequenceView : UserControl
             vm.ModbusVm.LoadSequenceFileCommand.Execute(dlg.FileName);
     }
 
+    private void ConfigureLoadSequence_Click(object sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm)
+            return;
+
+        var editorVm = new LoadSequenceConfigViewModel(
+            vm.ModbusVm.GetLoadStepsSnapshot(),
+            vm.ModbusVm.DynamometerSlaveId,
+            vm.ModbusVm.DynamometerTorqueRegister);
+        var window = new LoadSequenceConfigWindow(editorVm)
+        {
+            Owner = Window.GetWindow(this)
+        };
+
+        if (window.ShowDialog() == true)
+            vm.ModbusVm.ApplyConfiguredLoadSteps(window.ResultSteps);
+    }
+
+    private void RecordToCsvCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm || sender is not CheckBox checkBox)
+            return;
+
+        if (checkBox.IsChecked != true)
+            return;
+
+        var dialog = new OpenFolderDialog
+        {
+            Title = "选择记录目录"
+        };
+
+        if (!string.IsNullOrWhiteSpace(vm.RecordDirectory) && Directory.Exists(vm.RecordDirectory))
+            dialog.InitialDirectory = vm.RecordDirectory;
+
+        if (dialog.ShowDialog() == true)
+        {
+            vm.RecordDirectory = dialog.FolderName;
+        }
+        else
+        {
+            vm.IsRecordEnabled = false;
+        }
+    }
+
     private void RunLogBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (sender is not TextBox box)

@@ -17,6 +17,33 @@ namespace MotorTester.Core.TestSequence;
 public static class LoadSequenceParser
 {
     private static readonly UTF8Encoding Utf8Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    private static readonly string[] ExportHeader =
+    [
+        "Step",
+        "Mode",
+        "SlaveId",
+        "Register",
+        "DurationH",
+        "Value",
+        "TargetTorqueNm",
+        "VelocityRpm",
+        "VelocityMotionMode",
+        "VelocityForwardMs",
+        "VelocityReverseMs",
+        "VelocityStopMs",
+        "VelocityAccelMs",
+        "VelocityDecelMs",
+        "PositionA",
+        "PositionB",
+        "PositionWindow",
+        "ProfileVelocity",
+        "AccelMs",
+        "DecelMs",
+        "MotorTargetTorque",
+        "MotorTorqueMaxSpeed",
+        "MotorTorqueRampMs",
+        "Description",
+    ];
 
     static LoadSequenceParser()
         => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -58,6 +85,56 @@ public static class LoadSequenceParser
             throw new InvalidDataException("负载序列文件中没有有效步骤。");
 
         return steps;
+    }
+
+    public static void SaveCsv(string filePath, IEnumerable<LoadSequenceStep> steps)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            throw new ArgumentException("导出路径不能为空。", nameof(filePath));
+        if (steps is null)
+            throw new ArgumentNullException(nameof(steps));
+
+        var list = steps.ToList();
+        if (list.Count == 0)
+            throw new InvalidOperationException("负载序列为空，无法导出。");
+
+        var lines = new List<string>(list.Count + 1)
+        {
+            string.Join(",", ExportHeader)
+        };
+
+        foreach (var step in list)
+        {
+            lines.Add(string.Join(",",
+            [
+                FormatInt(step.StepIndex),
+                FormatEnum(step.Mode),
+                FormatByte(step.SlaveId),
+                FormatRegister(step.Register),
+                FormatDurationHours(step.DurationHours),
+                FormatUshort(step.Value),
+                FormatNullableDouble(step.TargetTorqueNm),
+                FormatNullableInt(step.VelocityRpm),
+                FormatEnum(step.VelocityMotionMode),
+                FormatNullableInt(step.VelocityForwardMs),
+                FormatNullableInt(step.VelocityReverseMs),
+                FormatNullableInt(step.VelocityStopMs),
+                FormatNullableInt(step.VelocityAccelMs),
+                FormatNullableInt(step.VelocityDecelMs),
+                FormatNullableInt(step.PositionA),
+                FormatNullableInt(step.PositionB),
+                FormatNullableInt(step.PositionWindow),
+                FormatNullableInt(step.ProfileVelocity),
+                FormatNullableInt(step.AccelMs),
+                FormatNullableInt(step.DecelMs),
+                FormatNullableInt(step.MotorTargetTorque),
+                FormatNullableInt(step.MotorTorqueMaxSpeed),
+                FormatNullableInt(step.MotorTorqueRampMs),
+                EscapeCsv(step.Description),
+            ]));
+        }
+
+        File.WriteAllLines(filePath, lines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
     private static bool IsHeader(string[] parts)
@@ -339,5 +416,45 @@ public static class LoadSequenceParser
             text = text[1..];
 
         return text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+    }
+
+    private static string FormatInt(int value)
+        => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string FormatByte(byte value)
+        => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string FormatUshort(ushort value)
+        => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string FormatRegister(ushort value)
+        => $"0x{value:X4}";
+
+    private static string FormatDouble(double value)
+        => value.ToString("G17", CultureInfo.InvariantCulture);
+
+    private static string FormatDurationHours(double value)
+        => value.ToString("F4", CultureInfo.InvariantCulture);
+
+    private static string FormatNullableDouble(double? value)
+        => value.HasValue ? FormatDouble(value.Value) : string.Empty;
+
+    private static string FormatNullableInt(int? value)
+        => value.HasValue ? value.Value.ToString(CultureInfo.InvariantCulture) : string.Empty;
+
+    private static string FormatEnum<TEnum>(TEnum? value)
+        where TEnum : struct, Enum
+        => value?.ToString() ?? string.Empty;
+
+    private static string EscapeCsv(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        var needsQuotes = value.Contains(',') || value.Contains('"') || value.Contains('\r') || value.Contains('\n');
+        if (!needsQuotes)
+            return value;
+
+        return $"\"{value.Replace("\"", "\"\"")}\"";
     }
 }

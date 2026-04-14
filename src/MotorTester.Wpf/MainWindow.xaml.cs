@@ -1,9 +1,11 @@
 ﻿using System.Text;
 using System.IO;
+using System.Diagnostics;
 using System.Windows;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Firmware;
 using MotorTester.Core.Settings;
+using MotorTester.Wpf.Services;
 using MotorTester.Wpf.ViewModels;
 using MotorTester.Wpf.Views;
 using YamlDotNet.Serialization;
@@ -28,6 +30,8 @@ public partial class MainWindow : Window
     private readonly IUiDispatcher _dispatcher;
     private readonly ICanBus _canBus;
     private readonly INmtService _nmtService;
+    private readonly CommunicationConnectService _connectService;
+    private readonly CanBaudRateDetectionService _baudRateDetectionService;
 
     public MainWindow(
         MainViewModel vm,
@@ -35,7 +39,9 @@ public partial class MainWindow : Window
         ISettingsService settings,
         IUiDispatcher dispatcher,
         ICanBus canBus,
-        INmtService nmtService)
+        INmtService nmtService,
+        CommunicationConnectService connectService,
+        CanBaudRateDetectionService baudRateDetectionService)
     {
         InitializeComponent();
         DataContext = vm;
@@ -45,9 +51,14 @@ public partial class MainWindow : Window
         _dispatcher = dispatcher;
         _canBus = canBus;
         _nmtService = nmtService;
+        _connectService = connectService;
+        _baudRateDetectionService = baudRateDetectionService;
 
+        vm.Connection.ImportConfigRequested -= OnImportConfigRequested;
         vm.Connection.ImportConfigRequested += OnImportConfigRequested;
+        vm.Connection.ExportConfigRequested -= OnExportConfigRequested;
         vm.Connection.ExportConfigRequested += OnExportConfigRequested;
+        vm.Connection.FirmwareUpdateRequested -= OnFirmwareUpdateRequested;
         vm.Connection.FirmwareUpdateRequested += OnFirmwareUpdateRequested;
     }
 
@@ -113,6 +124,44 @@ public partial class MainWindow : Window
         window.ShowDialog();
     }
 
+    private void DetectCanBaudRate_Click(object sender, RoutedEventArgs e)
+    {
+        var viewModel = new CanBaudRateDetectViewModel(
+            _mainViewModel.Connection,
+            _connectService,
+            _baudRateDetectionService);
+
+        var window = new CanBaudRateDetectWindow(viewModel)
+        {
+            Owner = this
+        };
+
+        window.ShowDialog();
+    }
+
+    private void OpenUserManual_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var manualPath = ResolveUserManualPath();
+            if (string.IsNullOrWhiteSpace(manualPath))
+            {
+                MessageBox.Show("未找到使用说明书.html，请先执行 publish.bat 生成发布文件。", "打开说明书失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = manualPath,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"打开使用说明失败: {ex.Message}", "打开说明书失败", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
@@ -131,8 +180,35 @@ public partial class MainWindow : Window
         _settings.Current.Peripheral = imported.Peripheral ?? new();
         _settings.Current.Ui = imported.Ui ?? new();
         _settings.Current.MotorControl = imported.MotorControl ?? new();
-        _settings.Current.PowerCycle = imported.PowerCycle ?? new();
         _settings.Current.MultiNodeLinkage = imported.MultiNodeLinkage ?? new();
         _settings.Current.ProtocolTimings = imported.ProtocolTimings ?? new();
+    }
+
+    private static string? ResolveUserManualPath()
+    {
+        var baseDir = AppContext.BaseDirectory;
+        var candidates = new List<string>
+        {
+            Path.Combine(baseDir, "使用说明书.html"),
+            Path.Combine(baseDir, "docs", "使用说明书.html"),
+        };
+
+        var dir = new DirectoryInfo(baseDir);
+        for (var i = 0; i < 8 && dir is not null; i++)
+        {
+            candidates.Add(Path.Combine(dir.FullName, "docs", "使用说明书.html"));
+            dir = dir.Parent;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var candidate in candidates)
+        {
+            if (!seen.Add(candidate))
+                continue;
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
     }
 }

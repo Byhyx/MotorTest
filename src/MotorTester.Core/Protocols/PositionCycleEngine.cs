@@ -59,8 +59,8 @@ public sealed class PositionCycleEngine : IDisposable
 
     public void Stop()
     {
+        _runTask = null;
         _cts?.Cancel();
-        _runTask?.Wait(TimeSpan.FromSeconds(2));
         _cts?.Dispose();
         _cts = null;
     }

@@ -365,7 +365,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task EnableAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
-        if (!TryAcquireWrite("MotorControl.Enable", out var writeLease))
+        var writeLease = await TryAcquireWriteWithPreemptionAsync("MotorControl.Enable");
+        if (writeLease is null)
             return;
 
         using var _ = writeLease;
@@ -377,7 +378,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task DisableAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
-        if (!TryAcquireWrite("MotorControl.Disable", out var writeLease))
+        var writeLease = await TryAcquireWriteWithPreemptionAsync("MotorControl.Disable");
+        if (writeLease is null)
             return;
 
         using var _ = writeLease;
@@ -389,7 +391,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task FaultResetAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
-        if (!TryAcquireWrite("MotorControl.FaultReset", out var writeLease))
+        var writeLease = await TryAcquireWriteWithPreemptionAsync("MotorControl.FaultReset");
+        if (writeLease is null)
             return;
 
         using var _ = writeLease;
@@ -401,7 +404,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task QuickStopAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
-        if (!TryAcquireWrite("MotorControl.QuickStop", out var writeLease))
+        var writeLease = await TryAcquireWriteWithPreemptionAsync("MotorControl.QuickStop");
+        if (writeLease is null)
             return;
 
         using var _ = writeLease;
@@ -456,11 +460,17 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task StopAsync()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
+        if (IsVelCycleRunning)
+        {
+            await StopVelCycleAsync();
+            return;
+        }
         if (!TryAcquireWrite("MotorControl.Stop", out var writeLease))
             return;
 
         using var _ = writeLease;
-        AppendLog(await _motor.StopAsync() ? "停止指令已发送" : "停止指令失败");
+        var stopped = await StopMotorImmediatelyAsync();
+        AppendLog(stopped ? "停止指令已发送" : "停止指令失败");
     }
 
     // ── JOG 点动命令 ─────────────────────────────────────────
@@ -547,7 +557,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         _velCycleEngine?.Stop();
         IsVelCycleRunning = false;
         if (_motor is not null)
-            await _motor.StopAsync();
+            await StopMotorImmediatelyAsync();
         ReleaseVelCycleLease();
         AppendLog("正反转循环已停止");
     }
@@ -892,16 +902,76 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     private bool TryAcquireWrite(string owner, out IDisposable lease)
     {
+        if (TryAcquireWriteCore(owner, out lease))
+            return true;
+
+        var busyOwner = _broker.GetOwner(_nodeId, NodeTaskKind.Write);
+        AppendLog(TaskLogger.FormatAcquireFailed(_nodeId, owner, NodeTaskKind.Write, busyOwner));
+        return false;
+    }
+
+    private bool TryAcquireWriteCore(string owner, out IDisposable lease)
+    {
         lease = null!;
         if (_broker.TryAcquire(_nodeId, NodeTaskKind.Write, owner, out var rawLease) && rawLease is not null)
         {
             lease = rawLease;
             return true;
         }
+        return false;
+    }
+
+    private async Task<IDisposable?> TryAcquireWriteWithPreemptionAsync(string owner)
+    {
+        if (TryAcquireWriteCore(owner, out var lease))
+            return lease;
 
         var busyOwner = _broker.GetOwner(_nodeId, NodeTaskKind.Write);
+        if (!IsPreemptibleOwner(busyOwner))
+        {
+            AppendLog(TaskLogger.FormatAcquireFailed(_nodeId, owner, NodeTaskKind.Write, busyOwner));
+            return null;
+        }
+
+        await PreemptOwnerAsync(busyOwner!);
+
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (TryAcquireWriteCore(owner, out lease))
+                return lease;
+            await Task.Delay(20);
+        }
+
+        busyOwner = _broker.GetOwner(_nodeId, NodeTaskKind.Write);
         AppendLog(TaskLogger.FormatAcquireFailed(_nodeId, owner, NodeTaskKind.Write, busyOwner));
-        return false;
+        return null;
+    }
+
+    private static bool IsPreemptibleOwner(string? owner)
+        => owner is "MotorControl.VelocityCycle"
+            or "MotorControl.PositionCycle"
+            or "MotorControl.HomingBlocking";
+
+    private async Task PreemptOwnerAsync(string owner)
+    {
+        switch (owner)
+        {
+            case "MotorControl.VelocityCycle":
+                AppendLog("检测到速度循环占用，正在中断...");
+                await StopVelCycleAsync();
+                return;
+
+            case "MotorControl.PositionCycle":
+                AppendLog("检测到往复循环占用，正在中断...");
+                StopPositionCycle();
+                return;
+
+            case "MotorControl.HomingBlocking":
+                AppendLog("检测到堵转回零占用，正在中断...");
+                _homingCts?.Cancel();
+                return;
+        }
     }
 
     private void ReleaseVelCycleLease()
@@ -920,6 +990,17 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     {
         ReleaseVelCycleLease();
         ReleasePositionCycleLease();
+    }
+
+    private async Task<bool> StopMotorImmediatelyAsync()
+    {
+        if (_motor is null)
+            return false;
+
+        if (await _motor.QuickStopAsync())
+            return true;
+
+        return await _motor.StopAsync();
     }
 
     public event Action<string>? ExportLogRequested;

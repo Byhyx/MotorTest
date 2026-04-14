@@ -100,7 +100,10 @@ public partial class MainViewModel : ObservableObject
         SortNodeOptions();
 
         if (IsCheckStationEnabled && isOnline && nodeId > 0)
+        {
             CanOpenDiag.SendActivationCommand(nodeId);
+            TryAutoSelectRecoveredNode(nodeId);
+        }
     }
 
     partial void OnIsCheckStationEnabledChanged(bool value)
@@ -211,5 +214,20 @@ public partial class MainViewModel : ObservableObject
         var firstOnline = NodeOptions.FirstOrDefault(x => x.IsOnline && x.NodeId > 0);
         if (firstOnline is not null)
             SelectNodeInternal(firstOnline.NodeId);
+    }
+
+    private void TryAutoSelectRecoveredNode(byte nodeId)
+    {
+        if (!_nodeOptionsById.TryGetValue(nodeId, out var recoveredOption) || !recoveredOption.IsOnline)
+            return;
+
+        if (SelectedNodeOption is null || SelectedNodeOption.NodeId == 0 || !SelectedNodeOption.IsOnline)
+        {
+            SelectNodeInternal(nodeId);
+            return;
+        }
+
+        if (SelectedWorkspace is null || !SelectedWorkspace.IsOnline)
+            SelectNodeInternal(nodeId);
     }
 }

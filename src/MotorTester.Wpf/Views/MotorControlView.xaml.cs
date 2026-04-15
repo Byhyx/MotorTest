@@ -61,4 +61,17 @@ public partial class MotorControlView : UserControl
 
         await Vm.ZeroBySdoWithPasswordAsync(dlg.PasswordText);
     }
+
+    private void OperationLogTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (sender is not TextBox tb) return;
+        if (Vm?.IsLogAutoScroll != true) return;
+        tb.ScrollToEnd();
+    }
+
+    private void OperationLogTextBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Vm is null) return;
+        Vm.IsLogAutoScroll = false;
+    }
 }

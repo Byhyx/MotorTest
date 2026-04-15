@@ -121,15 +121,9 @@
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                 CornerRadius="3" Padding="12,6" Margin="0,6,0,0">
             <StackPanel Orientation="Horizontal">
-                <TextBlock Text="累计里程" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
-                <TextBlock Text="{Binding MileageText}"
-                           FontFamily="{StaticResource FontMono}" FontSize="14"
-                           Foreground="{StaticResource AccentBlue}" Margin="8,0,20,0"/>
-                <Button Content="清零" Command="{Binding ResetMileageCommand}"
-                        Style="{StaticResource BtnDanger}" Width="52"/>
                 <TextBlock Text="{Binding RenderPerfText}"
                            FontFamily="{StaticResource FontMono}" FontSize="11"
-                           Foreground="{StaticResource TextSecondary}" Margin="16,0,0,0"
+                           Foreground="{StaticResource TextSecondary}"
                            VerticalAlignment="Center"/>
             </StackPanel>
         </Border>

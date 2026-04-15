@@ -129,6 +129,7 @@ public partial class MainViewModel : ObservableObject
 
         value?.Modbus.ReloadFromSettings();
         value?.TrendChart.SetUiActive(true);
+        CanOpenDiag.BindTrendChart(value?.TrendChart);
         _lastActiveWorkspace = value;
 
         if (_isSynchronizingSelection || value is null)

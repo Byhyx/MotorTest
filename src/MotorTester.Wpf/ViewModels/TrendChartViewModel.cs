@@ -80,6 +80,7 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     public event Action? ChartRefreshRequested;
     public event Action<bool>? SuppressSdoMonitorOptionChanged;
     public event Action<bool>? CursorRulerEnabledChanged;
+    public event Action<string>? MileageTextChanged;
 
     public TrendDataBuffer? Buffer => _sampler?.Buffer;
 
@@ -122,6 +123,7 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     {
         StartRecordingCommand.NotifyCanExecuteChanged();
         StopRecordingCommand.NotifyCanExecuteChanged();
+        UpdateChartTimerState();
     }
 
     partial void OnSuppressSdoMonitorDuringRecordingChanged(bool value)
@@ -139,8 +141,7 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     {
         if (IsUiActive == isActive) return;
         IsUiActive = isActive;
-        if (isActive) StartChartTimer();
-        else StopChartTimer();
+        UpdateChartTimerState();
     }
 
     [RelayCommand]
@@ -178,21 +179,35 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         var saved = _mileageRepo.Load();
         if (saved.TryGetValue(nodeId, out var km)) _mileage.SetTotal(km);
 
+        MileageText = $"{_mileage.TotalKm:F6} km";
+        MileageTextChanged?.Invoke(MileageText);
+
         _motor.DataUpdated += OnDataUpdated;
         ActiveNodeId = $"Node 0x{nodeId:X2}";
 
-        if (IsUiActive)
-        {
-            StopChartTimer();
-            StartChartTimer();
-        }
+        UpdateChartTimerState();
 
         return true;
     }
 
     private void OnDataUpdated(MotorRealtimeData data)
     {
-        _mileage?.Feed(data.AbsolutePosition);
+        if (_mileage is null) return;
+        double deltaKm = _mileage.Feed(data.AbsolutePosition);
+        if (deltaKm <= 0) return;
+
+        var text = $"{_mileage.TotalKm:F6} km";
+        _dispatcher.Invoke(() =>
+        {
+            MileageText = text;
+            MileageTextChanged?.Invoke(text);
+        });
+    }
+
+    private void UpdateChartTimerState()
+    {
+        if (IsUiActive && IsRecording) StartChartTimer();
+        else StopChartTimer();
     }
 
     private void StartChartTimer()
@@ -222,7 +237,6 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
 
                 await _dispatcher.InvokeAsync(() =>
                 {
-                    MileageText = $"{_mileage?.TotalKm ?? 0:F6} km";
                     ChartRefreshRequested?.Invoke();
                 }).ConfigureAwait(false);
             }
@@ -260,6 +274,7 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     {
         _mileage?.Reset();
         MileageText = "0.000000 km";
+        MileageTextChanged?.Invoke(MileageText);
     }
 
     [RelayCommand]
@@ -316,6 +331,11 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         var all = _mileageRepo.Load();
         all[id] = _mileage.TotalKm;
         _mileageRepo.Save(all);
+    }
+
+    public void ResetMileageValue()
+    {
+        ResetMileage();
     }
 
     public void Dispose()

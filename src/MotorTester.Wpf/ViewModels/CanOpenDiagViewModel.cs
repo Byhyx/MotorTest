@@ -116,6 +116,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _monitorNodeId  = "";
     [ObservableProperty] private string _monitorTimeout = "";
     [ObservableProperty] private string _monitorLog     = "";
+    [ObservableProperty] private string _currentMileageText = "0.000000 km";
 
     // --- SDO ---
     [ObservableProperty] private string _sdoNodeId  = "";
@@ -133,6 +134,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     [ObservableProperty] private ActivationTypeOption? _selectedActivationType;
     private ActivationTypeOption? _illegalActivationTypeOption;
     private byte _pendingWriteNodeId;
+    private TrendChartViewModel? _boundTrendChart;
 
     public CanOpenDiagViewModel(
         INmtService nmt,
@@ -463,8 +465,47 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         SdoNodeId = nodeId.ToString("X");
     }
 
+    public void BindTrendChart(TrendChartViewModel? trendChart)
+    {
+        if (ReferenceEquals(_boundTrendChart, trendChart))
+            return;
+
+        if (_boundTrendChart is not null)
+            _boundTrendChart.MileageTextChanged -= OnBoundMileageTextChanged;
+
+        _boundTrendChart = trendChart;
+
+        if (_boundTrendChart is not null)
+        {
+            _boundTrendChart.MileageTextChanged += OnBoundMileageTextChanged;
+            CurrentMileageText = _boundTrendChart.MileageText;
+        }
+        else
+        {
+            CurrentMileageText = "0.000000 km";
+        }
+
+        ResetCurrentMileageCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanResetCurrentMileage))]
+    private void ResetCurrentMileage()
+    {
+        _boundTrendChart?.ResetMileageValue();
+    }
+
+    private bool CanResetCurrentMileage() => _boundTrendChart is not null;
+
+    private void OnBoundMileageTextChanged(string text)
+    {
+        CurrentMileageText = text;
+    }
+
     public void Dispose()
     {
+        if (_boundTrendChart is not null)
+            _boundTrendChart.MileageTextChanged -= OnBoundMileageTextChanged;
+
         _nmt.NodeStateChanged -= OnNodeStateChanged;
         _nodeManager.NodeTimeout -= OnNodeTimeout;
         _nodeManager.NodeRecovered -= OnNodeRecovered;

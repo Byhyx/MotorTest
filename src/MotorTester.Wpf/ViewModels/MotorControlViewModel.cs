@@ -136,6 +136,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _accelMs      = "";
 
     // ── 操作日志 ────────────────────────────────────────────
+    [ObservableProperty] private bool _isLogAutoScroll = true;
     [ObservableProperty] private string _log = "";
 
     public IReadOnlyList<KeyValuePair<Cia402Mode, string>> AvailableModes { get; } =
@@ -469,7 +470,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             return;
 
         using var _ = writeLease;
-        var stopped = await StopMotorImmediatelyAsync();
+        var stopped = await _motor.StopAsync();
         AppendLog(stopped ? "停止指令已发送" : "停止指令失败");
     }
 
@@ -505,7 +506,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private async Task JogStopAsync()
     {
         if (_motor is null) return;
-        if (!TryAcquireWrite("MotorControl.JogStop", out var writeLease))
+        var writeLease = await TryAcquireWriteWithPreemptionAsync("MotorControl.JogStop");
+        if (writeLease is null)
             return;
 
         using var _ = writeLease;
@@ -557,7 +559,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         _velCycleEngine?.Stop();
         IsVelCycleRunning = false;
         if (_motor is not null)
-            await StopMotorImmediatelyAsync();
+            await _motor.StopAsync();
         ReleaseVelCycleLease();
         AppendLog("正反转循环已停止");
     }
@@ -951,7 +953,9 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private static bool IsPreemptibleOwner(string? owner)
         => owner is "MotorControl.VelocityCycle"
             or "MotorControl.PositionCycle"
-            or "MotorControl.HomingBlocking";
+            or "MotorControl.HomingBlocking"
+            or "MotorControl.JogForward"
+            or "MotorControl.JogReverse";
 
     private async Task PreemptOwnerAsync(string owner)
     {
@@ -970,6 +974,11 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             case "MotorControl.HomingBlocking":
                 AppendLog("检测到堵转回零占用，正在中断...");
                 _homingCts?.Cancel();
+                return;
+
+            case "MotorControl.JogForward":
+            case "MotorControl.JogReverse":
+                AppendLog("检测到 JOG 占用，正在等待释放...");
                 return;
         }
     }

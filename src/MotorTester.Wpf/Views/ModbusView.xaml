@@ -240,6 +240,10 @@
                             <GroupBox.Header>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="操作结果" VerticalAlignment="Center"/>
+                                    <CheckBox Content="自动滚动"
+                                              IsChecked="{Binding IsOperationResultAutoScroll, Mode=TwoWay}"
+                                              VerticalAlignment="Center"
+                                              Margin="8,0,0,0"/>
                                     <Button Content="清空"
                                             Command="{Binding ClearOperationResultCommand}"
                                             Style="{StaticResource BtnGhost}"
@@ -247,9 +251,12 @@
                                             Padding="8,2"/>
                                 </StackPanel>
                             </GroupBox.Header>
-                            <TextBox Margin="8,6,8,8"
+                            <TextBox x:Name="OperationResultTextBox"
+                                     Margin="8,6,8,8"
                                      Text="{Binding ReadResult, Mode=OneWay}"
                                      IsReadOnly="True"
+                                     TextChanged="OperationResultTextBox_TextChanged"
+                                     PreviewMouseWheel="OperationResultTextBox_PreviewMouseWheel"
                                      TextWrapping="Wrap"
                                      AcceptsReturn="True"
                                      VerticalScrollBarVisibility="Auto"

@@ -226,6 +226,17 @@
                             <Button Content="停止监控" Command="{Binding StopMonitorCommand}"
                                     Style="{StaticResource BtnDanger}"/>
                         </UniformGrid>
+
+                        <Separator Margin="0,8,0,8"/>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="累计里程" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                            <TextBlock Text="{Binding CurrentMileageText}"
+                                       FontFamily="{StaticResource FontMono}" FontSize="14"
+                                       Foreground="{StaticResource AccentBlue}" Margin="0,0,12,0"/>
+                            <Button Content="清零" Command="{Binding ResetCurrentMileageCommand}"
+                                    Style="{StaticResource BtnDanger}" Width="52"/>
+                        </StackPanel>
                     </StackPanel>
                 </GroupBox>
             </Grid>

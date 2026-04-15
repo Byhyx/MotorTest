@@ -2,6 +2,7 @@
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 using MotorTester.Wpf.ViewModels;
 
@@ -121,5 +122,18 @@ public partial class ModbusView : UserControl
 
         if (dlg.ShowDialog() == true)
             vm.LoadDynamometerRangeTableCommand.Execute(dlg.FileName);
+    }
+
+    private void OperationResultTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (sender is not TextBox tb) return;
+        if (_boundVm?.IsOperationResultAutoScroll != true) return;
+        tb.ScrollToEnd();
+    }
+
+    private void OperationResultTextBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_boundVm is null) return;
+        _boundVm.IsOperationResultAutoScroll = false;
     }
 }

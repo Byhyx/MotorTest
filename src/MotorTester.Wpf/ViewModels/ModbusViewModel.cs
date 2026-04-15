@@ -52,6 +52,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string _readAddress = "";
     [ObservableProperty] private string _readCount = "";
+    [ObservableProperty] private bool _isOperationResultAutoScroll = true;
     [ObservableProperty] private string _readResult = "";
     [ObservableProperty] private string _writeAddress = "";
     [ObservableProperty] private string _writeValue = "";

@@ -286,13 +286,20 @@
                     <GroupBox.Header>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="操作日志" VerticalAlignment="Center"/>
+                            <CheckBox Content="自动滚动"
+                                      IsChecked="{Binding IsLogAutoScroll, Mode=TwoWay}"
+                                      VerticalAlignment="Center"
+                                      Margin="8,0,0,0"/>
                             <Button Content="导出" Command="{Binding ExportLogCommand}"
                                     Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Padding="8,2"/>
                             <Button Content="清空" Command="{Binding ClearLogCommand}"
                                     Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Padding="8,2"/>
                         </StackPanel>
                     </GroupBox.Header>
-                    <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True"
+                    <TextBox x:Name="OperationLogTextBox"
+                             Text="{Binding Log, Mode=OneWay}" IsReadOnly="True"
+                             TextChanged="OperationLogTextBox_TextChanged"
+                             PreviewMouseWheel="OperationLogTextBox_PreviewMouseWheel"
                              FontFamily="{StaticResource FontMono}" FontSize="11"
                              VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"
                              Background="{StaticResource BgInputDisabled}" BorderThickness="0"/>

@@ -192,7 +192,7 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                     <TextBlock Text="速度" Style="{StaticResource FieldLabel}" Width="40" ToolTip="0x6081；0=不修改"/>
                                     <TextBox Text="{Binding CycleProfileVelocity, UpdateSourceTrigger=PropertyChanged}" Width="85"/>
-                                    <TextBlock Text="rpm" Style="{StaticResource UnitSuffix}"/>
+                                    <TextBlock Text="0.1rpm" Style="{StaticResource UnitSuffix}"/>
                                 </StackPanel>
                                 <Grid Margin="0,0,0,4">
                                     <Grid.ColumnDefinitions>

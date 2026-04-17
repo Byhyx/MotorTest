@@ -12,6 +12,7 @@ public sealed class CanOpenRouter : ICanOpenRouter, IDisposable
     private readonly ICanBus _bus;
     private readonly List<Subscription> _subscriptions = [];
     private readonly Lock _lock = new();
+    private Subscription[] _snapshot = [];
 
     public CanOpenRouter(ICanBus bus)
     {
@@ -25,22 +26,30 @@ public sealed class CanOpenRouter : ICanOpenRouter, IDisposable
     public IDisposable Subscribe(Func<CanFrame, bool> predicate, Action<CanFrame> handler)
     {
         var sub = new Subscription(predicate, handler, this);
-        lock (_lock) _subscriptions.Add(sub);
+        lock (_lock)
+        {
+            _subscriptions.Add(sub);
+            _snapshot = [.. _subscriptions];
+        }
+
         return sub;
     }
 
     private void Dispatch(CanFrame frame)
     {
-        Subscription[] snapshot;
-        lock (_lock) snapshot = [.. _subscriptions];
-        foreach (var sub in snapshot)
+        var current = _snapshot;
+        foreach (var sub in current)
             if (sub.Predicate(frame))
                 sub.Handler(frame);
     }
 
     private void Remove(Subscription sub)
     {
-        lock (_lock) _subscriptions.Remove(sub);
+        lock (_lock)
+        {
+            _subscriptions.Remove(sub);
+            _snapshot = [.. _subscriptions];
+        }
     }
 
     public void Dispose() => _bus.FrameReceived -= Dispatch;

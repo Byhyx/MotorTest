@@ -68,9 +68,10 @@ public sealed class MotorController : IMotorController, IDisposable
         _nmt.SendCommand(NmtCommand.EnterPreOperational, _nodeId);
         await Task.Delay(NmtStateChangeDelayMs, ct); // 等待节点切换完成
 
-        const byte   txType  = 0xFF;
-        const ushort inhibit = 500;  // ×0.1ms = 50ms
-        const ushort eventMs = 50;
+        const byte   txType = 0xFF;
+        const ushort intervalMs = 50;
+        const ushort inhibit = intervalMs;
+        const ushort eventMs = intervalMs;
 
         for (byte tpdo = 1; tpdo <= 4; tpdo++)
         {
@@ -327,60 +328,61 @@ public sealed class MotorController : IMotorController, IDisposable
     private void OnTpdo(CanFrame frame)
     {
         uint id = frame.Id;
-        byte[] d = frame.Data;
+        Span<byte> d = stackalloc byte[8];
+        frame.CopyTo(d);
         MotorRealtimeData data;
 
-        if (id == 0x180u + _nodeId && d.Length >= 8)
+        if (id == 0x180u + _nodeId && frame.DataLength >= 8)
         {
             lock (_dataLock)
             {
                 var ts = ResolveAlignedTpdoTimestamp(id);
                 data = _lastData with
                 {
-                    ActualVelocity   = BitConverter.ToInt16(d, 0),
-                    AbsolutePosition = BitConverter.ToInt32(d, 2),
-                    ActualTorque     = BitConverter.ToInt16(d, 6),
+                    ActualVelocity   = BinaryPrimitives.ReadInt16LittleEndian(d.Slice(0, 2)),
+                    AbsolutePosition = BinaryPrimitives.ReadInt32LittleEndian(d.Slice(2, 4)),
+                    ActualTorque     = BinaryPrimitives.ReadInt16LittleEndian(d.Slice(6, 2)),
                     Timestamp        = ts
                 };
                 _lastData = data;
             }
             DataUpdated?.Invoke(data);
         }
-        else if (id == 0x280u + _nodeId && d.Length >= 8)
+        else if (id == 0x280u + _nodeId && frame.DataLength >= 8)
         {
             lock (_dataLock)
             {
                 var ts = ResolveAlignedTpdoTimestamp(id);
                 data = _lastData with
                 {
-                    ActualCurrent = BitConverter.ToInt16(d, 0),
-                    BusVoltage    = BitConverter.ToUInt16(d, 2),
-                    AlarmCode     = BitConverter.ToUInt32(d, 4),
+                    ActualCurrent = BinaryPrimitives.ReadInt16LittleEndian(d.Slice(0, 2)),
+                    BusVoltage    = BinaryPrimitives.ReadUInt16LittleEndian(d.Slice(2, 2)),
+                    AlarmCode     = BinaryPrimitives.ReadUInt32LittleEndian(d.Slice(4, 4)),
                     Timestamp     = ts
                 };
                 _lastData = data;
             }
             DataUpdated?.Invoke(data);
         }
-        else if (id == 0x380u + _nodeId && d.Length >= 8)
+        else if (id == 0x380u + _nodeId && frame.DataLength >= 8)
         {
             lock (_dataLock)
             {
                 var ts = ResolveAlignedTpdoTimestamp(id);
                 data = _lastData with
                 {
-                    CoilTemperature   = BitConverter.ToUInt16(d, 0),
-                    ModuleTemperature = BitConverter.ToUInt16(d, 2),
-                    Encoder2Position  = BitConverter.ToUInt32(d, 4),
+                    CoilTemperature   = BinaryPrimitives.ReadUInt16LittleEndian(d.Slice(0, 2)),
+                    ModuleTemperature = BinaryPrimitives.ReadUInt16LittleEndian(d.Slice(2, 2)),
+                    Encoder2Position  = BinaryPrimitives.ReadUInt32LittleEndian(d.Slice(4, 4)),
                     Timestamp         = ts
                 };
                 _lastData = data;
             }
             DataUpdated?.Invoke(data);
         }
-        else if (id == 0x480u + _nodeId && d.Length >= 7)
+        else if (id == 0x480u + _nodeId && frame.DataLength >= 7)
         {
-            ushort sw = BitConverter.ToUInt16(d, 0);
+            ushort sw = BinaryPrimitives.ReadUInt16LittleEndian(d.Slice(0, 2));
             var newState = Cia402StatusWord.Decode(sw);
             lock (_dataLock)
             {
@@ -390,7 +392,7 @@ public sealed class MotorController : IMotorController, IDisposable
                     StatusWord   = sw,
                     State        = newState,
                     ActualMode   = d[2],
-                    UserPosition = BitConverter.ToInt32(d, 3),
+                    UserPosition = BinaryPrimitives.ReadInt32LittleEndian(d.Slice(3, 4)),
                     Timestamp    = ts
                 };
                 _lastData = data;
@@ -402,10 +404,10 @@ public sealed class MotorController : IMotorController, IDisposable
                 StateChanged?.Invoke(newState);
             }
         }
-        else if (id == 0x080u + _nodeId && d.Length >= 4)
+        else if (id == 0x080u + _nodeId && frame.DataLength >= 4)
         {
             // EMCY 报文：按设备约定提取最后 4 字节，内容与 0x300A 一致。
-            var emcyAlarmCode = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(d.Length - 4, 4));
+            var emcyAlarmCode = BinaryPrimitives.ReadUInt32LittleEndian(d.Slice(d.Length - 4, 4));
             lock (_dataLock)
             {
                 data = _lastData with

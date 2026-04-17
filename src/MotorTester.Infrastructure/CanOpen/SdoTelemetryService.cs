@@ -129,11 +129,15 @@ public sealed class SdoTelemetryService : ISdoTelemetryService, ISdoSnapshotStor
                     state.Fields[address] = field;
                 }
 
-                field.Data = (byte[])result.Data.Clone();
+                if (!SequenceEqual(field.Data, result.Data))
+                {
+                    field.Data = (byte[])result.Data.Clone();
+                    field.SnapshotBytes = null;
+                }
                 field.SampledAtUtc = DateTime.UtcNow;
                 field.HasValue = true;
 
-                state.LastData = ApplyDecodedValue(state.LastData, address, field.Data);
+                state.LastData = ApplyDecodedValue(state.LastData, address, field.Data!);
             }
         }
     }
@@ -161,9 +165,12 @@ public sealed class SdoTelemetryService : ISdoTelemetryService, ISdoSnapshotStor
                         : SdoFieldQuality.Fresh;
                 }
 
+                if (field.HasValue && field.Data is not null)
+                    field.SnapshotBytes ??= (byte[])field.Data.Clone();
+
                 fields[pair.Key] = new SdoFieldSnapshot(
                     pair.Key,
-                    field.Data is null ? [] : (byte[])field.Data.Clone(),
+                    field.SnapshotBytes ?? [],
                     field.SampledAtUtc,
                     quality);
             }
@@ -182,6 +189,14 @@ public sealed class SdoTelemetryService : ISdoTelemetryService, ISdoSnapshotStor
 
         _latestSnapshots[nodeId] = snapshot;
         SnapshotUpdated?.Invoke(snapshot);
+    }
+
+    private static bool SequenceEqual(byte[]? left, byte[] right)
+    {
+        if (left is null || left.Length != right.Length) return false;
+        for (var i = 0; i < right.Length; i++)
+            if (left[i] != right[i]) return false;
+        return true;
     }
 
     private static MotorRealtimeData ApplyDecodedValue(MotorRealtimeData current, OdAddress address, byte[] data)
@@ -310,6 +325,7 @@ public sealed class SdoTelemetryService : ISdoTelemetryService, ISdoSnapshotStor
     private sealed class FieldState
     {
         public byte[]? Data { get; set; }
+        public byte[]? SnapshotBytes { get; set; }
         public DateTime SampledAtUtc { get; set; }
         public bool HasValue { get; set; }
     }

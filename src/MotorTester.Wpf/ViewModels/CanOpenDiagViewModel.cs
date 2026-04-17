@@ -329,13 +329,13 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     {
         if (SelectedNode is null) return;
         ushort expectedCobId = (ushort)(0x580 + SelectedNode.NodeId);
-        if (frame.Id == expectedCobId && frame.Data.Length >= 5)
+        if (frame.Id == expectedCobId && frame.DataLength >= 5)
         {
-            if (frame.Data[0] == 0x40 && frame.Data[1] == 0x00 && frame.Data[2] == 0x33 && frame.Data[3] == 0x01)
+            if (frame.GetByte(0) == 0x40 && frame.GetByte(1) == 0x00 && frame.GetByte(2) == 0x33 && frame.GetByte(3) == 0x01)
             {
-                _dispatcher.Invoke(() => ApplyActivationTypeFromRaw(frame.Data[4]));
+                _dispatcher.Invoke(() => ApplyActivationTypeFromRaw(frame.GetByte(4)));
             }
-            else if (frame.Data[0] == 0x40 && frame.Data[1] == 0x00 && frame.Data[2] == 0x31 && frame.Data[3] == 0x01
+            else if (frame.GetByte(0) == 0x40 && frame.GetByte(1) == 0x00 && frame.GetByte(2) == 0x31 && frame.GetByte(3) == 0x01
                      && _pendingWriteNodeId == SelectedNode.NodeId)
             {
                 _pendingWriteNodeId = 0;

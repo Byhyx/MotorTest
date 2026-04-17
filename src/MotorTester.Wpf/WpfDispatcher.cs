@@ -8,14 +8,29 @@ public class WpfDispatcher : IUiDispatcher
 {
     public void Invoke(Action action)
     {
-        if (Application.Current?.Dispatcher != null)
-            Application.Current.Dispatcher.Invoke(action);
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null) return;
+
+        if (dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        dispatcher.Invoke(action);
     }
 
     public Task InvokeAsync(Action action)
     {
-        if (Application.Current?.Dispatcher != null)
-            return Application.Current.Dispatcher.InvokeAsync(action, DispatcherPriority.Render).Task;
-        return Task.CompletedTask;
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null) return Task.CompletedTask;
+
+        if (dispatcher.CheckAccess())
+        {
+            action();
+            return Task.CompletedTask;
+        }
+
+        return dispatcher.InvokeAsync(action, DispatcherPriority.Background).Task;
     }
 }

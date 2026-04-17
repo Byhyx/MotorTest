@@ -14,6 +14,7 @@ public partial class CanOpenDiagView : UserControl
 {
     private readonly DispatcherTimer _refreshTimer;
     private BatchSendWindow? _batchSendWindow;
+    private DateTime _lastRawFrameAutoScrollAtUtc = DateTime.MinValue;
 
     public CanOpenDiagView()
     {
@@ -25,8 +26,14 @@ public partial class CanOpenDiagView : UserControl
             if (DataContext is MainViewModel { RawFrameMonitor: var vm })
             {
                 vm.Flush();
-                if (vm.AutoScroll && vm.Frames.Count > 0)
-                    RawFrameDataGrid.ScrollIntoView(vm.Frames[^1]);
+
+                if (!vm.AutoScroll || vm.Frames.Count == 0) return;
+
+                var nowUtc = DateTime.UtcNow;
+                if ((nowUtc - _lastRawFrameAutoScrollAtUtc).TotalMilliseconds < 180) return;
+
+                RawFrameDataGrid.ScrollIntoView(vm.Frames[^1]);
+                _lastRawFrameAutoScrollAtUtc = nowUtc;
             }
         };
         _refreshTimer.Start();

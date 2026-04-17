@@ -44,13 +44,13 @@ public sealed class TpdoConfigurator : ITpdoConfigurator
         // 5. 写入传输类型
         if (!await WriteU8(nodeId, new OdAddress(commIdx, 0x02), config.TransmissionType, ct)) return false;
 
-        // 6. 写入事件定时器（如果非零）
-        if (config.EventTimerMs > 0)
-        {
-            if (!await WriteU16(nodeId, new OdAddress(commIdx, 0x05), config.EventTimerMs, ct)) return false;
-        }
+        // 6. 写入禁止时间
+        if (!await WriteU16(nodeId, new OdAddress(commIdx, 0x03), config.InhibitTime, ct)) return false;
 
-        // 7. 启用 TPDO
+        // 7. 写入事件定时器（允许写0清除旧值）
+        if (!await WriteU16(nodeId, new OdAddress(commIdx, 0x05), config.EventTimerMs, ct)) return false;
+
+        // 8. 启用 TPDO
         return await WriteU32(nodeId, new OdAddress(commIdx, 0x01), cobId, ct);
     }
 

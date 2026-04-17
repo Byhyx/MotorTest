@@ -1011,8 +1011,8 @@ public sealed class TestSequenceEngine : IDisposable
         {
             sub = _router.Subscribe(cobId, frame =>
             {
-                if (frame.Data.Length > 0)
-                    tcs.TrySetResult(frame.Data);
+                if (frame.DataLength > 0)
+                    tcs.TrySetResult(frame.ToArray());
             });
 
             using var _ = ct.Register(() => tcs.TrySetCanceled(ct));
@@ -1036,7 +1036,7 @@ public sealed class TestSequenceEngine : IDisposable
         {
             sub = _router.Subscribe(cobId, frame =>
             {
-                if (frame.Data.Length > 0 && frame.Data[0] == 0x7F)
+                if (frame.DataLength > 0 && frame.GetByte(0) == 0x7F)
                     tcs.TrySetResult();
             });
 

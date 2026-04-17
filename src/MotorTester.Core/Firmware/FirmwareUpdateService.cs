@@ -19,7 +19,7 @@ public class FirmwareUpdateService
     {
         if (frame.Id == 0x580u + _expectedNodeId && _responseTcs != null)
         {
-            _responseTcs.TrySetResult(frame.Data);
+            _responseTcs.TrySetResult(frame.ToArray());
         }
     }
 

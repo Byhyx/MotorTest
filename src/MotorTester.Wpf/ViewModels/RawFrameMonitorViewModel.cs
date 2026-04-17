@@ -11,11 +11,15 @@ namespace MotorTester.Wpf.ViewModels;
 public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
 {
     private const int MaxDisplayCount = 2000;
+    private const int CsvFlushLineThreshold = 200;
+    private static readonly TimeSpan CsvFlushInterval = TimeSpan.FromMilliseconds(500);
 
     private readonly ICanBus _canBus;
     private readonly ISettingsService _settings;
     private readonly Queue<FrameItem> _pendingFrames = new();
     private readonly object _pendingLock = new();
+    private readonly object _csvLock = new();
+    private readonly List<string> _csvPendingLines = new(CsvFlushLineThreshold);
 
     [ObservableProperty] private long _rxCount;
     [ObservableProperty] private long _txCount;
@@ -39,6 +43,7 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
     public ObservableCollection<FilterRangeItem> FilterRanges { get; } = new();
 
     private StreamWriter? _csvWriter;
+    private DateTime _lastCsvFlushUtc = DateTime.UtcNow;
 
     public ObservableCollection<FrameItem> Frames { get; } = new();
 
@@ -59,7 +64,7 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
     {
         if (!IsCapturing) return;
         if (FilterEnabled && !IsFrameInRange(frame.Id)) return;
-        var item = new FrameItem(DateTime.Now, "RX", frame.Id, frame.Data);
+        var item = new FrameItem(DateTime.Now, "RX", frame.Id, frame.ToArray());
         lock (_pendingLock)
             _pendingFrames.Enqueue(item);
         if (IsSavingToFile && _csvWriter != null)
@@ -70,7 +75,7 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
     {
         if (!IsCapturing) return;
         if (FilterEnabled && !IsFrameInRange(frame.Id)) return;
-        var item = new FrameItem(DateTime.Now, "TX", frame.Id, frame.Data);
+        var item = new FrameItem(DateTime.Now, "TX", frame.Id, frame.ToArray());
         lock (_pendingLock)
             _pendingFrames.Enqueue(item);
         if (IsSavingToFile && _csvWriter != null)
@@ -138,6 +143,9 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
             _lastTxCount = stats.TxCount;
             _lastCalcTime = now;
         }
+
+        lock (_csvLock)
+            TryFlushCsvBufferNoThrow(force: false);
     }
 
     [RelayCommand]
@@ -210,6 +218,7 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
         try
         {
             _csvWriter = new StreamWriter(SaveFilePath, append: true, System.Text.Encoding.UTF8);
+            _lastCsvFlushUtc = DateTime.UtcNow;
             if (new FileInfo(SaveFilePath).Length == 0)
                 _csvWriter.WriteLine("时间戳,方向,帧ID,数据");
         }
@@ -218,19 +227,48 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
 
     private void CloseCsvWriter()
     {
-        _csvWriter?.Flush();
-        _csvWriter?.Dispose();
-        _csvWriter = null;
+        lock (_csvLock)
+        {
+            TryFlushCsvBufferNoThrow(force: true);
+            _csvWriter?.Dispose();
+            _csvWriter = null;
+            _csvPendingLines.Clear();
+        }
     }
 
     private void WriteToCsv(FrameItem item)
     {
         try
         {
-            _csvWriter?.WriteLine($"{item.TimestampStr},{item.Direction},{item.IdStr},{item.DataStr}");
-            _csvWriter?.Flush();
+            lock (_csvLock)
+            {
+                if (_csvWriter is null) return;
+
+                _csvPendingLines.Add($"{item.TimestampStr},{item.Direction},{item.IdStr},{item.DataStr}");
+                TryFlushCsvBufferNoThrow(force: false);
+            }
         }
         catch { /* 忽略写入错误 */ }
+    }
+
+    private void TryFlushCsvBufferNoThrow(bool force)
+    {
+        if (_csvWriter is null || _csvPendingLines.Count == 0)
+            return;
+
+        var now = DateTime.UtcNow;
+        var shouldFlush = force
+            || _csvPendingLines.Count >= CsvFlushLineThreshold
+            || (now - _lastCsvFlushUtc) >= CsvFlushInterval;
+
+        if (!shouldFlush) return;
+
+        foreach (var line in _csvPendingLines)
+            _csvWriter.WriteLine(line);
+
+        _csvPendingLines.Clear();
+        _csvWriter.Flush();
+        _lastCsvFlushUtc = now;
     }
 
     public void Dispose()

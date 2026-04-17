@@ -380,11 +380,13 @@ public partial class PdoConfigViewModel : ObservableObject
 
         foreach (var ch in TpdoChannels.Where(c => c.IsEnabled))
         {
+            ushort asyncInterval = ch.IsSyncMode ? (ushort)0 : ch.AsyncIntervalMs;
             var config = new TpdoConfig
             {
                 CobId = ch.CobId,
                 TransmissionType = ch.IsSyncMode ? ch.SyncFrames : (byte)0xFF,
-                EventTimerMs = ch.IsSyncMode ? (ushort)0 : ch.AsyncIntervalMs,
+                EventTimerMs = asyncInterval,
+                InhibitTime = asyncInterval,
                 Mappings = ch.Mappings.Select(m => (m.Index, m.SubIndex, m.BitLength)).ToList()
             };
 

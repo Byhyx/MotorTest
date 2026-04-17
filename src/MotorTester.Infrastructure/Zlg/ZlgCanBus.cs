@@ -112,8 +112,8 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         _receiveTask = Task.Factory.StartNew(() => ReceiveLoop(token), token,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
         _dispatchTask = Task.Run(() => DispatchLoop(token), token);
-        _sendTask = Task.Factory.StartNew(() => SendLoop(token), token,
-            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        _sendTask = Task.Factory.StartNew(() => SendLoopAsync(token), token,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
 
         _logger.LogInformation("CAN璁惧宸叉垚鍔熸墦寮€ DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
         _isConnected = true;
@@ -151,7 +151,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         cts?.Cancel();
         WaitLoopStop(receiveTask, nameof(ReceiveLoop));
         WaitLoopStop(dispatchTask, nameof(DispatchLoop));
-        WaitLoopStop(sendTask, nameof(SendLoop));
+        WaitLoopStop(sendTask, nameof(SendLoopAsync));
         cts?.Dispose();
         ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
         StatusChanged?.Invoke(CanBusStatus.Disconnected);
@@ -173,6 +173,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
     {
         Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
         var buf = stackalloc VCI_CAN_OBJ[RxBatchSize];
+        Span<byte> dataBuffer = stackalloc byte[8];
 
         while (!ct.IsCancellationRequested)
         {
@@ -187,11 +188,10 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
             {
                 var obj = buf[i];
                 int len = Math.Min(obj.DataLen, (byte)8);
-                var data = new byte[len];
                 for (int j = 0; j < len; j++)
-                    data[j] = obj.Data[j];
+                    dataBuffer[j] = obj.Data[j];
 
-                var frame = new CanFrame(obj.ID, data, obj.ExternFlag != 0, obj.RemoteFlag != 0);
+                var frame = new CanFrame(obj.ID, dataBuffer[..len], obj.ExternFlag != 0, obj.RemoteFlag != 0);
 
                 if (!_rxChannel.Writer.TryWrite(frame))
                     Interlocked.Increment(ref _rxDropCount);
@@ -221,47 +221,52 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
     }
 
     // 鈹€鈹€ 鍙戦€佺嚎绋嬶紙Normal锛夆攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
-    private unsafe void SendLoop(CancellationToken ct)
+    private async Task SendLoopAsync(CancellationToken ct)
     {
-        while (!ct.IsCancellationRequested)
+        try
         {
-            if (!_txChannel.Reader.TryRead(out var frame))
+            while (await _txChannel.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
             {
-                Thread.Sleep(1);
-                continue;
+                while (_txChannel.Reader.TryRead(out var frame))
+                    SendFrame(frame);
             }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+    }
 
-            var obj = new VCI_CAN_OBJ
+    private unsafe void SendFrame(CanFrame frame)
+    {
+        var obj = new VCI_CAN_OBJ
+        {
+            ID          = frame.Id,
+            DataLen     = (byte)Math.Min(frame.DataLength, 8),
+            ExternFlag  = (byte)(frame.IsExtended ? 1 : 0),
+            RemoteFlag  = (byte)(frame.IsRemote   ? 1 : 0),
+            SendType    = 0,
+            TimeFlag    = 0
+        };
+
+        for (int i = 0; i < obj.DataLen; i++)
+            obj.Data[i] = frame.GetByte(i);
+
+        uint result = ZlgNative.VCI_Transmit(DeviceType, _devIndex, _channel, &obj, 1);
+        if (result == 1)
+        {
+            Interlocked.Increment(ref _txCount);
+            try { FrameSent?.Invoke(frame); }
+            catch (Exception ex)
             {
-                ID          = frame.Id,
-                DataLen     = (byte)Math.Min(frame.Data?.Length ?? 0, 8),
-                ExternFlag  = (byte)(frame.IsExtended ? 1 : 0),
-                RemoteFlag  = (byte)(frame.IsRemote   ? 1 : 0),
-                SendType    = 0,
-                TimeFlag    = 0
-            };
-
-            if (frame.Data != null)
-                for (int i = 0; i < obj.DataLen; i++)
-                    obj.Data[i] = frame.Data[i];
-
-            uint result = ZlgNative.VCI_Transmit(DeviceType, _devIndex, _channel, &obj, 1);
-            if (result == 1)
-            {
-                Interlocked.Increment(ref _txCount);
-                try { FrameSent?.Invoke(frame); }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "鍙戦€丆AN甯у洖璋冨紓甯?FrameId=0x{FrameId:X}", frame.Id);
-                }
+                _logger.LogError(ex, "鍙戦€丆AN甯у洖璋冨紓甯?FrameId=0x{FrameId:X}", frame.Id);
             }
-            else
-            {
-                Interlocked.Increment(ref _txErrorCount);
-                _logger.LogError("鍙戦€丆AN甯уけ璐?FrameId=0x{FrameId:X} Data={Data}",
-                    frame.Id, BitConverter.ToString(frame.Data ?? []));
-                StatusChanged?.Invoke(CanBusStatus.Error);
-            }
+        }
+        else
+        {
+            Interlocked.Increment(ref _txErrorCount);
+            _logger.LogError("鍙戦€丆AN甯уけ璐?FrameId=0x{FrameId:X} Data={Data}",
+                frame.Id, BitConverter.ToString(frame.ToArray()));
+            StatusChanged?.Invoke(CanBusStatus.Error);
         }
     }
 

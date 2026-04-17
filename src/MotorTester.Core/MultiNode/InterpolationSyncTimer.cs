@@ -41,7 +41,7 @@ public sealed class InterpolationSyncTimer : IDisposable
             var elapsed = sw.ElapsedMilliseconds;
             if (elapsed >= nextTick)
             {
-                _canBus.Send(new CanFrame { Id = 0x80, Data = Array.Empty<byte>() });
+                _canBus.Send(new CanFrame(0x80, []));
                 nextTick += _periodMs;
             }
             else

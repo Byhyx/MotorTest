@@ -20,6 +20,9 @@ public class TpdoConfig
     /// <summary>事件定时器 ms（0=禁用）</summary>
     public ushort EventTimerMs { get; set; } = 0;
 
+    /// <summary>禁止时间（与设备约定保持同值，0=禁用）</summary>
+    public ushort InhibitTime { get; set; } = 0;
+
     /// <summary>映射对象列表，每项为 (Index, SubIndex, BitLength)</summary>
     public List<(ushort Index, byte SubIndex, byte BitLength)> Mappings { get; set; } = [];
 }

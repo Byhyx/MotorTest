@@ -356,12 +356,15 @@ public sealed class SdoClient : ISdoClient
 
     private static void HandleReadResponse(CanFrame frame, TaskCompletionSource<SdoResult> tcs)
     {
-        if (frame.Data.Length < 8) return;
-        byte cmd = frame.Data[0];
+        if (frame.DataLength < 8) return;
+        byte cmd = frame.GetByte(0);
+
+        Span<byte> payload = stackalloc byte[8];
+        frame.CopyTo(payload);
 
         if ((cmd & 0x80) == 0x80)
         {
-            uint abortCode = BitConverter.ToUInt32(frame.Data, 4);
+            uint abortCode = BitConverter.ToUInt32(payload[4..8]);
             tcs.TrySetResult(SdoResult.Fail((SdoAbortCode)abortCode));
             return;
         }
@@ -379,18 +382,20 @@ public sealed class SdoClient : ISdoClient
         int n = sizeIndicated ? (cmd >> 2) & 0x03 : 0;
         int len = 4 - n;
         byte[] result = new byte[len];
-        Array.Copy(frame.Data, 4, result, 0, len);
+        payload.Slice(4, len).CopyTo(result);
         tcs.TrySetResult(SdoResult.Ok(result));
     }
 
     private static void HandleWriteResponse(CanFrame frame, TaskCompletionSource<SdoResult> tcs)
     {
-        if (frame.Data.Length < 8) return;
-        byte cmd = frame.Data[0];
+        if (frame.DataLength < 8) return;
+        byte cmd = frame.GetByte(0);
 
         if ((cmd & 0x80) == 0x80)
         {
-            uint abortCode = BitConverter.ToUInt32(frame.Data, 4);
+            Span<byte> payload = stackalloc byte[8];
+            frame.CopyTo(payload);
+            uint abortCode = BitConverter.ToUInt32(payload[4..8]);
             tcs.TrySetResult(SdoResult.Fail((SdoAbortCode)abortCode));
             return;
         }

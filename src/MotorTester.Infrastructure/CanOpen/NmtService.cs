@@ -20,7 +20,7 @@ public sealed class NmtService : INmtService
         _router = router;
         // 订阅心跳帧 0x700~0x77F
         _subscription = _router.Subscribe(
-            f => f.Id >= 0x700 && f.Id <= 0x77F && f.Data.Length >= 1,
+            f => f.Id >= 0x700 && f.Id <= 0x77F && f.DataLength >= 1,
             OnHeartbeat);
     }
 
@@ -38,7 +38,7 @@ public sealed class NmtService : INmtService
     private void OnHeartbeat(CanFrame frame)
     {
         byte nodeId = (byte)(frame.Id - 0x700);
-        byte rawState = (byte)(frame.Data[0] & 0x7F);
+        byte rawState = (byte)(frame.GetByte(0) & 0x7F);
         NmtState state = rawState switch
         {
             0x00 => NmtState.Initializing,

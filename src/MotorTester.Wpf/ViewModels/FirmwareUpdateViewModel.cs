@@ -60,9 +60,9 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
     private void OnFrameReceived(CanFrame frame)
     {
         var node = Nodes.FirstOrDefault(n => 0x580 + n.NodeId == frame.Id);
-        if (node != null && frame.Data.Length >= 4 && frame.Data[0] == 0xCC && frame.Data[1] == 0xDD)
+        if (node != null && frame.DataLength >= 4 && frame.GetByte(0) == 0xCC && frame.GetByte(1) == 0xDD)
         {
-            var version = $"{frame.Data[2]:X2}{frame.Data[3]:X2}";
+            var version = $"{frame.GetByte(2):X2}{frame.GetByte(3):X2}";
             _dispatcher.Invoke(() => node.Version = version);
         }
     }

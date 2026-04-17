@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
@@ -18,6 +19,9 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     private readonly LineSeries[] _series = new LineSeries[4];
     private readonly ChannelConfig[] _configs = new ChannelConfig[4];
     private readonly DateTime[] _lastSampleTimes = new DateTime[4];
+    private readonly DispatcherTimer _flushTimer;
+    private readonly object _pendingPointsLock = new();
+    private readonly Queue<PendingPoint> _pendingPoints = new();
     private int _sampleCount;
 
     [ObservableProperty] private bool _enable1 = true;
@@ -72,6 +76,8 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         public double Offset;
     }
 
+    private readonly record struct PendingPoint(int ChannelIndex, double Value);
+
     public FrameTrendViewModel(ICanBus canBus)
     {
         _canBus = canBus;
@@ -91,6 +97,12 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             }
         };
         foreach (var s in _series) PlotModel.Series.Add(s);
+
+        _flushTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(100)
+        };
+        _flushTimer.Tick += (_, _) => FlushPendingPoints();
     }
 
     [RelayCommand]
@@ -149,11 +161,17 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
                 _series[i].Title = _configs[i].UseRightAxis ? $"通道{i + 1}(右轴)" : $"通道{i + 1}(左轴)";
             }
 
+            lock (_pendingPointsLock)
+            {
+                _pendingPoints.Clear();
+            }
+
             for (int i = 0; i < 4; i++) _lastSampleTimes[i] = DateTime.MinValue;
             ((LinearAxis)PlotModel.Axes[1]).Reset();
             ((LinearAxis)PlotModel.Axes[2]).Reset();
             PlotModel.InvalidatePlot(true);
             _canBus.FrameReceived += OnFrameReceived;
+            _flushTimer.Start();
             IsRunning = true;
             StatusText = "监控中";
         }
@@ -164,6 +182,8 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     private void Stop()
     {
         _canBus.FrameReceived -= OnFrameReceived;
+        _flushTimer.Stop();
+        FlushPendingPoints();
         IsRunning = false;
         StatusText = "已停止";
     }
@@ -171,6 +191,11 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Clear()
     {
+        lock (_pendingPointsLock)
+        {
+            _pendingPoints.Clear();
+        }
+
         foreach (var s in _series) s.Points.Clear();
         _sampleCount = 0;
         PlotModel.InvalidatePlot(true);
@@ -230,27 +255,48 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             _lastSampleTimes[ch] = now;
 
             int len = _configs[ch].EndByte - _configs[ch].StartByte + 1;
-            if (len < 1 || len > 8 || frame.Data.Length < _configs[ch].EndByte + 1) continue;
+            if (len < 1 || len > 8 || frame.DataLength < _configs[ch].EndByte + 1) continue;
             var value = DecodeEngineeringValue(frame, _configs[ch], len);
 
-            App.Current.Dispatcher.Invoke(() =>
+            lock (_pendingPointsLock)
             {
-                _series[ch].Points.Add(new DataPoint(_sampleCount, value));
-                if (_series[ch].Points.Count > 500) _series[ch].Points.RemoveAt(0);
-                _sampleCount++;
-                if (AutoScroll && PlotModel.Axes[0] is LinearAxis xAxis)
-                {
-                    xAxis.Minimum = Math.Max(0, _sampleCount - 500);
-                    xAxis.Maximum = _sampleCount;
-                }
-                PlotModel.InvalidatePlot(true);
-            });
+                _pendingPoints.Enqueue(new PendingPoint(ch, value));
+            }
         }
+    }
+
+    private void FlushPendingPoints()
+    {
+        List<PendingPoint>? batch = null;
+        lock (_pendingPointsLock)
+        {
+            if (_pendingPoints.Count == 0) return;
+            batch = new List<PendingPoint>(_pendingPoints.Count);
+            while (_pendingPoints.Count > 0)
+                batch.Add(_pendingPoints.Dequeue());
+        }
+
+        foreach (var point in batch)
+        {
+            _series[point.ChannelIndex].Points.Add(new DataPoint(_sampleCount, point.Value));
+            if (_series[point.ChannelIndex].Points.Count > 500) _series[point.ChannelIndex].Points.RemoveAt(0);
+            _sampleCount++;
+        }
+
+        if (AutoScroll && PlotModel.Axes[0] is LinearAxis xAxis)
+        {
+            xAxis.Minimum = Math.Max(0, _sampleCount - 500);
+            xAxis.Maximum = _sampleCount;
+        }
+
+        PlotModel.InvalidatePlot(true);
     }
 
     public void Dispose()
     {
-        if (IsRunning) _canBus.FrameReceived -= OnFrameReceived;
+        _canBus.FrameReceived -= OnFrameReceived;
+        _flushTimer.Stop();
+        FlushPendingPoints();
     }
 
     private bool TryComputeRange(List<double> values, out double min, out double max)
@@ -311,7 +357,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     {
         ulong raw = 0;
         for (int i = 0; i < len; i++)
-            raw |= (ulong)frame.Data[config.StartByte + i] << (i * 8);
+            raw |= (ulong)frame.GetByte(config.StartByte + i) << (i * 8);
 
         double baseValue;
         if (config.IsSigned)

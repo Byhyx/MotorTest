@@ -32,3 +32,6 @@ publish/
 .dotnet_home/
 .codex_tmp_build/
 .sisyphus/
+
+# Claude agent worktrees
+.claude/worktrees/

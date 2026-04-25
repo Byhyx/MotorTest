@@ -43,6 +43,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
 
     private CancellationTokenSource? _cts;
     private bool _isConnected;
+    private CanBusStatus _lastStatus = CanBusStatus.Disconnected;
     private Task? _receiveTask;
     private Task? _dispatchTask;
     private Task? _sendTask;
@@ -56,6 +57,13 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
     public event Action<CanFrame>? FrameReceived;
     public event Action<CanFrame>? FrameSent;
     public event Action<CanBusStatus>? StatusChanged;
+
+    private void FireStatusChanged(CanBusStatus newStatus)
+    {
+        if (_lastStatus == newStatus) return;
+        _lastStatus = newStatus;
+        StatusChanged?.Invoke(newStatus);
+    }
 
     public async Task OpenAsync(CanBusConfig config)
     {
@@ -117,7 +125,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
 
         _logger.LogInformation("CAN璁惧宸叉垚鍔熸墦寮€ DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
         _isConnected = true;
-        StatusChanged?.Invoke(CanBusStatus.Connected);
+        FireStatusChanged(CanBusStatus.Connected);
         await Task.CompletedTask;
     }
 
@@ -154,7 +162,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         WaitLoopStop(sendTask, nameof(SendLoopAsync));
         cts?.Dispose();
         ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
-        StatusChanged?.Invoke(CanBusStatus.Disconnected);
+        FireStatusChanged(CanBusStatus.Disconnected);
     }
 
     public void Send(CanFrame frame)
@@ -255,6 +263,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         if (result == 1)
         {
             Interlocked.Increment(ref _txCount);
+            FireStatusChanged(CanBusStatus.Connected);
             try { FrameSent?.Invoke(frame); }
             catch (Exception ex)
             {
@@ -266,7 +275,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
             Interlocked.Increment(ref _txErrorCount);
             _logger.LogError("鍙戦€丆AN甯уけ璐?FrameId=0x{FrameId:X} Data={Data}",
                 frame.Id, BitConverter.ToString(frame.ToArray()));
-            StatusChanged?.Invoke(CanBusStatus.Error);
+            FireStatusChanged(CanBusStatus.Error);
         }
     }
 

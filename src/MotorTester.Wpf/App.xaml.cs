@@ -67,7 +67,6 @@ public partial class App : Application
         sc.AddSingleton<IRpdoConfigurator>(sp => new RpdoConfigurator(
             sp.GetRequiredService<ISdoClient>(),
             sp.GetRequiredService<ILogger<RpdoConfigurator>>()));
-        sc.AddSingleton<INodeManager, NodeManager>();
         sc.AddSingleton<IUiDispatcher, WpfDispatcher>();
         sc.AddSingleton<IMotorControllerFactory, MotorControllerFactory>();
 

@@ -27,7 +27,8 @@ Connection:
 # SdoInterFrameGapMs：SDO 帧间最小间隔（毫秒）
 # SdoSameNodeGapMs：同节点 SDO 请求间隔（毫秒）
 # SdoWriteBurstBeforeRead：SDO 写优先突发次数
-# HeartbeatTimeoutMs：心跳超时判定时间（毫秒）
+# WatchdogTimeoutMs：看门狗超时时间（毫秒）
+# WatchdogMasterId：主站 ID（十六进制）
 # DefaultNodeId：默认节点 ID
 # DefaultSdoIndex：默认 SDO 索引
 # DefaultSdoSub：默认 SDO 子索引
@@ -39,7 +40,8 @@ Protocol:
   SdoInterFrameGapMs: 1
   SdoSameNodeGapMs: 10
   SdoWriteBurstBeforeRead: 5
-  HeartbeatTimeoutMs: 3000
+  WatchdogTimeoutMs: 1000
+  WatchdogMasterId: 127
   DefaultNodeId: 1
   DefaultSdoIndex: "1000"
   DefaultSdoSub: "00"

@@ -20,7 +20,8 @@ public class ProtocolSettings
     public int SdoInterFrameGapMs { get; set; } = 1;
     public int SdoSameNodeGapMs { get; set; } = 10;
     public int SdoWriteBurstBeforeRead { get; set; } = 5;
-    public int HeartbeatTimeoutMs { get; set; } = 3000;
+    public int WatchdogTimeoutMs { get; set; } = 1000;
+    public byte WatchdogMasterId { get; set; } = 0x7F;
     public byte DefaultNodeId { get; set; } = 1;
     public string DefaultSdoIndex { get; set; } = "1000";
     public string DefaultSdoSub { get; set; } = "00";

@@ -22,6 +22,8 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _flushTimer;
     private readonly object _pendingPointsLock = new();
     private readonly Queue<PendingPoint> _pendingPoints = new();
+    private readonly FrameReplayPlayer _replayPlayer;
+    private bool _settingAxis;
     private int _sampleCount;
 
     [ObservableProperty] private bool _enable1 = true;
@@ -60,7 +62,34 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _statusText = "未启动";
     [ObservableProperty] private bool _isRunning;
     [ObservableProperty] private bool _autoScroll = true;
+
+    partial void OnAutoScrollChanged(bool value)
+    {
+        if (value && PlotModel.Axes[0] is LinearAxis xAxis)
+        {
+            _settingAxis = true;
+            xAxis.Zoom(Math.Max(0, _sampleCount - 500), _sampleCount);
+            _settingAxis = false;
+            PlotModel.InvalidatePlot(true);
+        }
+    }
     [ObservableProperty] private bool _robustAutoFit = true;
+
+    // 通道统计
+    [ObservableProperty] private string _ch1Stats = "";
+    [ObservableProperty] private string _ch2Stats = "";
+    [ObservableProperty] private string _ch3Stats = "";
+    [ObservableProperty] private string _ch4Stats = "";
+
+    // 回放相关属性
+    [ObservableProperty] private string _replayStatusText = "未加载文件";
+    [ObservableProperty] private bool _isReplayPlaying;
+    [ObservableProperty] private bool _isReplayPaused;
+    [ObservableProperty] private bool _hasReplayData;
+    [ObservableProperty] private string _replayFileName = "";
+    [ObservableProperty] private int _replayTotalFrames;
+    [ObservableProperty] private int _replayCurrentFrame;
+    [ObservableProperty] private string _replayPlayButtonText = "▶ 播放";
 
     public PlotModel PlotModel { get; }
 
@@ -81,6 +110,9 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     public FrameTrendViewModel(ICanBus canBus)
     {
         _canBus = canBus;
+        _replayPlayer = new FrameReplayPlayer(frame => OnFrameReceived(frame));
+        _replayPlayer.ProgressChanged += OnReplayProgressChanged;
+
         var colors = new[] { OxyColors.DodgerBlue, OxyColors.Red, OxyColors.Green, OxyColors.Orange };
         var titles = new[] { "通道1(左轴)", "通道2(左轴)", "通道3(右轴)", "通道4(右轴)" };
         for (int i = 0; i < 4; i++)
@@ -103,6 +135,100 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             Interval = TimeSpan.FromMilliseconds(100)
         };
         _flushTimer.Tick += (_, _) => FlushPendingPoints();
+
+        // 监听 X 轴变化：用户缩放/平移时取消自动滚动
+        PlotModel.Axes[0].AxisChanged += (_, args) =>
+        {
+            if (_settingAxis || args.ChangeType != AxisChangeTypes.Reset) return;
+            AutoScroll = false;
+        };
+    }
+
+    // ========== 回放命令 ==========
+
+    [RelayCommand]
+    private void LoadReplayFile()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "数据文件|*.txt;*.csv|所有文件|*.*",
+            Title = "选择回放数据文件"
+        };
+
+        if (dlg.ShowDialog() == true)
+        {
+            if (_replayPlayer.LoadFromFile(dlg.FileName))
+            {
+                HasReplayData = true;
+                ReplayFileName = _replayPlayer.FileName ?? "";
+                ReplayTotalFrames = _replayPlayer.TotalFrames;
+                ReplayCurrentFrame = 0;
+                ReplayStatusText = $"已加载 {ReplayTotalFrames} 帧";
+            }
+            else
+            {
+                ReplayStatusText = "文件加载失败";
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void ReplayPlay()
+    {
+        if (!HasReplayData) return;
+
+        if (_replayPlayer.IsPaused)
+        {
+            _replayPlayer.Play();
+            IsReplayPlaying = true;
+            IsReplayPaused = false;
+            ReplayPlayButtonText = "⏸ 暂停";
+            ReplayStatusText = $"回放中...";
+        }
+        else if (_replayPlayer.IsPlaying)
+        {
+            _replayPlayer.Pause();
+            IsReplayPaused = true;
+            ReplayPlayButtonText = "▶ 播放";
+            ReplayStatusText = $"已暂停 ({_replayPlayer.CurrentIndex}/{_replayPlayer.TotalFrames})";
+        }
+        else
+        {
+            _replayPlayer.Play();
+            IsReplayPlaying = true;
+            IsReplayPaused = false;
+            ReplayPlayButtonText = "⏸ 暂停";
+            ReplayStatusText = $"回放中...";
+        }
+    }
+
+    [RelayCommand]
+    private void ReplayStop()
+    {
+        _replayPlayer.Stop();
+        IsReplayPlaying = false;
+        IsReplayPaused = false;
+        ReplayPlayButtonText = "▶ 播放";
+        ReplayCurrentFrame = 0;
+        ReplayStatusText = $"已停止 (0/{ReplayTotalFrames})";
+    }
+
+    private void OnReplayProgressChanged()
+    {
+        System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+        {
+            ReplayCurrentFrame = _replayPlayer.CurrentIndex;
+            if (_replayPlayer.IsPlaying && !_replayPlayer.IsPaused)
+                ReplayStatusText = $"回放中 ({_replayPlayer.CurrentIndex}/{_replayPlayer.TotalFrames})";
+
+            if (!_replayPlayer.IsPlaying)
+            {
+                IsReplayPlaying = false;
+                IsReplayPaused = false;
+                ReplayPlayButtonText = "▶ 播放";
+                ReplayStatusText = $"回放完成 ({_replayPlayer.TotalFrames} 帧)";
+            }
+        });
     }
 
     [RelayCommand]
@@ -158,7 +284,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
                 _configs[i].Enabled = true;
 
                 _series[i].YAxisKey = _configs[i].UseRightAxis ? RightAxisKey : LeftAxisKey;
-                _series[i].Title = _configs[i].UseRightAxis ? $"通道{i + 1}(右轴)" : $"通道{i + 1}(左轴)";
+                _series[i].Title = $"通道{i + 1}" + (_configs[i].UseRightAxis ? "(右轴)" : "(左轴)");
             }
 
             lock (_pendingPointsLock)
@@ -198,6 +324,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
 
         foreach (var s in _series) s.Points.Clear();
         _sampleCount = 0;
+        ClearChannelStats();
         PlotModel.InvalidatePlot(true);
         StatusText = IsRunning ? "监控中" : "已清空";
     }
@@ -211,14 +338,6 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         var leftAxis = (LinearAxis)PlotModel.Axes[1];
         var rightAxis = (LinearAxis)PlotModel.Axes[2];
 
-        var xMinVisible = xAxis.ActualMinimum;
-        var xMaxVisible = xAxis.ActualMaximum;
-        var useVisibleWindow = !double.IsNaN(xMinVisible) &&
-                               !double.IsNaN(xMaxVisible) &&
-                               !double.IsInfinity(xMinVisible) &&
-                               !double.IsInfinity(xMaxVisible) &&
-                               xMinVisible < xMaxVisible;
-
         double minX = double.MaxValue;
         double maxX = double.MinValue;
 
@@ -226,8 +345,6 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         {
             foreach (var p in series.Points)
             {
-                if (useVisibleWindow && (p.X < xMinVisible || p.X > xMaxVisible)) continue;
-
                 if (series.YAxisKey == RightAxisKey) rightValues.Add(p.Y);
                 else leftValues.Add(p.Y);
 
@@ -236,11 +353,20 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             }
         }
 
-        ApplyAxisRange(leftAxis, leftValues);
-        ApplyAxisRange(rightAxis, rightValues);
+        _settingAxis = true;
+        try
+        {
+            ApplyAxisRange(leftAxis, leftValues);
+            ApplyAxisRange(rightAxis, rightValues);
 
-        if (!useVisibleWindow && minX < maxX) xAxis.Zoom(minX, maxX);
-        PlotModel.InvalidatePlot(true);
+            xAxis.Zoom(Math.Max(0, _sampleCount - 500), _sampleCount);
+            AutoScroll = true;
+            PlotModel.InvalidatePlot(true);
+        }
+        finally
+        {
+            _settingAxis = false;
+        }
     }
 
     private void OnFrameReceived(CanFrame frame)
@@ -285,15 +411,64 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
 
         if (AutoScroll && PlotModel.Axes[0] is LinearAxis xAxis)
         {
-            xAxis.Minimum = Math.Max(0, _sampleCount - 500);
-            xAxis.Maximum = _sampleCount;
+            _settingAxis = true;
+            xAxis.Zoom(Math.Max(0, _sampleCount - 500), _sampleCount);
+            _settingAxis = false;
         }
 
+        UpdateChannelStats();
         PlotModel.InvalidatePlot(true);
+    }
+
+    private void UpdateChannelStats()
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            var points = _series[i].Points;
+            if (points.Count == 0)
+            {
+                SetChannelStat(i, "");
+                continue;
+            }
+
+            double sum = 0, min = double.MaxValue, max = double.MinValue;
+            int count = 0;
+            foreach (var p in points)
+            {
+                sum += p.Y;
+                if (p.Y < min) min = p.Y;
+                if (p.Y > max) max = p.Y;
+                count++;
+            }
+
+            var avg = sum / count;
+            SetChannelStat(i, $"min:{min:F2}  max:{max:F2}  avg:{avg:F2}");
+        }
+    }
+
+    private void SetChannelStat(int index, string text)
+    {
+        switch (index)
+        {
+            case 0: Ch1Stats = text; break;
+            case 1: Ch2Stats = text; break;
+            case 2: Ch3Stats = text; break;
+            case 3: Ch4Stats = text; break;
+        }
+
+        // 更新图例标题
+        _series[index].Title = string.IsNullOrEmpty(text) ? _series[index].Title.Split(' ')[0] : $"{_series[index].Title.Split(' ')[0]} {text}";
+    }
+
+    private void ClearChannelStats()
+    {
+        Ch1Stats = Ch2Stats = Ch3Stats = Ch4Stats = "";
     }
 
     public void Dispose()
     {
+        _replayPlayer.Stop();
+        _replayPlayer.ProgressChanged -= OnReplayProgressChanged;
         _canBus.FrameReceived -= OnFrameReceived;
         _flushTimer.Stop();
         FlushPendingPoints();

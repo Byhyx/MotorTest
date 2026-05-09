@@ -2,10 +2,11 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:oxy="http://oxyplot.org/wpf"
-        Title="帧数据曲线监控" Height="680" Width="1080" MinWidth="920" MinHeight="620"
+        Title="帧数据曲线监控" Height="750" Width="1080" MinWidth="920" MinHeight="680"
         Background="{StaticResource BgPage}">
     <Grid Margin="8">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
@@ -33,8 +34,7 @@
                             Style="{StaticResource BtnGhost}" Width="60" Margin="0,0,4,0"/>
                     <Button Content="自适应" Command="{Binding AutoFitCommand}"
                             Style="{StaticResource BtnSecondary}" Width="77" Margin="0,0,12,0"/>
-                    <CheckBox Content="自动滚动" IsChecked="{Binding AutoScroll}" VerticalAlignment="Center"/>
-                    <CheckBox Content="抗尖峰自适应(P1~P99)" IsChecked="{Binding RobustAutoFit}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    <CheckBox Content="抗尖峰自适应(P1~P99)" IsChecked="{Binding RobustAutoFit}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <Grid Grid.Row="1" Margin="0,0,0,4">
@@ -61,7 +61,7 @@
                                 <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
                                 <TextBox Text="{Binding EndByte1}" Width="36"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis1}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <CheckBox Content="有符号" IsChecked="{Binding IsSigned1}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
@@ -69,6 +69,8 @@
                                 <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
                                 <TextBox Text="{Binding Offset1}" Width="62"/>
                             </StackPanel>
+                            <TextBlock Text="{Binding Ch1Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                       TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Border>
 
@@ -84,7 +86,7 @@
                                 <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
                                 <TextBox Text="{Binding EndByte2}" Width="36"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis2}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <CheckBox Content="有符号" IsChecked="{Binding IsSigned2}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
@@ -92,6 +94,8 @@
                                 <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
                                 <TextBox Text="{Binding Offset2}" Width="62"/>
                             </StackPanel>
+                            <TextBlock Text="{Binding Ch2Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                       TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Border>
 
@@ -107,7 +111,7 @@
                                 <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
                                 <TextBox Text="{Binding EndByte3}" Width="36"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis3}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <CheckBox Content="有符号" IsChecked="{Binding IsSigned3}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
@@ -115,6 +119,8 @@
                                 <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
                                 <TextBox Text="{Binding Offset3}" Width="62"/>
                             </StackPanel>
+                            <TextBlock Text="{Binding Ch3Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                       TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Border>
 
@@ -130,7 +136,7 @@
                                 <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
                                 <TextBox Text="{Binding EndByte4}" Width="36"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis4}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <CheckBox Content="有符号" IsChecked="{Binding IsSigned4}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
@@ -138,6 +144,8 @@
                                 <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
                                 <TextBox Text="{Binding Offset4}" Width="62"/>
                             </StackPanel>
+                            <TextBlock Text="{Binding Ch4Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                       TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -146,6 +154,31 @@
             </Grid>
         </Border>
 
-        <oxy:PlotView Grid.Row="1" Model="{Binding PlotModel}"/>
+        <!-- 数据回放控制栏 -->
+        <Border Grid.Row="1" Background="{StaticResource BgCard}"
+                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                CornerRadius="3" Padding="8,6" Margin="0,0,0,6">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="数据回放" Style="{StaticResource FieldLabel}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+
+                <Button Content="加载文件" Command="{Binding LoadReplayFileCommand}"
+                        Style="{StaticResource BtnSecondary}" Width="74" Padding="12,5" Margin="0,0,6,0"/>
+
+                <Button Content="{Binding ReplayPlayButtonText}" Command="{Binding ReplayPlayCommand}"
+                        Width="74" Padding="12,5" Margin="0,0,6,0"
+                        Style="{StaticResource BtnPrimary}"/>
+
+                <Button Content="停止" Command="{Binding ReplayStopCommand}"
+                        Style="{StaticResource BtnDanger}" Width="60" Padding="12,5" Margin="0,0,12,0"/>
+
+                <TextBlock Text="{Binding ReplayFileName}" Width="120" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+
+                <TextBlock Text="{Binding ReplayStatusText}" Foreground="{StaticResource TextSecondary}"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <oxy:PlotView Grid.Row="2" Model="{Binding PlotModel}"/>
     </Grid>
 </Window>

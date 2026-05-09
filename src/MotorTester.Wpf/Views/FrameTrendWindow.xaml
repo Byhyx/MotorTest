@@ -4,181 +4,178 @@
         xmlns:oxy="http://oxyplot.org/wpf"
         Title="帧数据曲线监控" Height="750" Width="1080" MinWidth="920" MinHeight="680"
         Background="{StaticResource BgPage}">
-    <Grid Margin="8">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+    <TabControl Margin="8">
+        <TabItem Header="参数设置">
+            <Border Background="{StaticResource BgCard}" Padding="8,6">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBlock Text="采样间隔" Style="{StaticResource FieldLabel}" Width="60"/>
+                        <TextBox Text="{Binding SampleIntervalMs}" Width="50" Margin="0,0,2,0"/>
+                        <TextBlock Text="ms" Style="{StaticResource UnitSuffix}" Margin="0,0,8,0"/>
 
-        <Border Grid.Row="0" Background="{StaticResource BgCard}"
-                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
-                CornerRadius="3" Padding="8,6" Margin="0,0,0,6">
-            <Grid>
+                        <TextBlock Text="最大点数" Style="{StaticResource FieldLabel}" Width="60"/>
+                        <TextBox Text="{Binding MaxPoints}" Width="62" Margin="0,0,8,0"/>
+
+                        <Button Content="开始" Command="{Binding StartCommand}"
+                                Style="{StaticResource BtnSuccess}" Width="60" Margin="0,0,4,0"/>
+                        <Button Content="停止" Command="{Binding StopCommand}"
+                                Style="{StaticResource BtnDanger}" Width="60" Margin="0,0,4,0"/>
+                        <Button Content="清空" Command="{Binding ClearCommand}"
+                                Style="{StaticResource BtnGhost}" Width="60" Margin="0,0,4,0"/>
+                        <Button Content="自适应" Command="{Binding AutoFitCommand}"
+                                Style="{StaticResource BtnSecondary}" Width="77" Margin="0,0,12,0"/>
+                        <CheckBox Content="抗尖峰自适应(P1~P99)" IsChecked="{Binding RobustAutoFit}" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="6"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Grid.Column="0" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="6">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <CheckBox IsChecked="{Binding Enable1}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="通道1" Foreground="DodgerBlue" FontWeight="Bold" Width="42" VerticalAlignment="Center"/>
+                                    <TextBlock Text="COB-ID" Style="{StaticResource FieldLabel}" Width="44"/>
+                                    <TextBox Text="{Binding CobId1}" Width="62" Margin="0,0,6,0"/>
+                                    <TextBlock Text="起始" Style="{StaticResource FieldLabel}" Width="30"/>
+                                    <TextBox Text="{Binding StartByte1}" Width="36" Margin="0,0,6,0"/>
+                                    <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
+                                    <TextBox Text="{Binding EndByte1}" Width="36"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                    <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis1}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <CheckBox Content="有符号" IsChecked="{Binding IsSigned1}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
+                                    <TextBox Text="{Binding Scale1}" Width="62" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
+                                    <TextBox Text="{Binding Offset1}" Width="62"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Ch1Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="0" Grid.Column="2" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="6">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <CheckBox IsChecked="{Binding Enable2}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="通道2" Foreground="Red" FontWeight="Bold" Width="42" VerticalAlignment="Center"/>
+                                    <TextBlock Text="COB-ID" Style="{StaticResource FieldLabel}" Width="44"/>
+                                    <TextBox Text="{Binding CobId2}" Width="62" Margin="0,0,6,0"/>
+                                    <TextBlock Text="起始" Style="{StaticResource FieldLabel}" Width="30"/>
+                                    <TextBox Text="{Binding StartByte2}" Width="36" Margin="0,0,6,0"/>
+                                    <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
+                                    <TextBox Text="{Binding EndByte2}" Width="36"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                    <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis2}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <CheckBox Content="有符号" IsChecked="{Binding IsSigned2}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
+                                    <TextBox Text="{Binding Scale2}" Width="62" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
+                                    <TextBox Text="{Binding Offset2}" Width="62"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Ch2Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="2" Grid.Column="0" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="6">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <CheckBox IsChecked="{Binding Enable3}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="通道3" Foreground="Green" FontWeight="Bold" Width="42" VerticalAlignment="Center"/>
+                                    <TextBlock Text="COB-ID" Style="{StaticResource FieldLabel}" Width="44"/>
+                                    <TextBox Text="{Binding CobId3}" Width="62" Margin="0,0,6,0"/>
+                                    <TextBlock Text="起始" Style="{StaticResource FieldLabel}" Width="30"/>
+                                    <TextBox Text="{Binding StartByte3}" Width="36" Margin="0,0,6,0"/>
+                                    <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
+                                    <TextBox Text="{Binding EndByte3}" Width="36"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                    <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis3}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <CheckBox Content="有符号" IsChecked="{Binding IsSigned3}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
+                                    <TextBox Text="{Binding Scale3}" Width="62" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
+                                    <TextBox Text="{Binding Offset3}" Width="62"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Ch3Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="2" Grid.Column="2" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="6">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <CheckBox IsChecked="{Binding Enable4}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="通道4" Foreground="Orange" FontWeight="Bold" Width="42" VerticalAlignment="Center"/>
+                                    <TextBlock Text="COB-ID" Style="{StaticResource FieldLabel}" Width="44"/>
+                                    <TextBox Text="{Binding CobId4}" Width="62" Margin="0,0,6,0"/>
+                                    <TextBlock Text="起始" Style="{StaticResource FieldLabel}" Width="30"/>
+                                    <TextBox Text="{Binding StartByte4}" Width="36" Margin="0,0,6,0"/>
+                                    <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
+                                    <TextBox Text="{Binding EndByte4}" Width="36"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                    <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis4}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <CheckBox Content="有符号" IsChecked="{Binding IsSigned4}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
+                                    <TextBox Text="{Binding Scale4}" Width="62" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
+                                    <TextBox Text="{Binding Offset4}" Width="62"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Ch4Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </TabItem>
+
+        <TabItem Header="图像">
+            <Grid Margin="0,4,0,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
-                    <TextBlock Text="采样间隔" Style="{StaticResource FieldLabel}" Width="60"/>
-                    <TextBox Text="{Binding SampleIntervalMs}" Width="60" Margin="0,0,4,0"/>
-                    <TextBlock Text="ms" Style="{StaticResource UnitSuffix}" Margin="0,0,12,0"/>
+                <Border Grid.Row="0" Background="{StaticResource BgCard}"
+                        BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                        CornerRadius="3" Padding="8,6" Margin="0,0,0,4">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="数据回放" Style="{StaticResource FieldLabel}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
 
-                    <Button Content="开始" Command="{Binding StartCommand}"
-                            Style="{StaticResource BtnSuccess}" Width="60" Margin="0,0,4,0"/>
-                    <Button Content="停止" Command="{Binding StopCommand}"
-                            Style="{StaticResource BtnDanger}" Width="60" Margin="0,0,4,0"/>
-                    <Button Content="清空" Command="{Binding ClearCommand}"
-                            Style="{StaticResource BtnGhost}" Width="60" Margin="0,0,4,0"/>
-                    <Button Content="自适应" Command="{Binding AutoFitCommand}"
-                            Style="{StaticResource BtnSecondary}" Width="77" Margin="0,0,12,0"/>
-                    <CheckBox Content="抗尖峰自适应(P1~P99)" IsChecked="{Binding RobustAutoFit}" VerticalAlignment="Center"/>
-                </StackPanel>
+                        <Button Content="加载文件" Command="{Binding LoadReplayFileCommand}"
+                                Style="{StaticResource BtnSecondary}" Width="74" Padding="12,5" Margin="0,0,6,0"/>
 
-                <Grid Grid.Row="1" Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="6"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                        <Button Content="{Binding ReplayPlayButtonText}" Command="{Binding ReplayPlayCommand}"
+                                Width="74" Padding="12,5" Margin="0,0,6,0"
+                                Style="{StaticResource BtnPrimary}"/>
 
-                    <Border Grid.Row="0" Grid.Column="0" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="6">
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <CheckBox IsChecked="{Binding Enable1}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <TextBlock Text="通道1" Foreground="DodgerBlue" FontWeight="Bold" Width="42" VerticalAlignment="Center"/>
-                                <TextBlock Text="COB-ID" Style="{StaticResource FieldLabel}" Width="44"/>
-                                <TextBox Text="{Binding CobId1}" Width="62" Margin="0,0,6,0"/>
-                                <TextBlock Text="起始" Style="{StaticResource FieldLabel}" Width="30"/>
-                                <TextBox Text="{Binding StartByte1}" Width="36" Margin="0,0,6,0"/>
-                                <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
-                                <TextBox Text="{Binding EndByte1}" Width="36"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                                <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis1}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <CheckBox Content="有符号" IsChecked="{Binding IsSigned1}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
-                                <TextBox Text="{Binding Scale1}" Width="62" Margin="0,0,10,0"/>
-                                <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
-                                <TextBox Text="{Binding Offset1}" Width="62"/>
-                            </StackPanel>
-                            <TextBlock Text="{Binding Ch1Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
-                                       TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
-                    </Border>
+                        <Button Content="停止" Command="{Binding ReplayStopCommand}"
+                                Style="{StaticResource BtnDanger}" Width="60" Padding="12,5" Margin="0,0,12,0"/>
 
-                    <Border Grid.Row="0" Grid.Column="2" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="6">
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <CheckBox IsChecked="{Binding Enable2}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <TextBlock Text="通道2" Foreground="Red" FontWeight="Bold" Width="42" VerticalAlignment="Center"/>
-                                <TextBlock Text="COB-ID" Style="{StaticResource FieldLabel}" Width="44"/>
-                                <TextBox Text="{Binding CobId2}" Width="62" Margin="0,0,6,0"/>
-                                <TextBlock Text="起始" Style="{StaticResource FieldLabel}" Width="30"/>
-                                <TextBox Text="{Binding StartByte2}" Width="36" Margin="0,0,6,0"/>
-                                <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
-                                <TextBox Text="{Binding EndByte2}" Width="36"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                                <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis2}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <CheckBox Content="有符号" IsChecked="{Binding IsSigned2}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
-                                <TextBox Text="{Binding Scale2}" Width="62" Margin="0,0,10,0"/>
-                                <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
-                                <TextBox Text="{Binding Offset2}" Width="62"/>
-                            </StackPanel>
-                            <TextBlock Text="{Binding Ch2Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
-                                       TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
-                    </Border>
+                        <TextBlock Text="{Binding ReplayFileName}" Width="120" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
 
-                    <Border Grid.Row="2" Grid.Column="0" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="6">
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <CheckBox IsChecked="{Binding Enable3}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <TextBlock Text="通道3" Foreground="Green" FontWeight="Bold" Width="42" VerticalAlignment="Center"/>
-                                <TextBlock Text="COB-ID" Style="{StaticResource FieldLabel}" Width="44"/>
-                                <TextBox Text="{Binding CobId3}" Width="62" Margin="0,0,6,0"/>
-                                <TextBlock Text="起始" Style="{StaticResource FieldLabel}" Width="30"/>
-                                <TextBox Text="{Binding StartByte3}" Width="36" Margin="0,0,6,0"/>
-                                <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
-                                <TextBox Text="{Binding EndByte3}" Width="36"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                                <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis3}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <CheckBox Content="有符号" IsChecked="{Binding IsSigned3}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
-                                <TextBox Text="{Binding Scale3}" Width="62" Margin="0,0,10,0"/>
-                                <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
-                                <TextBox Text="{Binding Offset3}" Width="62"/>
-                            </StackPanel>
-                            <TextBlock Text="{Binding Ch3Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
-                                       TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
-                    </Border>
+                        <TextBlock Text="{Binding ReplayStatusText}" Foreground="{StaticResource TextSecondary}"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
 
-                    <Border Grid.Row="2" Grid.Column="2" BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="6">
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <CheckBox IsChecked="{Binding Enable4}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <TextBlock Text="通道4" Foreground="Orange" FontWeight="Bold" Width="42" VerticalAlignment="Center"/>
-                                <TextBlock Text="COB-ID" Style="{StaticResource FieldLabel}" Width="44"/>
-                                <TextBox Text="{Binding CobId4}" Width="62" Margin="0,0,6,0"/>
-                                <TextBlock Text="起始" Style="{StaticResource FieldLabel}" Width="30"/>
-                                <TextBox Text="{Binding StartByte4}" Width="36" Margin="0,0,6,0"/>
-                                <TextBlock Text="结束" Style="{StaticResource FieldLabel}" Width="30"/>
-                                <TextBox Text="{Binding EndByte4}" Width="36"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                                <CheckBox Content="右轴" IsChecked="{Binding UseRightAxis4}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <CheckBox Content="有符号" IsChecked="{Binding IsSigned4}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Width="36"/>
-                                <TextBox Text="{Binding Scale4}" Width="62" Margin="0,0,10,0"/>
-                                <TextBlock Text="Offset" Style="{StaticResource FieldLabel}" Width="40"/>
-                                <TextBox Text="{Binding Offset4}" Width="62"/>
-                            </StackPanel>
-                            <TextBlock Text="{Binding Ch4Stats}" FontSize="11" Foreground="{StaticResource TextSecondary}"
-                                       TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
-                    </Border>
-                </Grid>
-
-                <TextBlock Grid.Row="2" Text="{Binding StatusText}" Foreground="{StaticResource TextSecondary}" FontSize="12"/>
+                <oxy:PlotView Grid.Row="1" Model="{Binding PlotModel}"/>
             </Grid>
-        </Border>
-
-        <!-- 数据回放控制栏 -->
-        <Border Grid.Row="1" Background="{StaticResource BgCard}"
-                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
-                CornerRadius="3" Padding="8,6" Margin="0,0,0,6">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="数据回放" Style="{StaticResource FieldLabel}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-
-                <Button Content="加载文件" Command="{Binding LoadReplayFileCommand}"
-                        Style="{StaticResource BtnSecondary}" Width="74" Padding="12,5" Margin="0,0,6,0"/>
-
-                <Button Content="{Binding ReplayPlayButtonText}" Command="{Binding ReplayPlayCommand}"
-                        Width="74" Padding="12,5" Margin="0,0,6,0"
-                        Style="{StaticResource BtnPrimary}"/>
-
-                <Button Content="停止" Command="{Binding ReplayStopCommand}"
-                        Style="{StaticResource BtnDanger}" Width="60" Padding="12,5" Margin="0,0,12,0"/>
-
-                <TextBlock Text="{Binding ReplayFileName}" Width="120" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-
-                <TextBlock Text="{Binding ReplayStatusText}" Foreground="{StaticResource TextSecondary}"
-                           VerticalAlignment="Center"/>
-            </StackPanel>
-        </Border>
-
-        <oxy:PlotView Grid.Row="2" Model="{Binding PlotModel}"/>
-    </Grid>
+        </TabItem>
+    </TabControl>
 </Window>

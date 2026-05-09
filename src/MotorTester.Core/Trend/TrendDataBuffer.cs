@@ -51,8 +51,7 @@ internal sealed class RingBuffer
 
 public sealed class TrendDataBuffer
 {
-    // 3x point mode (min/max/latest) needs a larger history budget.
-    private const int MaxPoints = 18_000;
+    private const int MaxPoints = 5000;
     private static readonly TrendChannel[] OrderedChannels = Enum.GetValues<TrendChannel>();
 
     private readonly Dictionary<TrendChannel, RingBuffer> _data = new();
@@ -62,12 +61,6 @@ public sealed class TrendDataBuffer
     {
         foreach (TrendChannel ch in OrderedChannels)
             _data[ch] = new RingBuffer(MaxPoints);
-    }
-
-    public void Add(TrendChannel channel, DateTime time, double value)
-    {
-        lock (_lock)
-            _data[channel].Add(new TrendPoint(time, value));
     }
 
     public void AddBatch(DateTime time, MotorRealtimeData d)
@@ -83,40 +76,6 @@ public sealed class TrendDataBuffer
             _data[TrendChannel.ModuleTemp].Add(new TrendPoint(time, d.ModuleTemperature));
             _data[TrendChannel.Encoder2].Add(new TrendPoint(time, d.Encoder2Position));
             _data[TrendChannel.UserPosition].Add(new TrendPoint(time, d.UserPosition));
-        }
-    }
-
-    // For each interval, store envelope (min/max) and latest value.
-    public void AddBatchEnvelope(DateTime time, IReadOnlyList<double> minValues, IReadOnlyList<double> maxValues, IReadOnlyList<double> latestValues)
-    {
-        if (minValues.Count < OrderedChannels.Length || maxValues.Count < OrderedChannels.Length || latestValues.Count < OrderedChannels.Length)
-            throw new ArgumentException("Envelope input length does not match channel count.");
-
-        DateTime tMin = time.AddMilliseconds(-0.2);
-        DateTime tMax = time.AddMilliseconds(-0.1);
-
-        lock (_lock)
-        {
-            for (int i = 0; i < OrderedChannels.Length; i++)
-            {
-                double min = minValues[i];
-                double max = maxValues[i];
-                double latest = latestValues[i];
-                var rb = _data[OrderedChannels[i]];
-
-                if (!double.IsFinite(min) || !double.IsFinite(max) || !double.IsFinite(latest))
-                    continue;
-
-                if (Math.Abs(max - min) < 1e-9)
-                {
-                    rb.Add(new TrendPoint(time, latest));
-                    continue;
-                }
-
-                rb.Add(new TrendPoint(tMin, min));
-                rb.Add(new TrendPoint(tMax, max));
-                rb.Add(new TrendPoint(time, latest));
-            }
         }
     }
 

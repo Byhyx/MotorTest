@@ -250,11 +250,9 @@ public partial class TrendChartView : UserControl
         }
     }
 
-    private int ResolveTargetPoints()
+    private int ResolveMaxPoints()
     {
-        const int fixedPointLimit = 800;
-        int configured = Vm?.ChartMaxPoints ?? fixedPointLimit;
-        return Math.Clamp(Math.Min(configured, fixedPointLimit), 120, fixedPointLimit);
+        return Vm?.ChartMaxPoints ?? 5000;
     }
 
     private void EnsurePointBuffers(int size)
@@ -281,9 +279,6 @@ public partial class TrendChartView : UserControl
 
         try
         {
-            int targetPoints = ResolveTargetPoints();
-            EnsurePointBuffers(targetPoints);
-
             bool needAxisReset = AutoFitBtn.IsChecked == true;
             bool updateStats = (DateTime.UtcNow - _lastStatUpdateUtc).TotalMilliseconds >= Vm.ChartStatIntervalMs;
 
@@ -294,46 +289,68 @@ public partial class TrendChartView : UserControl
 
             int visibleChannels = 0;
             int renderedPoints = 0;
+            int maxPoints = ResolveMaxPoints();
 
             foreach (var (ch, series) in _seriesMap)
             {
                 var item = _channelMap[ch];
-                series.IsVisible = item.IsVisible;
 
-                if (!series.IsVisible)
+                if (!item.IsVisible)
                 {
+                    series.IsVisible = false;
                     if (series.Points.Count > 0) series.Points.Clear();
                     continue;
                 }
 
                 visibleChannels++;
+                series.IsVisible = true;
 
-                int filled = Vm.Buffer.GetRecentSnapshotInto(ch, targetPoints, _snapBuf);
-                if (filled <= 0)
-                {
-                    if (series.Points.Count > 0) series.Points.Clear();
+                // 增量模式: 从 Buffer 取新增的点追加到 series
+                int bufferCount = Vm.Buffer.Count(ch);
+                int existingCount = series.Points.Count;
+
+                if (bufferCount == 0 && existingCount == 0)
                     continue;
+
+                int newCount = bufferCount - existingCount;
+                if (newCount <= 0)
+                {
+                    // Buffer 被清空或重置了，re-sync
+                    if (existingCount > 0) series.Points.Clear();
+                    existingCount = 0;
+                    newCount = bufferCount;
                 }
 
-                double sMin = double.MaxValue;
+                if (newCount <= 0) continue;
+
+                int take = Math.Min(newCount, bufferCount);
+                EnsurePointBuffers(take);
+                int filled = Vm.Buffer.GetRecentSnapshotInto(ch, take, _snapBuf);
+
+                double sMin = item.StatText.Contains("max") ? double.MaxValue : double.MaxValue;
                 double sMax = double.MinValue;
 
                 for (int i = 0; i < filled; i++)
                 {
-                    double v = _snapBuf[i].Value;
-                    _dpBuf[i] = new DataPoint(DateTimeAxis.ToDouble(_snapBuf[i].Time), v);
-                    if (v < sMin) sMin = v;
-                    if (v > sMax) sMax = v;
+                    var dp = new DataPoint(DateTimeAxis.ToDouble(_snapBuf[i].Time), _snapBuf[i].Value);
+                    series.Points.Add(dp);
+                    renderedPoints++;
+
+                    if (series.Points.Count > maxPoints)
+                        series.Points.RemoveAt(0);
+
+                    if (updateStats || needAxisReset)
+                    {
+                        double v = _snapBuf[i].Value;
+                        if (v < sMin) sMin = v;
+                        if (v > sMax) sMax = v;
+                    }
                 }
 
-                series.Points.Clear();
-                series.Points.AddRange(new ArraySegment<DataPoint>(_dpBuf, 0, filled));
-                renderedPoints += filled;
-
-                if (updateStats)
+                if (updateStats && filled > 0)
                     item.StatText = $"max {sMax:F2}  min {sMin:F2}";
 
-                if (needAxisReset)
+                if (needAxisReset && filled > 0)
                 {
                     if (item.RightAxis)
                     {
@@ -359,7 +376,6 @@ public partial class TrendChartView : UserControl
                 if (_seriesMap.Values.FirstOrDefault(s => s.IsVisible && s.Points.Count > 1) is { } anySeries)
                     _timeAxis.Zoom(anySeries.Points[0].X, anySeries.Points[^1].X);
                 _lastAxisFitUtc = DateTime.UtcNow;
-
                 _suppressAutoFitOff = false;
             }
 

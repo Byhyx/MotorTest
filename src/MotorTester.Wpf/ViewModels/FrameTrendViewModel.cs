@@ -59,6 +59,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _scale4 = "1";
     [ObservableProperty] private string _offset4 = "0";
     [ObservableProperty] private int _sampleIntervalMs = 100;
+    [ObservableProperty] private int _maxPoints = 5000;
     [ObservableProperty] private string _statusText = "未启动";
     [ObservableProperty] private bool _isRunning;
     [ObservableProperty] private bool _autoScroll = true;
@@ -68,7 +69,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         if (value && PlotModel.Axes[0] is LinearAxis xAxis)
         {
             _settingAxis = true;
-            xAxis.Zoom(Math.Max(0, _sampleCount - 500), _sampleCount);
+            xAxis.Zoom(Math.Max(0, _sampleCount - MaxPoints), _sampleCount);
             _settingAxis = false;
             PlotModel.InvalidatePlot(true);
         }
@@ -359,7 +360,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             ApplyAxisRange(leftAxis, leftValues);
             ApplyAxisRange(rightAxis, rightValues);
 
-            xAxis.Zoom(Math.Max(0, _sampleCount - 500), _sampleCount);
+            xAxis.Zoom(Math.Max(0, _sampleCount - MaxPoints), _sampleCount);
             AutoScroll = true;
             PlotModel.InvalidatePlot(true);
         }
@@ -405,14 +406,14 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         foreach (var point in batch)
         {
             _series[point.ChannelIndex].Points.Add(new DataPoint(_sampleCount, point.Value));
-            if (_series[point.ChannelIndex].Points.Count > 500) _series[point.ChannelIndex].Points.RemoveAt(0);
+            if (_series[point.ChannelIndex].Points.Count > MaxPoints) _series[point.ChannelIndex].Points.RemoveAt(0);
             _sampleCount++;
         }
 
         if (AutoScroll && PlotModel.Axes[0] is LinearAxis xAxis)
         {
             _settingAxis = true;
-            xAxis.Zoom(Math.Max(0, _sampleCount - 500), _sampleCount);
+            xAxis.Zoom(Math.Max(0, _sampleCount - MaxPoints), _sampleCount);
             _settingAxis = false;
         }
 

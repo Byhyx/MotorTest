@@ -1,12 +1,10 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using MotorTester.Core.Abstractions;
 
 namespace MotorTester.Core.Trend;
 
 public sealed class TrendSampler : IDisposable
 {
-    private static readonly TrendChannel[] OrderedChannels = Enum.GetValues<TrendChannel>();
-
     private readonly TrendDataBuffer _buffer;
     private readonly IMotorController _motor;
 
@@ -15,16 +13,8 @@ public sealed class TrendSampler : IDisposable
     private Task _timerTask = Task.CompletedTask;
     private readonly SemaphoreSlim _restartLock = new(1, 1);
 
-    private volatile MotorRealtimeData? _latest;
-
-    private readonly object _aggLock = new();
-    private readonly double[] _minValues = new double[OrderedChannels.Length];
-    private readonly double[] _maxValues = new double[OrderedChannels.Length];
-    private readonly double[] _latestValues = new double[OrderedChannels.Length];
-    private readonly double[] _tickMin = new double[OrderedChannels.Length];
-    private readonly double[] _tickMax = new double[OrderedChannels.Length];
-    private readonly double[] _tickLatest = new double[OrderedChannels.Length];
-    private bool _hasEnvelope;
+    private readonly object _pendingLock = new();
+    private readonly Queue<MotorRealtimeData> _pendingFrames = new();
 
     private readonly DateTime _monoBaseUtc = DateTime.UtcNow;
     private readonly Stopwatch _monoClock = Stopwatch.StartNew();
@@ -68,28 +58,8 @@ public sealed class TrendSampler : IDisposable
 
     private void OnDataUpdated(MotorRealtimeData data)
     {
-        _latest = data;
-
-        lock (_aggLock)
-        {
-            for (int i = 0; i < OrderedChannels.Length; i++)
-            {
-                double v = GetChannelValue(data, OrderedChannels[i]);
-                _latestValues[i] = v;
-
-                if (!_hasEnvelope)
-                {
-                    _minValues[i] = v;
-                    _maxValues[i] = v;
-                    continue;
-                }
-
-                if (v < _minValues[i]) _minValues[i] = v;
-                if (v > _maxValues[i]) _maxValues[i] = v;
-            }
-
-            _hasEnvelope = true;
-        }
+        lock (_pendingLock)
+            _pendingFrames.Enqueue(data);
     }
 
     private void StartTimer()
@@ -121,56 +91,24 @@ public sealed class TrendSampler : IDisposable
         {
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
-                var latest = _latest;
-                if (latest is null) continue;
+                List<MotorRealtimeData>? batch = null;
+                lock (_pendingLock)
+                {
+                    if (_pendingFrames.Count == 0) continue;
+                    batch = new List<MotorRealtimeData>(_pendingFrames.Count);
+                    while (_pendingFrames.Count > 0)
+                        batch.Add(_pendingFrames.Dequeue());
+                }
 
-                CaptureEnvelope(latest, _tickMin, _tickMax, _tickLatest);
-                _buffer.AddBatchEnvelope(GetMonotonicTime(), _tickMin, _tickMax, _tickLatest);
+                var time = _monoBaseUtc + _monoClock.Elapsed;
+                foreach (var data in batch)
+                    _buffer.AddBatch(time, data);
             }
         }
         catch (OperationCanceledException)
         {
         }
     }
-
-    private void CaptureEnvelope(MotorRealtimeData latest, double[] minDest, double[] maxDest, double[] latestDest)
-    {
-        lock (_aggLock)
-        {
-            if (_hasEnvelope)
-            {
-                Array.Copy(_minValues, minDest, OrderedChannels.Length);
-                Array.Copy(_maxValues, maxDest, OrderedChannels.Length);
-                Array.Copy(_latestValues, latestDest, OrderedChannels.Length);
-                _hasEnvelope = false;
-                return;
-            }
-        }
-
-        for (int i = 0; i < OrderedChannels.Length; i++)
-        {
-            double v = GetChannelValue(latest, OrderedChannels[i]);
-            minDest[i] = v;
-            maxDest[i] = v;
-            latestDest[i] = v;
-        }
-    }
-
-    private DateTime GetMonotonicTime() => _monoBaseUtc + _monoClock.Elapsed;
-
-    private static double GetChannelValue(MotorRealtimeData d, TrendChannel ch) => ch switch
-    {
-        TrendChannel.Speed => d.ActualVelocity,
-        TrendChannel.AbsPosition => d.AbsolutePosition,
-        TrendChannel.Torque => d.ActualTorque,
-        TrendChannel.Current => d.ActualCurrent / 10.0,
-        TrendChannel.Voltage => d.BusVoltage,
-        TrendChannel.CoilTemp => d.CoilTemperature,
-        TrendChannel.ModuleTemp => d.ModuleTemperature,
-        TrendChannel.Encoder2 => d.Encoder2Position,
-        TrendChannel.UserPosition => d.UserPosition,
-        _ => 0
-    };
 
     public void Dispose()
     {

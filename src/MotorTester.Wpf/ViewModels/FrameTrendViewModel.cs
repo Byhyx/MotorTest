@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -22,9 +24,24 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _flushTimer;
     private readonly object _pendingPointsLock = new();
     private readonly Queue<PendingPoint> _pendingPoints = new();
+    private readonly object _samplingLock = new();
+    private readonly object _sessionSamplesLock = new();
+    private readonly List<TrendSample> _sessionSamples = new();
+    private readonly object _chartSamplesLock = new();
+    private readonly List<TrendSample> _chartSamples = new();
     private readonly FrameReplayPlayer _replayPlayer;
     private bool _settingAxis;
     private int _sampleCount;
+    private long _csvSampleCount;
+
+    // 增量统计
+    private readonly double[] _chSum = new double[4];
+    private readonly double[] _chMin = new double[4];
+    private readonly double[] _chMax = new double[4];
+    private readonly int[] _chCount = new int[4];
+
+    // 批量缓冲区，避免每次 new List
+    private readonly List<PendingPoint> _flushBatch = new(256);
 
     [ObservableProperty] private bool _enable1 = true;
     [ObservableProperty] private string _cobId1 = "180";
@@ -60,6 +77,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _offset4 = "0";
     [ObservableProperty] private int _sampleIntervalMs = 100;
     [ObservableProperty] private int _maxPoints = 5000;
+    [ObservableProperty] private bool _saveAllDecodedFramesToCsv = true;
     [ObservableProperty] private string _statusText = "未启动";
     [ObservableProperty] private bool _isRunning;
     [ObservableProperty] private bool _autoScroll = true;
@@ -106,7 +124,30 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         public double Offset;
     }
 
-    private readonly record struct PendingPoint(int ChannelIndex, double Value);
+    private readonly record struct PendingPoint(
+        int ChannelIndex,
+        double Value,
+        DateTime Timestamp,
+        uint CobId,
+        int StartByte,
+        int EndByte,
+        bool IsSigned,
+        bool UseRightAxis,
+        double Scale,
+        double Offset);
+
+    private readonly record struct TrendSample(
+        long SampleIndex,
+        DateTime Timestamp,
+        int ChannelIndex,
+        double Value,
+        uint CobId,
+        int StartByte,
+        int EndByte,
+        bool IsSigned,
+        bool UseRightAxis,
+        double Scale,
+        double Offset);
 
     public FrameTrendViewModel(ICanBus canBus)
     {
@@ -118,7 +159,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         var titles = new[] { "通道1(左轴)", "通道2(左轴)", "通道3(右轴)", "通道4(右轴)" };
         for (int i = 0; i < 4; i++)
         {
-            _series[i] = new LineSeries { Color = colors[i], StrokeThickness = 2, Title = titles[i], YAxisKey = i < 2 ? LeftAxisKey : RightAxisKey };
+            _series[i] = new LineSeries { Color = colors[i], StrokeThickness = 2, Title = titles[i], YAxisKey = i < 2 ? LeftAxisKey : RightAxisKey, Decimator = Decimator.Decimate };
             _configs[i] = new ChannelConfig();
         }
         PlotModel = new PlotModel
@@ -145,7 +186,12 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         };
     }
 
+    public event Action? ChannelConfigRequested;
+
     // ========== 回放命令 ==========
+
+    [RelayCommand]
+    private void OpenChannelConfig() => ChannelConfigRequested?.Invoke();
 
     [RelayCommand]
     private void LoadReplayFile()
@@ -323,8 +369,20 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             _pendingPoints.Clear();
         }
 
+        lock (_sessionSamplesLock)
+        {
+            _sessionSamples.Clear();
+            _csvSampleCount = 0;
+        }
+
+        lock (_chartSamplesLock)
+        {
+            _chartSamples.Clear();
+        }
+
         foreach (var s in _series) s.Points.Clear();
         _sampleCount = 0;
+        for (int i = 0; i < 4; i++) UpdateIncrementalStatsClear(i);
         ClearChannelStats();
         PlotModel.InvalidatePlot(true);
         StatusText = IsRunning ? "监控中" : "已清空";
@@ -370,6 +428,239 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         }
     }
 
+    [RelayCommand]
+    private void ExportDecodedCsv(string filePath)
+    {
+        FlushPendingPoints();
+
+        List<TrendSample> snapshot;
+        lock (_sessionSamplesLock)
+        {
+            snapshot = _sessionSamples.ToList();
+        }
+
+        if (snapshot.Count == 0)
+        {
+            StatusText = "没有可导出的解码数据";
+            return;
+        }
+
+        try
+        {
+            using var writer = new StreamWriter(filePath, append: false, Encoding.UTF8);
+            WriteCsvRow(writer, ["样本点", "时间戳", "通道", "COB-ID", "起始字节", "结束字节", "有符号", "左右轴", "Scale", "Offset", "数值"]);
+
+            foreach (var sample in snapshot)
+            {
+                WriteCsvRow(writer,
+                [
+                    sample.SampleIndex.ToString(CultureInfo.InvariantCulture),
+                    sample.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
+                    $"通道{sample.ChannelIndex + 1}",
+                    $"0x{sample.CobId:X3}",
+                    sample.StartByte.ToString(CultureInfo.InvariantCulture),
+                    sample.EndByte.ToString(CultureInfo.InvariantCulture),
+                    sample.IsSigned ? "是" : "否",
+                    sample.UseRightAxis ? "右轴" : "左轴",
+                    sample.Scale.ToString(CultureInfo.InvariantCulture),
+                    sample.Offset.ToString(CultureInfo.InvariantCulture),
+                    sample.Value.ToString(CultureInfo.InvariantCulture),
+                ]);
+            }
+
+            StatusText = $"已导出 {snapshot.Count} 个解码点到 {Path.GetFileName(filePath)}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"导出解码数据失败: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void ExportCurrentViewImage(string filePath)
+    {
+        FlushPendingPoints();
+
+        try
+        {
+            ExportPlotModelToPng(PlotModel, filePath);
+            StatusText = $"已导出当前曲线图到 {Path.GetFileName(filePath)}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"导出曲线图失败: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void ExportAllDataImage(string filePath)
+    {
+        FlushPendingPoints();
+
+        List<TrendSample> snapshot;
+        lock (_chartSamplesLock)
+        {
+            snapshot = _chartSamples.ToList();
+        }
+
+        if (snapshot.Count == 0)
+        {
+            StatusText = "没有可导出的曲线数据";
+            return;
+        }
+
+        try
+        {
+            var exportModel = CreateAllDataExportPlotModel(snapshot);
+            ExportPlotModelToPng(exportModel, filePath);
+            StatusText = $"已导出全部曲线图到 {Path.GetFileName(filePath)}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"导出全部曲线图失败: {ex.Message}";
+        }
+    }
+
+    private PlotModel CreateAllDataExportPlotModel(IReadOnlyList<TrendSample> samples)
+    {
+        var model = new PlotModel
+        {
+            Title = "帧数据曲线监控",
+            Axes =
+            {
+                new LinearAxis { Position = AxisPosition.Bottom, Title = "样本点" },
+                new LinearAxis { Position = AxisPosition.Left, Title = "数值(左轴)", Key = LeftAxisKey },
+                new LinearAxis { Position = AxisPosition.Right, Title = "数值(右轴)", Key = RightAxisKey }
+            }
+        };
+
+        var colors = new[] { OxyColors.DodgerBlue, OxyColors.Red, OxyColors.Green, OxyColors.Orange };
+        for (int ch = 0; ch < 4; ch++)
+        {
+            AddExportSeries(model, samples, ch, useRightAxis: false, colors[ch]);
+            AddExportSeries(model, samples, ch, useRightAxis: true, colors[ch]);
+        }
+
+        ApplyExportAxisRanges(model, samples);
+        return model;
+    }
+
+    private static void AddExportSeries(PlotModel model, IReadOnlyList<TrendSample> samples, int channelIndex, bool useRightAxis, OxyColor color)
+    {
+        var channelSamples = samples.Where(s => s.ChannelIndex == channelIndex && s.UseRightAxis == useRightAxis).ToList();
+        if (channelSamples.Count == 0) return;
+
+        var series = new LineSeries
+        {
+            Color = color,
+            StrokeThickness = 2,
+            Title = $"通道{channelIndex + 1}" + (useRightAxis ? "(右轴)" : "(左轴)"),
+            YAxisKey = useRightAxis ? RightAxisKey : LeftAxisKey,
+            Decimator = Decimator.Decimate
+        };
+
+        foreach (var sample in channelSamples)
+            series.Points.Add(new DataPoint(sample.SampleIndex, sample.Value));
+
+        model.Series.Add(series);
+    }
+
+    private void ApplyExportAxisRanges(PlotModel model, IReadOnlyList<TrendSample> samples)
+    {
+        var xAxis = (LinearAxis)model.Axes[0];
+        var leftAxis = (LinearAxis)model.Axes[1];
+        var rightAxis = (LinearAxis)model.Axes[2];
+
+        var minX = samples.Min(s => s.SampleIndex);
+        var maxX = samples.Max(s => s.SampleIndex);
+        xAxis.Zoom(minX, Math.Max(minX + 1, maxX));
+
+        ApplyAxisRange(leftAxis, samples.Where(s => !s.UseRightAxis).Select(s => s.Value).ToList());
+        ApplyAxisRange(rightAxis, samples.Where(s => s.UseRightAxis).Select(s => s.Value).ToList());
+    }
+
+    private static void ExportPlotModelToPng(PlotModel model, string filePath)
+    {
+        var originalBackground = model.Background;
+        try
+        {
+            model.Background = OxyColors.White;
+            OxyPlot.Wpf.PngExporter.Export(model, filePath, 1400, 800, 96);
+        }
+        finally
+        {
+            model.Background = originalBackground;
+        }
+    }
+
+    private static void WriteCsvRow(TextWriter writer, IEnumerable<string> columns)
+    {
+        writer.WriteLine(string.Join(",", columns.Select(EscapeCsv)));
+    }
+
+    private static string EscapeCsv(string? value)
+    {
+        var normalized = SanitizeText(value);
+        if (normalized.Length == 0)
+            return string.Empty;
+
+        bool needsQuotes = normalized.Contains(',')
+                           || normalized.Contains('"')
+                           || normalized.Contains('\r')
+                           || normalized.Contains('\n');
+
+        if (!needsQuotes)
+            return normalized;
+
+        return "\"" + normalized.Replace("\"", "\"\"") + "\"";
+    }
+
+    private static string SanitizeText(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        return value.TrimStart('\uFEFF', '\u200B', '\u2060', '\u0000');
+    }
+
+    private void AppendSessionSample(PendingPoint point)
+    {
+        lock (_sessionSamplesLock)
+        {
+            _sessionSamples.Add(new TrendSample(
+                _csvSampleCount++,
+                point.Timestamp,
+                point.ChannelIndex,
+                point.Value,
+                point.CobId,
+                point.StartByte,
+                point.EndByte,
+                point.IsSigned,
+                point.UseRightAxis,
+                point.Scale,
+                point.Offset));
+        }
+    }
+
+    private void AppendChartSample(PendingPoint point, long sampleIndex)
+    {
+        lock (_chartSamplesLock)
+        {
+            _chartSamples.Add(new TrendSample(
+                sampleIndex,
+                point.Timestamp,
+                point.ChannelIndex,
+                point.Value,
+                point.CobId,
+                point.StartByte,
+                point.EndByte,
+                point.IsSigned,
+                point.UseRightAxis,
+                point.Scale,
+                point.Offset));
+        }
+    }
+
     private void OnFrameReceived(CanFrame frame)
     {
         if (!IsRunning) return;
@@ -377,37 +668,95 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
 
         for (int ch = 0; ch < 4; ch++)
         {
-            if (!_configs[ch].Enabled || frame.Id != _configs[ch].CobId) continue;
-            if ((now - _lastSampleTimes[ch]).TotalMilliseconds < SampleIntervalMs) continue;
-            _lastSampleTimes[ch] = now;
+            var config = _configs[ch];
+            if (!config.Enabled || frame.Id != config.CobId) continue;
 
-            int len = _configs[ch].EndByte - _configs[ch].StartByte + 1;
-            if (len < 1 || len > 8 || frame.DataLength < _configs[ch].EndByte + 1) continue;
-            var value = DecodeEngineeringValue(frame, _configs[ch], len);
+            int len = config.EndByte - config.StartByte + 1;
+            if (len < 1 || len > 8 || frame.DataLength < config.EndByte + 1) continue;
+
+            var value = DecodeEngineeringValue(frame, config, len);
+            var point = new PendingPoint(
+                ch,
+                value,
+                now,
+                config.CobId,
+                config.StartByte,
+                config.EndByte,
+                config.IsSigned,
+                config.UseRightAxis,
+                config.Scale,
+                config.Offset);
+
+            if (SaveAllDecodedFramesToCsv)
+                AppendSessionSample(point);
+
+            lock (_samplingLock)
+            {
+                if ((now - _lastSampleTimes[ch]).TotalMilliseconds < SampleIntervalMs) continue;
+                _lastSampleTimes[ch] = now;
+            }
+
+            if (!SaveAllDecodedFramesToCsv)
+                AppendSessionSample(point);
 
             lock (_pendingPointsLock)
             {
-                _pendingPoints.Enqueue(new PendingPoint(ch, value));
+                _pendingPoints.Enqueue(point);
             }
         }
     }
 
     private void FlushPendingPoints()
     {
-        List<PendingPoint>? batch = null;
         lock (_pendingPointsLock)
         {
             if (_pendingPoints.Count == 0) return;
-            batch = new List<PendingPoint>(_pendingPoints.Count);
-            while (_pendingPoints.Count > 0)
-                batch.Add(_pendingPoints.Dequeue());
+            _flushBatch.Clear();
+            _flushBatch.AddRange(_pendingPoints);
+            _pendingPoints.Clear();
         }
 
-        foreach (var point in batch)
+        // 从 PendingPoints 构建每个通道的新增数据点
+        var chPoints = new List<DataPoint>[4];
+        for (int i = 0; i < 4; i++) chPoints[i] = new List<DataPoint>(_flushBatch.Count);
+
+        int maxSample = _sampleCount;
+        foreach (var point in _flushBatch)
         {
-            _series[point.ChannelIndex].Points.Add(new DataPoint(_sampleCount, point.Value));
-            if (_series[point.ChannelIndex].Points.Count > MaxPoints) _series[point.ChannelIndex].Points.RemoveAt(0);
-            _sampleCount++;
+            chPoints[point.ChannelIndex].Add(new DataPoint(maxSample, point.Value));
+            AppendChartSample(point, maxSample);
+            maxSample++;
+        }
+        _sampleCount = maxSample;
+
+        // 批量操作：切掉超出部分，再 AddRange
+        for (int ch = 0; ch < 4; ch++)
+        {
+            var pts = chPoints[ch];
+            if (pts.Count == 0) continue;
+
+            var series = _series[ch];
+            int totalAfter = series.Points.Count + pts.Count;
+
+            if (totalAfter > MaxPoints)
+            {
+                int removeCount = totalAfter - MaxPoints;
+                if (removeCount >= series.Points.Count)
+                {
+                    series.Points.Clear();
+                    UpdateIncrementalStatsClear(ch);
+                }
+                else
+                {
+                    for (int i = 0; i < removeCount; i++)
+                        UpdateIncrementalStatsRemove(ch, series.Points[i].Y);
+                    ((List<DataPoint>)series.Points).RemoveRange(0, removeCount);
+                }
+            }
+
+            series.Points.AddRange(pts);
+            IncrementalStatsAdd(ch, pts);
+            SetChannelStat(ch, FormatChannelStat(ch));
         }
 
         if (AutoScroll && PlotModel.Axes[0] is LinearAxis xAxis)
@@ -417,34 +766,38 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             _settingAxis = false;
         }
 
-        UpdateChannelStats();
-        PlotModel.InvalidatePlot(true);
+        PlotModel.InvalidatePlot(false);
     }
 
-    private void UpdateChannelStats()
+    private void IncrementalStatsAdd(int ch, List<DataPoint> pts)
     {
-        for (int i = 0; i < 4; i++)
+        foreach (var p in pts)
         {
-            var points = _series[i].Points;
-            if (points.Count == 0)
-            {
-                SetChannelStat(i, "");
-                continue;
-            }
-
-            double sum = 0, min = double.MaxValue, max = double.MinValue;
-            int count = 0;
-            foreach (var p in points)
-            {
-                sum += p.Y;
-                if (p.Y < min) min = p.Y;
-                if (p.Y > max) max = p.Y;
-                count++;
-            }
-
-            var avg = sum / count;
-            SetChannelStat(i, $"min:{min:F2}  max:{max:F2}  avg:{avg:F2}");
+            _chSum[ch] += p.Y;
+            _chCount[ch]++;
+            if (_chCount[ch] == 1 || p.Y < _chMin[ch]) _chMin[ch] = p.Y;
+            if (_chCount[ch] == 1 || p.Y > _chMax[ch]) _chMax[ch] = p.Y;
         }
+    }
+
+    private void UpdateIncrementalStatsRemove(int ch, double removedY)
+    {
+        if (_chCount[ch] <= 0) return;
+        _chSum[ch] -= removedY;
+        _chCount[ch]--;
+    }
+
+    private void UpdateIncrementalStatsClear(int ch)
+    {
+        _chSum[ch] = 0;
+        _chCount[ch] = 0;
+        _chMin[ch] = _chMax[ch] = 0;
+    }
+
+    private string FormatChannelStat(int ch)
+    {
+        if (_chCount[ch] == 0) return "";
+        return $"min:{_chMin[ch]:F2}  max:{_chMax[ch]:F2}  avg:{_chSum[ch] / _chCount[ch]:F2}";
     }
 
     private void SetChannelStat(int index, string text)

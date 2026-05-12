@@ -398,8 +398,7 @@
 <li>再发送 NMT 命令。</li>
 </ol>
 <h3 id="62-看门狗consumer-heartbeat">6.2 看门狗（Consumer Heartbeat）</h3>
-<p>看门狗功能让驱动器监控主机的在线状态。主机在预操作模式下向驱动器写入 <code>0x1016:01</code>（Consumer Heartbeat Time），然后按周期发送心跳帧。若驱动器在超时时间内未收到心跳，认为主机离线并执行安全动作。<br>
-</p>
+<p>看门狗功能让驱动器监控主机的在线状态。主机在预操作模式下向驱动器写入 <code>0x1016:01</code>（Consumer Heartbeat Time），然后按周期发送心跳帧。若驱动器在超时时间内未收到心跳，认为主机离线并执行安全动作。</p>
 <table>
 <thead><tr>
 <th>参数</th>
@@ -421,39 +420,26 @@
 </table>
 <p>操作步骤：</p>
 <ol>
-<li>在节点列表选中目标驱动器节点。<br>
-</li>
-<li>填写主站 ID 和超时时间。<br>
-</li>
-<li>点击"开启看门狗"：<br>
+<li>在节点列表选中目标驱动器节点。</li>
+<li>填写主站 ID 和超时时间。</li>
+<li>点击"开启看门狗"：</li>
+</ol>
+<ul>
+<li>自动切换节点为预操作模式。</li>
+<li>通过 SDO 写入 <code>0x1016:01</code>（数据：超时 2 字节 LE + 主站 ID 1 字节 + 保留 1 字节）。</li>
+<li>恢复节点为运行态。</li>
+<li>按 <code>超时/3</code> 周期发送心跳帧：<code>COB-ID=0x700+主站ID</code>，数据 <code>05</code>。</li>
+</ul>
 <ol>
-<li>自动切换节点为预操作模式。<br>
-</li>
-<li>通过 SDO 写入 <code>0x1016:01</code>（数据：超时 2 字节 LE + 主站 ID 1 字节 + 保留 1 字节）。<br>
-</li>
-<li>恢复节点为运行态。<br>
-</li>
-<li>按 <code>超时/3</code> 周期发送心跳帧：<code>COB-ID=0x700+主站ID</code>，数据 <code>05</code>。<br>
-</li>
+<li>点击"停止看门狗"：</li>
 </ol>
-</li>
-<li>点击"停止看门狗"：<br>
-<ol>
-<li>停止发送心跳帧。<br>
-</li>
-<li>切换节点为预操作模式。<br>
-</li>
-<li>写入 <code>0x1016:01</code> 为 0 禁用看门狗。<br>
-</li>
-<li>恢复节点为运行态。<br>
-</li>
-</ol>
-</li>
-</ol>
-<blockquote>
-<p><strong>注意事项：</strong> 当切换选中节点时，旧节点会自动清除看门狗配置（停止心跳发送 + 写入 <code>0x1016:01</code> 为 0），新节点需重新开启看门狗功能。<br>
-</p>
-</blockquote>
+<ul>
+<li>停止发送心跳帧。</li>
+<li>切换节点为预操作模式。</li>
+<li>写入 <code>0x1016:01</code> 为 0 禁用看门狗。</li>
+<li>恢复节点为运行态。</li>
+</ul>
+<blockquote><strong>注意事项：</strong> 当切换选中节点时，旧节点会自动清除看门狗配置（停止心跳发送 + 写入 <code>0x1016:01</code> 为 0），新节点需重新开启看门狗功能。</blockquote>
 <h3 id="63-sdo-读写">6.3 SDO 读写</h3>
 <table>
 <thead><tr>

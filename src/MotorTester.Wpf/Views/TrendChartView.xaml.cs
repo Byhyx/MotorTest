@@ -174,22 +174,24 @@ public partial class TrendChartView : UserControl
         {
             Position = AxisPosition.Bottom,
             StringFormat = "HH:mm:ss",
-            MajorGridlineStyle = LineStyle.Dot,
-            MajorGridlineColor = OxyColor.FromArgb(60, 0, 0, 0),
+            MajorGridlineStyle = LineStyle.None,
+            MinorGridlineStyle = LineStyle.None,
         };
 
         _leftAxis = new LinearAxis
         {
             Position = AxisPosition.Left,
             Key = "Left",
-            MajorGridlineStyle = LineStyle.Dot,
-            MajorGridlineColor = OxyColor.FromArgb(40, 0, 0, 0),
+            MajorGridlineStyle = LineStyle.None,
+            MinorGridlineStyle = LineStyle.None,
         };
 
         _rightAxis = new LinearAxis
         {
             Position = AxisPosition.Right,
             Key = "Right",
+            MajorGridlineStyle = LineStyle.None,
+            MinorGridlineStyle = LineStyle.None,
         };
 
         _model.Axes.Add(_timeAxis);
@@ -242,6 +244,7 @@ public partial class TrendChartView : UserControl
                 YAxisKey = item.RightAxis ? "Right" : "Left",
                 IsVisible = item.IsVisible,
                 TrackerFormatString = "{0}\n{2:HH:mm:ss.fff}\n{4:F2}",
+                Decimator = Decimator.Decimate,
             };
 
             _model.Series.Add(series);
@@ -305,7 +308,6 @@ public partial class TrendChartView : UserControl
                 visibleChannels++;
                 series.IsVisible = true;
 
-                // 增量模式: 从 Buffer 取新增的点追加到 series
                 int bufferCount = Vm.Buffer.Count(ch);
                 int existingCount = series.Points.Count;
 
@@ -315,7 +317,6 @@ public partial class TrendChartView : UserControl
                 int newCount = bufferCount - existingCount;
                 if (newCount <= 0)
                 {
-                    // Buffer 被清空或重置了，re-sync
                     if (existingCount > 0) series.Points.Clear();
                     existingCount = 0;
                     newCount = bufferCount;
@@ -327,25 +328,32 @@ public partial class TrendChartView : UserControl
                 EnsurePointBuffers(take);
                 int filled = Vm.Buffer.GetRecentSnapshotInto(ch, take, _snapBuf);
 
-                double sMin = item.StatText.Contains("max") ? double.MaxValue : double.MaxValue;
+                double sMin = double.MaxValue;
                 double sMax = double.MinValue;
 
+                var newPoints = new List<DataPoint>(filled);
                 for (int i = 0; i < filled; i++)
                 {
                     var dp = new DataPoint(DateTimeAxis.ToDouble(_snapBuf[i].Time), _snapBuf[i].Value);
-                    series.Points.Add(dp);
+                    newPoints.Add(dp);
                     renderedPoints++;
 
-                    if (series.Points.Count > maxPoints)
-                        series.Points.RemoveAt(0);
-
-                    if (updateStats || needAxisReset)
-                    {
-                        double v = _snapBuf[i].Value;
-                        if (v < sMin) sMin = v;
-                        if (v > sMax) sMax = v;
-                    }
+                    double v = _snapBuf[i].Value;
+                    if (v < sMin) sMin = v;
+                    if (v > sMax) sMax = v;
                 }
+
+                // 批量增删: 切掉超出的再 AddRange
+                int totalAfter = series.Points.Count + newPoints.Count;
+                if (totalAfter > maxPoints)
+                {
+                    int removeCount = totalAfter - maxPoints;
+                    if (removeCount >= series.Points.Count)
+                        series.Points.Clear();
+                    else
+                        ((List<DataPoint>)series.Points).RemoveRange(0, removeCount);
+                }
+                series.Points.AddRange(newPoints);
 
                 if (updateStats && filled > 0)
                     item.StatText = $"max {sMax:F2}  min {sMin:F2}";

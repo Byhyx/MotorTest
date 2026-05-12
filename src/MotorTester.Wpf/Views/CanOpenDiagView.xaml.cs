@@ -109,9 +109,12 @@ public partial class CanOpenDiagView : UserControl
     private void OnFilterConfigRequested()
     {
         if (RawFrameVm == null) return;
-        var vm = new FilterConfigViewModel(RawFrameVm.FilterRanges);
+        var vm = new FilterConfigViewModel(RawFrameVm.FilterRanges, RawFrameVm.FilterEnabled);
         var window = new FilterConfigWindow(vm) { Owner = System.Windows.Window.GetWindow(this) };
-        window.ShowDialog();
+        if (window.ShowDialog() == true)
+        {
+            RawFrameVm.FilterEnabled = vm.GetResultFilterEnabled();
+        }
     }
 
     private void OnFrameTrendRequested()

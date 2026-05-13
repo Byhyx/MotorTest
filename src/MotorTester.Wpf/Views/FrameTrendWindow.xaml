@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:oxy="http://oxyplot.org/wpf"
-        Title="帧数据曲线监控" Height="700" Width="1100" MinWidth="800" MinHeight="500"
+        Title="曲线监控" Height="700" Width="1100" MinWidth="800" MinHeight="500"
         Background="{StaticResource BgPage}">
     <Grid Margin="8">
         <Grid.RowDefinitions>
@@ -11,74 +11,62 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- 顶部操作栏 -->
+        <!-- 顶部菜单栏 -->
         <Border Grid.Row="0" Background="{StaticResource BgCard}"
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
-                CornerRadius="3" Padding="8,6" Margin="0,0,0,6">
-            <StackPanel Orientation="Horizontal">
-                <Button Content="通道设置" Command="{Binding OpenChannelConfigCommand}"
-                        Style="{StaticResource BtnSecondary}" Width="80" Margin="0,0,8,0"/>
+                CornerRadius="3" Padding="4,3" Margin="0,0,0,6">
+            <Menu Background="Transparent" Padding="2,0" MinHeight="30">
+                <MenuItem Header="监控" Padding="12,5">
+                    <MenuItem Header="开始" Command="{Binding StartCommand}"/>
+                    <MenuItem Header="停止" Command="{Binding StopCommand}"/>
+                    <Separator/>
+                    <MenuItem Header="清空" Command="{Binding ClearCommand}"/>
+                    <MenuItem Header="自适应" Command="{Binding AutoFitCommand}"/>
+                </MenuItem>
 
-                <Button Content="开始" Command="{Binding StartCommand}"
-                        Style="{StaticResource BtnSuccess}" Width="60" Margin="0,0,4,0"/>
-                <Button Content="停止" Command="{Binding StopCommand}"
-                        Style="{StaticResource BtnDanger}" Width="60" Margin="0,0,4,0"/>
-                <Button Content="清空" Command="{Binding ClearCommand}"
-                        Style="{StaticResource BtnGhost}" Width="60" Margin="0,0,12,0"/>
-                <Button Content="自适应" Command="{Binding AutoFitCommand}"
-                        Style="{StaticResource BtnSecondary}" Width="77" Margin="0,0,4,0"/>
-                <Button Content="数据保存为CSV" Click="ExportDecodedCsv_Click"
-                        Style="{StaticResource BtnSecondary}" Width="112" Margin="0,0,4,0"/>
-                <Button Content="导出曲线图" Click="ExportCurveImage_Click"
-                        Style="{StaticResource BtnSecondary}" Width="90" Margin="0,0,16,0"/>
+                <MenuItem Header="通道" Padding="12,5">
+                    <MenuItem Header="通道设置" Command="{Binding OpenChannelConfigCommand}"/>
+                </MenuItem>
 
-                <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource TextSecondary}"
-                           VerticalAlignment="Center"/>
-            </StackPanel>
+                <MenuItem Header="文件" Padding="12,5">
+                    <MenuItem Header="加载回放文件" Command="{Binding LoadReplayFileCommand}"/>
+                    <MenuItem Header="关闭回放文件" Command="{Binding CloseReplayFileCommand}"/>
+                    <Separator/>
+                    <MenuItem Header="保存数据为 CSV" Click="ExportDecodedCsv_Click"/>
+                    <MenuItem Header="导出曲线图" Click="ExportCurveImage_Click"/>
+                </MenuItem>
+
+                <MenuItem Header="选项" Padding="12,5">
+                    <MenuItem Header="CSV保存全部解码帧"
+                              IsCheckable="True"
+                              IsChecked="{Binding SaveAllDecodedFramesToCsv}"/>
+                    <MenuItem Header="抗尖峰自适应(P1~P99)"
+                              IsCheckable="True"
+                              IsChecked="{Binding RobustAutoFit}"/>
+                </MenuItem>
+            </Menu>
         </Border>
 
-        <!-- 参数 / 数据回放 -->
+        <!-- 参数 / 状态 -->
         <Border Grid.Row="1" Background="{StaticResource BgCard}"
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                 CornerRadius="3" Padding="8,6" Margin="0,0,0,6">
             <WrapPanel>
-                <TextBlock Text="数据回放" Style="{StaticResource FieldLabel}" FontWeight="Bold"
-                           VerticalAlignment="Center" Margin="0,0,8,0"/>
-
-                <Button Content="加载文件" Command="{Binding LoadReplayFileCommand}"
-                        Style="{StaticResource BtnSecondary}" Width="74" Padding="12,5" Margin="0,0,6,0"/>
-
-                <Button Content="{Binding ReplayPlayButtonText}" Command="{Binding ReplayPlayCommand}"
-                        Width="74" Padding="12,5" Margin="0,0,6,0"
-                        Style="{StaticResource BtnPrimary}"/>
-
-                <Button Content="停止" Command="{Binding ReplayStopCommand}"
-                        Style="{StaticResource BtnDanger}" Width="60" Padding="12,5" Margin="0,0,12,0"/>
-
-                <TextBlock Text="{Binding ReplayFileName}" Width="120" VerticalAlignment="Center"
+                <TextBlock Text="回放文件" Style="{StaticResource FieldLabel}" Width="60"
+                           VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding ReplayFileName}" Width="140" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
 
+                <TextBlock Text="回放状态" Style="{StaticResource FieldLabel}" Width="60"
+                           VerticalAlignment="Center"/>
                 <TextBlock Text="{Binding ReplayStatusText}" Foreground="{StaticResource TextSecondary}"
-                           VerticalAlignment="Center" Margin="0,0,16,0"/>
+                           Width="150" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" Margin="0,0,12,0"/>
 
-                <TextBlock Text="采样间隔" Style="{StaticResource FieldLabel}" Width="60"
+                <TextBlock Text="监控状态" Style="{StaticResource FieldLabel}" Width="60"
                            VerticalAlignment="Center"/>
-                <TextBox Text="{Binding SampleIntervalMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         Width="64" Padding="6,5" Margin="0,0,4,0"/>
-                <TextBlock Text="ms" Style="{StaticResource UnitSuffix}" Margin="0,0,10,0"/>
-
-                <TextBlock Text="最大点数" Style="{StaticResource FieldLabel}" Width="60"
+                <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource TextSecondary}"
                            VerticalAlignment="Center"/>
-                <TextBox Text="{Binding MaxPoints, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         Width="64" Padding="6,5" Margin="0,0,10,0"/>
-
-                <CheckBox Content="CSV保存全部解码帧"
-                          IsChecked="{Binding SaveAllDecodedFramesToCsv}"
-                          ToolTip="开启后，CSV保存所有匹配通道且字节范围合法的解码帧；关闭后仅保存曲线采样点。"
-                          VerticalAlignment="Center" Margin="0,0,10,0"/>
-
-                <CheckBox Content="抗尖峰自适应(P1~P99)"
-                          IsChecked="{Binding RobustAutoFit}" VerticalAlignment="Center"/>
             </WrapPanel>
         </Border>
 

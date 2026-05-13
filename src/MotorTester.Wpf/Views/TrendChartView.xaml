@@ -36,10 +36,6 @@
                 <Button Content="■ 停止记录" Command="{Binding StopRecordingCommand}"
                         Style="{StaticResource BtnDanger}"
                         Width="88" Margin="0,0,16,0"/>
-                <CheckBox IsChecked="{Binding SuppressSdoMonitorDuringRecording}"
-                          VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="屏蔽SDO监控"/>
-                </CheckBox>
                 <ToggleButton x:Name="AutoFitBtn" Content="自适应"
                               Style="{StaticResource TrendAutoFitToggleStyle}"
                               Width="64" Margin="0,0,6,0"

@@ -83,7 +83,7 @@
                             <Border Padding="6,4" Margin="2">
                                 <StackPanel>
                                     <TextBlock Text="电机转矩" Style="{StaticResource LabelText}"/>
-                                    <TextBlock Text="{Binding ActualTorque}" FontFamily="{StaticResource FontMono}"
+                                    <TextBlock Text="{Binding ActualTorque, StringFormat={}{0}%}" FontFamily="{StaticResource FontMono}"
                                                FontSize="16" FontWeight="Bold" Foreground="{StaticResource ValuePurple}"/>
                                 </StackPanel>
                             </Border>

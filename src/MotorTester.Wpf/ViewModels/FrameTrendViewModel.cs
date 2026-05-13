@@ -219,6 +219,25 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void ResetReplayState(string statusText)
+    {
+        IsReplayPlaying = false;
+        IsReplayPaused = false;
+        ReplayPlayButtonText = "▶ 播放";
+        ReplayCurrentFrame = 0;
+        ReplayStatusText = statusText;
+    }
+
+    [RelayCommand]
+    private void CloseReplayFile()
+    {
+        _replayPlayer.Stop();
+        HasReplayData = false;
+        ReplayFileName = string.Empty;
+        ReplayTotalFrames = 0;
+        ResetReplayState("未加载文件");
+    }
+
     [RelayCommand]
     private void ReplayPlay()
     {
@@ -253,11 +272,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     private void ReplayStop()
     {
         _replayPlayer.Stop();
-        IsReplayPlaying = false;
-        IsReplayPaused = false;
-        ReplayPlayButtonText = "▶ 播放";
-        ReplayCurrentFrame = 0;
-        ReplayStatusText = $"已停止 (0/{ReplayTotalFrames})";
+        ResetReplayState($"已停止 (0/{ReplayTotalFrames})");
     }
 
     private void OnReplayProgressChanged()
@@ -268,7 +283,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             if (_replayPlayer.IsPlaying && !_replayPlayer.IsPaused)
                 ReplayStatusText = $"回放中 ({_replayPlayer.CurrentIndex}/{_replayPlayer.TotalFrames})";
 
-            if (!_replayPlayer.IsPlaying)
+            if (!_replayPlayer.IsPlaying && _replayPlayer.TotalFrames > 0 && _replayPlayer.CurrentIndex >= _replayPlayer.TotalFrames)
             {
                 IsReplayPlaying = false;
                 IsReplayPaused = false;
@@ -281,6 +296,8 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Start()
     {
+        if (IsRunning) return;
+
         _canBus.FrameReceived -= OnFrameReceived;
         try
         {
@@ -347,6 +364,15 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             _flushTimer.Start();
             IsRunning = true;
             StatusText = "监控中";
+
+            if (HasReplayData)
+            {
+                _replayPlayer.Play();
+                IsReplayPlaying = true;
+                IsReplayPaused = false;
+                ReplayPlayButtonText = "⏸ 暂停";
+                ReplayStatusText = "回放中...";
+            }
         }
         catch { StatusText = "参数格式错误"; }
     }
@@ -357,6 +383,13 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         _canBus.FrameReceived -= OnFrameReceived;
         _flushTimer.Stop();
         FlushPendingPoints();
+
+        if (HasReplayData)
+        {
+            _replayPlayer.Stop();
+            ResetReplayState($"已停止 (0/{ReplayTotalFrames})");
+        }
+
         IsRunning = false;
         StatusText = "已停止";
     }

@@ -132,12 +132,15 @@
                                 IsEnabled="{Binding IsCapturing}"/>
                         <Button Content="清空" Command="{Binding ClearFramesCommand}"
                                 Style="{StaticResource BtnGhost}" Width="52" Margin="0,0,8,0"/>
-                        <Button Content="数据曲线监控" Command="{Binding OpenFrameTrendCommand}"
-                                Style="{StaticResource BtnPrimary}" Width="99" Margin="0,0,8,0" Click="Button_Click_1"/>
-                        <Button Content="滤波ID配置" Command="{Binding OpenFilterConfigCommand}" Style="{StaticResource BtnSecondary}" Width="90" Margin="0,0,12,0" Click="Button_Click"/>
+                        <Button Content="曲线监控" Command="{Binding OpenFrameTrendCommand}"
+                                Style="{StaticResource BtnPrimary}" Width="80" Margin="0,0,8,0" Click="Button_Click_1"/>
+                        <Button Content="滤波配置" Command="{Binding OpenFilterConfigCommand}" Style="{StaticResource BtnSecondary}" Width="80" Margin="0,0,12,0" Click="Button_Click"/>
                         <Button Content="批量发送" Command="{Binding OpenBatchSendCommand}" Style="{StaticResource BtnSecondary}" Width="80" Margin="0,0,12,0"/>
                         <CheckBox Content="保存" IsChecked="{Binding IsSavingToFile}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <CheckBox Content="自动滚动" IsChecked="{Binding AutoScroll}" VerticalAlignment="Center"/>
+                        <CheckBox Content="屏蔽SDO监控"
+                                  IsChecked="{Binding DataContext.SelectedWorkspace.TrendChart.SuppressSdoMonitorDuringRecording, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  VerticalAlignment="Center" Margin="8,0,0,0"/>
                     </StackPanel>
                 </Border>
 

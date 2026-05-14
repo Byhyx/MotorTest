@@ -830,7 +830,8 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     private string FormatChannelStat(int ch)
     {
         if (_chCount[ch] == 0) return "";
-        return $"min:{_chMin[ch]:F2}  max:{_chMax[ch]:F2}  avg:{_chSum[ch] / _chCount[ch]:F2}";
+        string axis = _configs[ch].UseRightAxis ? "右" : "左";
+        return $"CH{ch + 1}({axis}) min:{_chMin[ch]:F2}  max:{_chMax[ch]:F2}  avg:{_chSum[ch] / _chCount[ch]:F2}";
     }
 
     private void SetChannelStat(int index, string text)

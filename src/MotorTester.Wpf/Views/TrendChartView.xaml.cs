@@ -356,7 +356,11 @@ public partial class TrendChartView : UserControl
                 series.Points.AddRange(newPoints);
 
                 if (updateStats && filled > 0)
-                    item.StatText = $"max {sMax:F2}  min {sMin:F2}";
+                {
+                    int chNum = Array.IndexOf(Enum.GetValues<TrendChannel>(), ch) + 1;
+                    string axis = item.RightAxis ? "右" : "左";
+                    item.StatText = $"CH{chNum}({axis}) max {sMax:F2}  min {sMin:F2}";
+                }
 
                 if (needAxisReset && filled > 0)
                 {

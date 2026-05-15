@@ -7,6 +7,13 @@ using System.Windows;
 
 namespace MotorTester.Wpf;
 
+public enum ViewType
+{
+    NodeControl,
+    NodeWorkspace,
+    MultiNodeLinkage
+}
+
 public partial class NodeSelectOption : ObservableObject
 {
     public byte NodeId { get; }
@@ -46,6 +53,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isCheckStationEnabled;
     [ObservableProperty] private NodeSelectOption? _selectedNodeOption;
     [ObservableProperty] private NodeWorkspaceViewModel? _selectedWorkspace;
+    [ObservableProperty] private ViewType _currentView = ViewType.NodeControl;
 
     public string CheckStationButtonText => IsCheckStationEnabled ? "取消检查" : "检查站号";
 
@@ -230,5 +238,11 @@ public partial class MainViewModel : ObservableObject
 
         if (SelectedWorkspace is null || !SelectedWorkspace.IsOnline)
             SelectNodeInternal(nodeId);
+    }
+
+    [RelayCommand]
+    private void SwitchView(ViewType viewType)
+    {
+        CurrentView = viewType;
     }
 }

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Models;
@@ -34,17 +35,15 @@ public sealed class CanBaudRateDetectionService
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<CanBaudRateDetectionResult>> DetectAsync(
+    public async IAsyncEnumerable<CanBaudRateDetectionResult> DetectAsync(
         uint deviceIndex,
         uint channel,
         int listenWindowMs,
         bool enableActiveProbe,
-        CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         if (listenWindowMs < 200 || listenWindowMs > 10000)
             throw new ArgumentOutOfRangeException(nameof(listenWindowMs), "侦测时长范围为 200~10000ms。");
-
-        var results = new List<CanBaudRateDetectionResult>(CandidateBaudRates.Length);
 
         foreach (var baudRate in CandidateBaudRates)
         {
@@ -68,14 +67,15 @@ public sealed class CanBaudRateDetectionService
                     Interlocked.Increment(ref probeResponseFrames);
             }
 
+            CanBaudRateDetectionResult? detectionResult = null;
+
             try
             {
                 await _canBus.OpenAsync(new CanBusConfig
                 {
                     DeviceIndex = deviceIndex,
                     Channel = channel,
-                    BaudRate = baudRate,
-                    ListenOnly = true // 侦听时使用只读模式，不参与总线通信
+                    BaudRate = baudRate
                 });
 
                 _canBus.FrameReceived += OnFrameReceived;
@@ -97,15 +97,15 @@ public sealed class CanBaudRateDetectionService
                 }
 
                 var score = CalculateScore(totalFrames, heartbeatFrames, canOpenFrames, probeResponseFrames);
-                results.Add(new CanBaudRateDetectionResult(
+                detectionResult = new CanBaudRateDetectionResult(
                     baudRate,
                     totalFrames,
                     heartbeatFrames,
                     canOpenFrames,
                     probeResponseFrames,
                     score,
-                    true,
-                    "OK"));
+                    score > 0,
+                    score > 0 ? "OK" : "NG");
             }
             catch (OperationCanceledException)
             {
@@ -114,7 +114,7 @@ public sealed class CanBaudRateDetectionService
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "CAN波特率侦测失败: BaudRate={BaudRate}", baudRate);
-                results.Add(new CanBaudRateDetectionResult(
+                detectionResult = new CanBaudRateDetectionResult(
                     baudRate,
                     totalFrames,
                     heartbeatFrames,
@@ -122,16 +122,17 @@ public sealed class CanBaudRateDetectionService
                     probeResponseFrames,
                     0,
                     false,
-                    ex.Message));
+                    ex.Message);
             }
             finally
             {
                 _canBus.FrameReceived -= OnFrameReceived;
                 _canBus.Close();
             }
-        }
 
-        return results;
+            if (detectionResult is not null)
+                yield return detectionResult;
+        }
     }
 
     private async Task RunActiveProbeAsync(CancellationToken cancellationToken)

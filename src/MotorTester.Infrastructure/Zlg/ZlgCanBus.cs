@@ -75,9 +75,24 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         _logger.LogInformation("姝ｅ湪鎵撳紑CAN璁惧 DevIndex={DevIndex} Channel={Channel} BaudRate={BaudRate}",
             _devIndex, _channel, config.BaudRate);
 
-        if (ZlgNative.VCI_OpenDevice(DeviceType, _devIndex, 0) != 1)
+        var deviceOpened = false;
+        for (int retry = 0; retry < 3; retry++)
         {
-            _logger.LogError("VCI_OpenDevice 澶辫触 DevIndex={DevIndex}", _devIndex);
+            if (ZlgNative.VCI_OpenDevice(DeviceType, _devIndex, 0) == 1)
+            {
+                deviceOpened = true;
+                break;
+            }
+            if (retry < 2)
+            {
+                _logger.LogWarning("VCI_OpenDevice 失败，200ms后重试 ({Retry}/3)", retry + 1);
+                Thread.Sleep(200);
+            }
+        }
+
+        if (!deviceOpened)
+        {
+            _logger.LogError("VCI_OpenDevice 失败（重试3次） DevIndex={DevIndex}", _devIndex);
             throw new InvalidOperationException("VCI_OpenDevice failed.");
         }
 
@@ -109,10 +124,27 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
 
         ZlgNative.VCI_ClearBuffer(DeviceType, _devIndex, _channel);
 
-        if (ZlgNative.VCI_StartCAN(DeviceType, _devIndex, _channel) != 1)
+        Thread.Sleep(50); // 等待 InitCAN 生效，避免 StartCAN 立即失败
+
+        var canStarted = false;
+        for (int retry = 0; retry < 3; retry++)
+        {
+            if (ZlgNative.VCI_StartCAN(DeviceType, _devIndex, _channel) == 1)
+            {
+                canStarted = true;
+                break;
+            }
+            if (retry < 2)
+            {
+                _logger.LogWarning("VCI_StartCAN 失败，200ms后重试 ({Retry}/3)", retry + 1);
+                Thread.Sleep(200);
+            }
+        }
+
+        if (!canStarted)
         {
             ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
-            _logger.LogError("VCI_StartCAN 澶辫触 DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
+            _logger.LogError("VCI_StartCAN 失败（重试3次） DevIndex={DevIndex} Channel={Channel}", _devIndex, _channel);
             throw new InvalidOperationException("VCI_StartCAN failed.");
         }
 
@@ -164,6 +196,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         WaitLoopStop(sendTask, nameof(SendLoopAsync));
         cts?.Dispose();
         ZlgNative.VCI_CloseDevice(DeviceType, _devIndex);
+        Thread.Sleep(100); // 等待驱动完全释放设备，否则立即 OpenDevice 可能失败
         FireStatusChanged(CanBusStatus.Disconnected);
     }
 

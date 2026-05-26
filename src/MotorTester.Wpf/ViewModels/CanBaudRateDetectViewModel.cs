@@ -91,17 +91,21 @@ public partial class CanBaudRateDetectViewModel : ObservableObject, IDisposable
                 ? "侦测中（将临时断开并在结束后恢复原连接）..."
                 : "侦测中...";
 
-            var detectResults = await _detectionService.DetectAsync(
+            var allResults = new List<CanBaudRateDetectionResult>(4);
+
+            await foreach (var item in _detectionService.DetectAsync(
                 DeviceIndex,
                 Channel,
                 ListenWindowMs,
                 EnableActiveProbe,
-                _detectCts.Token);
-
-            foreach (var item in detectResults)
+                _detectCts.Token))
+            {
+                allResults.Add(item);
                 Results.Add(item);
+                StatusText = $"侦测中... ({allResults.Count}/4) {item.BaudRate}: {item.Message}";
+            }
 
-            var best = detectResults
+            var best = allResults
                 .Where(x => x.IsSuccessful)
                 .OrderByDescending(x => x.Score)
                 .ThenByDescending(x => x.HeartbeatFrames)
@@ -116,7 +120,7 @@ public partial class CanBaudRateDetectViewModel : ObservableObject, IDisposable
             }
             else
             {
-                SelectedResult = detectResults.FirstOrDefault(x => x.IsSuccessful) ?? detectResults.FirstOrDefault();
+                SelectedResult = allResults.FirstOrDefault(x => x.IsSuccessful) ?? allResults.FirstOrDefault();
                 StatusText = "侦测完成，未检测到有效流量，可尝试开启主动探测后重试。";
             }
         }

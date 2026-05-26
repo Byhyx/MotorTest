@@ -95,8 +95,10 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
             Filter   = 1,
             Timing0  = timing.T0,
             Timing1  = timing.T1,
-            Mode     = 0
+            Mode     = (byte)(config.ListenOnly ? 1 : 0)
         };
+
+        _logger.LogInformation("CAN初始化 Mode={Mode} (0=正常, 1=只听)", initCfg.Mode);
 
         if (ZlgNative.VCI_InitCAN(DeviceType, _devIndex, _channel, ref initCfg) != 1)
         {

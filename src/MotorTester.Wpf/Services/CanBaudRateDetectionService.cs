@@ -74,7 +74,8 @@ public sealed class CanBaudRateDetectionService
                 {
                     DeviceIndex = deviceIndex,
                     Channel = channel,
-                    BaudRate = baudRate
+                    BaudRate = baudRate,
+                    ListenOnly = true // 侦听时使用只读模式，不参与总线通信
                 });
 
                 _canBus.FrameReceived += OnFrameReceived;

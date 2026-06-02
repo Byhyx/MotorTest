@@ -38,7 +38,7 @@ if exist "%NUGET_CONFIG%" (
 if errorlevel 1 goto :fail
 
 echo [4/7] Publish single-file executable...
-dotnet publish src/MotorTester.Wpf -c Release -r %RUNTIME% --self-contained -p:PublishSingleFile=true -o "%OUTPUT_DIR%" --no-restore
+dotnet publish src/MotorTester.Wpf/MotorTester.Wpf.csproj -c Release -r %RUNTIME% --self-contained -p:PublishSingleFile=true -o "%OUTPUT_DIR%" --no-restore
 if errorlevel 1 goto :fail
 
 echo [5/7] Copy runtime config files...

@@ -57,6 +57,16 @@
                 <TextBlock Text="{Binding ReplayFileName}" Width="140" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
 
+                <TextBlock Text="回放速度" Style="{StaticResource FieldLabel}" Width="60"
+                           VerticalAlignment="Center"/>
+                <ComboBox SelectedValue="{Binding ReplaySpeed}" SelectedValuePath="Tag" Width="70" Margin="0,0,12,0"
+                          VerticalAlignment="Center">
+                    <ComboBoxItem Content="1x" Tag="1.0" IsSelected="True"/>
+                    <ComboBoxItem Content="2x" Tag="2.0"/>
+                    <ComboBoxItem Content="5x" Tag="5.0"/>
+                    <ComboBoxItem Content="10x" Tag="10.0"/>
+                </ComboBox>
+
                 <TextBlock Text="回放状态" Style="{StaticResource FieldLabel}" Width="60"
                            VerticalAlignment="Center"/>
                 <TextBlock Text="{Binding ReplayStatusText}" Foreground="{StaticResource TextSecondary}"

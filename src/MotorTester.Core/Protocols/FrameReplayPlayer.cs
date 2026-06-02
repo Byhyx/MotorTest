@@ -9,12 +9,18 @@ public class FrameReplayPlayer
     private CancellationTokenSource? _cts;
     private List<FrameReplayEntry> _entries = [];
     private int _currentIndex;
+    private double _speedMultiplier = 1.0;
 
     public bool IsPlaying { get; private set; }
     public bool IsPaused { get; private set; }
     public int TotalFrames => _entries.Count;
     public int CurrentIndex => _currentIndex;
     public string? FileName { get; private set; }
+    public double SpeedMultiplier
+    {
+        get => _speedMultiplier;
+        set => _speedMultiplier = Math.Clamp(value, 0.1, 100.0);
+    }
 
     public event Action? ProgressChanged;
 
@@ -139,15 +145,12 @@ public class FrameReplayPlayer
                 ct.ThrowIfCancellationRequested();
 
                 var entry = _entries[i];
-                var targetOffsetMs = entry.OffsetMs - baseOffsetMs;
+                var targetOffsetMs = (entry.OffsetMs - baseOffsetMs) / _speedMultiplier;
                 var elapsed = sw.Elapsed.TotalMilliseconds;
-                var delay = targetOffsetMs - elapsed;
+                var delay = Math.Max(1, targetOffsetMs - elapsed);
 
-                if (delay > 0)
-                {
-                    try { await Task.Delay((int)delay, ct); }
-                    catch (OperationCanceledException) { return; }
-                }
+                try { await Task.Delay((int)delay, ct); }
+                catch (OperationCanceledException) { return; }
 
                 ct.ThrowIfCancellationRequested();
 

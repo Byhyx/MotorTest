@@ -51,6 +51,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isSigned1 = true;
     [ObservableProperty] private string _scale1 = "1";
     [ObservableProperty] private string _offset1 = "0";
+    [ObservableProperty] private string _alias1 = "";
     [ObservableProperty] private bool _enable2;
     [ObservableProperty] private string _cobId2 = "181";
     [ObservableProperty] private string _startByte2 = "0";
@@ -59,6 +60,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isSigned2 = true;
     [ObservableProperty] private string _scale2 = "1";
     [ObservableProperty] private string _offset2 = "0";
+    [ObservableProperty] private string _alias2 = "";
     [ObservableProperty] private bool _enable3;
     [ObservableProperty] private string _cobId3 = "182";
     [ObservableProperty] private string _startByte3 = "0";
@@ -67,6 +69,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isSigned3 = true;
     [ObservableProperty] private string _scale3 = "1";
     [ObservableProperty] private string _offset3 = "0";
+    [ObservableProperty] private string _alias3 = "";
     [ObservableProperty] private bool _enable4;
     [ObservableProperty] private string _cobId4 = "183";
     [ObservableProperty] private string _startByte4 = "0";
@@ -75,6 +78,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isSigned4 = true;
     [ObservableProperty] private string _scale4 = "1";
     [ObservableProperty] private string _offset4 = "0";
+    [ObservableProperty] private string _alias4 = "";
     [ObservableProperty] private int _sampleIntervalMs = 100;
     [ObservableProperty] private int _maxPoints = 5000;
     [ObservableProperty] private bool _saveAllDecodedFramesToCsv = true;
@@ -109,8 +113,14 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _replayTotalFrames;
     [ObservableProperty] private int _replayCurrentFrame;
     [ObservableProperty] private string _replayPlayButtonText = "▶ 播放";
+    [ObservableProperty] private double _replaySpeed = 1.0;
 
     public PlotModel PlotModel { get; }
+
+    partial void OnReplaySpeedChanged(double value)
+    {
+        _replayPlayer.SpeedMultiplier = value;
+    }
 
     private class ChannelConfig
     {
@@ -122,6 +132,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         public bool IsSigned;
         public double Scale = 1.0;
         public double Offset;
+        public string Alias = "";
     }
 
     private readonly record struct PendingPoint(
@@ -303,10 +314,10 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         {
             var inputs = new[]
             {
-                (Enable1, CobId1, StartByte1, EndByte1, UseRightAxis1, IsSigned1, Scale1, Offset1),
-                (Enable2, CobId2, StartByte2, EndByte2, UseRightAxis2, IsSigned2, Scale2, Offset2),
-                (Enable3, CobId3, StartByte3, EndByte3, UseRightAxis3, IsSigned3, Scale3, Offset3),
-                (Enable4, CobId4, StartByte4, EndByte4, UseRightAxis4, IsSigned4, Scale4, Offset4)
+                (Enable1, CobId1, StartByte1, EndByte1, UseRightAxis1, IsSigned1, Scale1, Offset1, Alias1),
+                (Enable2, CobId2, StartByte2, EndByte2, UseRightAxis2, IsSigned2, Scale2, Offset2, Alias2),
+                (Enable3, CobId3, StartByte3, EndByte3, UseRightAxis3, IsSigned3, Scale3, Offset3, Alias3),
+                (Enable4, CobId4, StartByte4, EndByte4, UseRightAxis4, IsSigned4, Scale4, Offset4, Alias4)
             };
 
             for (int i = 0; i < 4; i++)
@@ -345,6 +356,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
                 _configs[i].IsSigned = inputs[i].Item6;
                 _configs[i].Scale = scale;
                 _configs[i].Offset = offset;
+                _configs[i].Alias = inputs[i].Item9?.Trim() ?? "";
                 _configs[i].Enabled = true;
 
                 _series[i].YAxisKey = _configs[i].UseRightAxis ? RightAxisKey : LeftAxisKey;
@@ -516,7 +528,8 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
 
         try
         {
-            ExportPlotModelToPng(PlotModel, filePath);
+            var exportModel = ClonePlotModelWithStats(PlotModel);
+            ExportPlotModelToPng(exportModel, filePath);
             StatusText = $"已导出当前曲线图到 {Path.GetFileName(filePath)}";
         }
         catch (Exception ex)
@@ -575,6 +588,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         }
 
         ApplyExportAxisRanges(model, samples);
+        AddStatisticsAnnotation(model, samples);
         return model;
     }
 
@@ -610,6 +624,47 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
 
         ApplyAxisRange(leftAxis, samples.Where(s => !s.UseRightAxis).Select(s => s.Value).ToList());
         ApplyAxisRange(rightAxis, samples.Where(s => s.UseRightAxis).Select(s => s.Value).ToList());
+    }
+
+    private void AddStatisticsAnnotation(PlotModel model, IReadOnlyList<TrendSample> samples)
+    {
+        var statsLines = new List<string>();
+
+        for (int ch = 0; ch < 4; ch++)
+        {
+            var chSamples = samples.Where(s => s.ChannelIndex == ch).ToList();
+            if (chSamples.Count == 0) continue;
+
+            var values = chSamples.Select(s => s.Value).ToList();
+            var min = values.Min();
+            var max = values.Max();
+            var avg = values.Average();
+            var axis = chSamples[0].UseRightAxis ? "右" : "左";
+            var name = string.IsNullOrWhiteSpace(_configs[ch].Alias) ? $"CH{ch + 1}" : _configs[ch].Alias;
+            statsLines.Add($"{name}({axis}) min:{min:F2}  max:{max:F2}  avg:{avg:F2}");
+        }
+
+        if (statsLines.Count > 0)
+        {
+            model.Subtitle = string.Join(" | ", statsLines);
+        }
+    }
+
+    private PlotModel ClonePlotModelWithStats(PlotModel source)
+    {
+        var statsLines = new List<string>();
+        for (int ch = 0; ch < 4; ch++)
+        {
+            if (_chCount[ch] == 0) continue;
+            var axis = _configs[ch].UseRightAxis ? "右" : "左";
+            var name = string.IsNullOrWhiteSpace(_configs[ch].Alias) ? $"CH{ch + 1}" : _configs[ch].Alias;
+            statsLines.Add($"{name}({axis}) min:{_chMin[ch]:F2}  max:{_chMax[ch]:F2}  avg:{_chSum[ch] / _chCount[ch]:F2}");
+        }
+
+        source.Title = "帧数据曲线监控";
+        source.Subtitle = statsLines.Count > 0 ? string.Join(" | ", statsLines) : null;
+
+        return source;
     }
 
     private static void ExportPlotModelToPng(PlotModel model, string filePath)
@@ -831,7 +886,8 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     {
         if (_chCount[ch] == 0) return "";
         string axis = _configs[ch].UseRightAxis ? "右" : "左";
-        return $"CH{ch + 1}({axis}) min:{_chMin[ch]:F2}  max:{_chMax[ch]:F2}  avg:{_chSum[ch] / _chCount[ch]:F2}";
+        string name = string.IsNullOrWhiteSpace(_configs[ch].Alias) ? $"CH{ch + 1}" : _configs[ch].Alias;
+        return $"{name}({axis}) min:{_chMin[ch]:F2}  max:{_chMax[ch]:F2}  avg:{_chSum[ch] / _chCount[ch]:F2}";
     }
 
     private void SetChannelStat(int index, string text)

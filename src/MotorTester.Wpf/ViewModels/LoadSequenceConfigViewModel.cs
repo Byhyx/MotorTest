@@ -20,8 +20,8 @@ public partial class LoadSequenceStepEditorItem : ObservableObject
 
     [ObservableProperty] private string _velocityRpmText = "";
     [ObservableProperty] private VelocityMotionMode? _velocityMotionMode;
-    [ObservableProperty] private string _velocityForwardMsText = "";
-    [ObservableProperty] private string _velocityReverseMsText = "";
+    [ObservableProperty] private string _velocityForwardSecondsText = "";
+    [ObservableProperty] private string _velocityReverseSecondsText = "";
     [ObservableProperty] private string _velocityStopMsText = "";
     [ObservableProperty] private string _velocityAccelMsText = "";
     [ObservableProperty] private string _velocityDecelMsText = "";
@@ -55,8 +55,8 @@ public partial class LoadSequenceStepEditorItem : ObservableObject
             Description = step.Description,
             VelocityRpmText = FormatNullableInt(step.VelocityRpm),
             VelocityMotionMode = step.VelocityMotionMode,
-            VelocityForwardMsText = FormatNullableInt(step.VelocityForwardMs),
-            VelocityReverseMsText = FormatNullableInt(step.VelocityReverseMs),
+            VelocityForwardSecondsText = FormatNullableDouble(step.VelocityForwardSeconds),
+            VelocityReverseSecondsText = FormatNullableDouble(step.VelocityReverseSeconds),
             VelocityStopMsText = FormatNullableInt(step.VelocityStopMs),
             VelocityAccelMsText = FormatNullableInt(step.VelocityAccelMs),
             VelocityDecelMsText = FormatNullableInt(step.VelocityDecelMs),
@@ -84,8 +84,8 @@ public partial class LoadSequenceStepEditorItem : ObservableObject
             Description = Description,
             VelocityRpmText = VelocityRpmText,
             VelocityMotionMode = VelocityMotionMode,
-            VelocityForwardMsText = VelocityForwardMsText,
-            VelocityReverseMsText = VelocityReverseMsText,
+            VelocityForwardSecondsText = VelocityForwardSecondsText,
+            VelocityReverseSecondsText = VelocityReverseSecondsText,
             VelocityStopMsText = VelocityStopMsText,
             VelocityAccelMsText = VelocityAccelMsText,
             VelocityDecelMsText = VelocityDecelMsText,
@@ -292,8 +292,8 @@ public partial class LoadSequenceConfigViewModel : ObservableObject
             Description = editor.Description.Trim(),
             VelocityRpm = ParseNullableInt(editor.VelocityRpmText, stepIndex, "VelocityRpm"),
             VelocityMotionMode = editor.VelocityMotionMode,
-            VelocityForwardMs = ParseNullableNonNegativeInt(editor.VelocityForwardMsText, stepIndex, "VelocityForwardMs"),
-            VelocityReverseMs = ParseNullableNonNegativeInt(editor.VelocityReverseMsText, stepIndex, "VelocityReverseMs"),
+            VelocityForwardSeconds = ParseNullableNonNegativeDouble(editor.VelocityForwardSecondsText, stepIndex, "VelocityForwardSeconds"),
+            VelocityReverseSeconds = ParseNullableNonNegativeDouble(editor.VelocityReverseSecondsText, stepIndex, "VelocityReverseSeconds"),
             VelocityStopMs = ParseNullableNonNegativeInt(editor.VelocityStopMsText, stepIndex, "VelocityStopMs"),
             VelocityAccelMs = ParseNullableNonNegativeInt(editor.VelocityAccelMsText, stepIndex, "VelocityAccelMs"),
             VelocityDecelMs = ParseNullableNonNegativeInt(editor.VelocityDecelMsText, stepIndex, "VelocityDecelMs"),
@@ -326,8 +326,8 @@ public partial class LoadSequenceConfigViewModel : ObservableObject
             DurationHours = 0.1,
             VelocityMotionMode = VelocityMotionMode.Bidirectional,
             VelocityRpmText = "100",
-            VelocityForwardMsText = "1000",
-            VelocityReverseMsText = "1000",
+            VelocityForwardSecondsText = "1.0",
+            VelocityReverseSecondsText = "1.0",
             VelocityStopMsText = "300",
             VelocityAccelMsText = "200",
             VelocityDecelMsText = "200",
@@ -372,6 +372,25 @@ public partial class LoadSequenceConfigViewModel : ObservableObject
     private static int? ParseNullableNonNegativeInt(string text, int stepIndex, string fieldName)
     {
         var value = ParseNullableInt(text, stepIndex, fieldName);
+        if (value.HasValue && value.Value < 0)
+            throw new FormatException($"步骤 {stepIndex}：{fieldName} 不能为负数（{text}）。");
+        return value;
+    }
+
+    private static double? ParseNullableDouble(string text, int stepIndex, string fieldName)
+    {
+        var input = text.Trim();
+        if (string.IsNullOrWhiteSpace(input))
+            return null;
+
+        if (double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            return value;
+        throw new FormatException($"步骤 {stepIndex}：{fieldName} 不是有效数字（{text}）。");
+    }
+
+    private static double? ParseNullableNonNegativeDouble(string text, int stepIndex, string fieldName)
+    {
+        var value = ParseNullableDouble(text, stepIndex, fieldName);
         if (value.HasValue && value.Value < 0)
             throw new FormatException($"步骤 {stepIndex}：{fieldName} 不能为负数（{text}）。");
         return value;

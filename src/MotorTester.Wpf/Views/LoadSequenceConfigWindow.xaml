@@ -196,12 +196,12 @@
                                 </ComboBox>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="正转时间" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SelectedStep.VelocityForwardMsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
-                                <TextBlock Grid.Row="2" Grid.Column="2" Text="ms" Style="{StaticResource UnitSuffix}" Margin="6,4,0,4"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SelectedStep.VelocityForwardSecondsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
+                                <TextBlock Grid.Row="2" Grid.Column="2" Text="s" Style="{StaticResource UnitSuffix}" Margin="6,4,0,4"/>
 
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="反转时间" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding SelectedStep.VelocityReverseMsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
-                                <TextBlock Grid.Row="3" Grid.Column="2" Text="ms" Style="{StaticResource UnitSuffix}" Margin="6,4,0,4"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding SelectedStep.VelocityReverseSecondsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
+                                <TextBlock Grid.Row="3" Grid.Column="2" Text="s" Style="{StaticResource UnitSuffix}" Margin="6,4,0,4"/>
 
                                 <TextBlock Grid.Row="4" Grid.Column="0" Text="停顿时间" Style="{StaticResource FieldLabel}" Margin="0,4"/>
                                 <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding SelectedStep.VelocityStopMsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>

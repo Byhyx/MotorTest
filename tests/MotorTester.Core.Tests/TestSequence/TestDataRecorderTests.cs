@@ -224,6 +224,41 @@ public class TestDataRecorderTests
         }
     }
 
+    [Fact]
+    public void Open_ShouldContinueRecordIndexAndElapsedTime_WhenAppending()
+    {
+        var path = Path.GetTempFileName();
+
+        try
+        {
+            using (var recorder = new TestDataRecorder())
+            {
+                recorder.Open(path, recordFields: ["ActualVelocity"]);
+                recorder.Record(1, "Velocity", MotorRealtimeData.Empty, elapsedTimeS: 1.0);
+            }
+
+            using (var recorder = new TestDataRecorder())
+            {
+                recorder.Open(path, recordFields: ["ActualVelocity"]);
+                recorder.Record(2, "Velocity", MotorRealtimeData.Empty, elapsedTimeS: 2.5);
+            }
+
+            var lines = File.ReadAllLines(path, Encoding.UTF8);
+            Assert.Equal(3, lines.Length);
+
+            var first = ParseCsvLine(lines[1]);
+            var second = ParseCsvLine(lines[2]);
+            Assert.Equal("1", first[0]);
+            Assert.Equal("1.0", first[2]);
+            Assert.Equal("2", second[0]);
+            Assert.Equal("3.5", second[2]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static List<string> ParseCsvLine(string line)
     {
         var fields = new List<string>();

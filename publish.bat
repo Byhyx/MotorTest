@@ -44,8 +44,6 @@ if errorlevel 1 goto :fail
 echo [5/7] Copy runtime config files...
 call :copy_required "%APP_ASSET_DIR%\appsettings.yaml" "%OUTPUT_DIR%\appsettings.yaml"
 if errorlevel 1 goto :fail
-call :copy_required "%APP_ASSET_DIR%\tpdo-mapping.json" "%OUTPUT_DIR%\tpdo-mapping.json"
-if errorlevel 1 goto :fail
 call :copy_required "%APP_ASSET_DIR%\parameters.csv" "%OUTPUT_DIR%\parameters.csv"
 if errorlevel 1 goto :fail
 call :copy_required "%APP_ASSET_DIR%\pdo_mappable_objects.csv" "%OUTPUT_DIR%\pdo_mappable_objects.csv"

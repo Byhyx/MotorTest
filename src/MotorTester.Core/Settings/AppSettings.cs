@@ -25,7 +25,7 @@ public class ProtocolSettings
     public byte DefaultNodeId { get; set; } = 1;
     public string DefaultSdoIndex { get; set; } = "1000";
     public string DefaultSdoSub { get; set; } = "00";
-    public bool AutoConfigureTpdo { get; set; } = true;
+    public bool AutoConfigureTpdo { get; set; } = false;
 }
 
 public class SdoTelemetrySettings
@@ -70,8 +70,8 @@ public class TestSequenceSettings
 
     // 速度模式参数
     public int VelocityRpm { get; set; } = 100;
-    public int ForwardMs { get; set; } = 2000;
-    public int ReverseMs { get; set; } = 2000;
+    public double ForwardSeconds { get; set; } = 2.0;
+    public double ReverseSeconds { get; set; } = 2.0;
     public int VelStopMs { get; set; } = 500;
     public VelocityMotionMode VelocityMotionMode { get; set; } = VelocityMotionMode.Bidirectional;
     public int VelocityAccelMs { get; set; } = 200;
@@ -103,8 +103,8 @@ public class TestSequenceSettings
     public double VoltageMaxThreshold { get; set; } = 60.0;
 
     // 采集参数
-    public int CollectionTimeS { get; set; } = 60;
-    public string RecordDirectory { get; set; } = "TestLogs";
+    public int CollectionTimeS { get; set; } = 1;
+    public string RecordFilePath { get; set; } = "";
     public List<string> RecordFields { get; set; } = [];
     public List<string> PowerCycleRecordFields { get; set; } = [];
     public int PowerRecoverRetryCount { get; set; } = 3;
@@ -193,5 +193,6 @@ public class AppSettings
     public MotorControlSettings MotorControl { get; set; } = new();
     public MultiNodeLinkageConfig MultiNodeLinkage { get; set; } = new();
     public ProtocolTimings ProtocolTimings { get; set; } = new();
+    public TpdoMappingConfig TpdoMapping { get; set; } = new();
 }
 

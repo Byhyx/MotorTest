@@ -122,6 +122,10 @@ public class MultiNodeCoordinatorTests
         public Task<bool> HomingSetCurrentAsync(CancellationToken ct = default) => Task.FromResult(true);
         public Task<bool> SetHomingParam2034Async(int value, CancellationToken ct = default) => Task.FromResult(true);
         public Task<string> ReadFirmwareVersionAsync(CancellationToken ct = default) => Task.FromResult("test");
+        public Task<int?> ReadVelocityAccelAsync(CancellationToken ct = default) => Task.FromResult<int?>(null);
+        public Task<int?> ReadVelocityDecelAsync(CancellationToken ct = default) => Task.FromResult<int?>(null);
+        public Task<int?> ReadProfileAccelAsync(CancellationToken ct = default) => Task.FromResult<int?>(null);
+        public Task<int?> ReadProfileDecelAsync(CancellationToken ct = default) => Task.FromResult<int?>(null);
     }
 }
 

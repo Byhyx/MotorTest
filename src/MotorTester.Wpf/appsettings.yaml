@@ -3,63 +3,132 @@
 # 说明：修改后建议重启程序生效
 # ============================================
 
-# ----------------------------
+# ============================================
 # 连接配置
-# 参数说明：
-# DeviceIndex：CAN 设备索引号
-# Channel：CAN 通道号
-# BaudRate：CAN 波特率枚举值
-# ModbusPortName：Modbus 串口名称
-# ModbusBaudRate：Modbus 串口波特率
-# ----------------------------
+# ============================================
 Connection:
+  # CAN 设备索引号（0=第一个设备）
   DeviceIndex: 0
+  # CAN 通道号（0/1）
   Channel: 0
+  # CAN 波特率枚举值（Baud1M / Baud800K / Baud500K / Baud250K / Baud125K / Baud100K / Baud50K / Baud20K / Baud10K）
   BaudRate: Baud500K
+  # Modbus RTU 串口名称
   ModbusPortName: COM2
+  # Modbus RTU 串口波特率
   ModbusBaudRate: 9600
 
-# ----------------------------
+# ============================================
 # CANopen 协议配置
-# 参数说明：
-# SdoTimeoutMs：SDO 请求超时时间（毫秒）
-# SdoMaxConcurrentTransactions：SDO 最大并发事务数
-# SdoInterFrameGapMs：SDO 帧间最小间隔（毫秒）
-# SdoSameNodeGapMs：同节点 SDO 请求间隔（毫秒）
-# SdoWriteBurstBeforeRead：SDO 写优先突发次数
-# WatchdogTimeoutMs：看门狗超时时间（毫秒）
-# WatchdogMasterId：主站 ID（十六进制）
-# DefaultNodeId：默认节点 ID
-# DefaultSdoIndex：默认 SDO 索引
-# DefaultSdoSub：默认 SDO 子索引
-# AutoConfigureTpdo：是否自动配置 TPDO
-# ----------------------------
+# ============================================
 Protocol:
+  # SDO 请求超时时间（毫秒）
   SdoTimeoutMs: 5000
+  # SDO 最大并发事务数
   SdoMaxConcurrentTransactions: 2
+  # SDO 帧间最小间隔（毫秒）
   SdoInterFrameGapMs: 1
+  # 同节点 SDO 请求最小间隔（毫秒）
   SdoSameNodeGapMs: 10
+  # SDO 写优先突发次数（连续写 N 次后才允许读请求插入）
   SdoWriteBurstBeforeRead: 5
+  # 看门狗超时时间（毫秒）
   WatchdogTimeoutMs: 1000
+  # 主站 ID（0x7F=127 为默认主站）
   WatchdogMasterId: 127
+  # 默认节点 ID（0=广播，1~127=指定节点）
   DefaultNodeId: 1
+  # 默认 SDO 索引（十六进制字符串）
   DefaultSdoIndex: "1000"
+  # 默认 SDO 子索引（十六进制字符串）
   DefaultSdoSub: "00"
+  # 节点激活时是否自动配置 TPDO 映射
   AutoConfigureTpdo: false
 
-# ----------------------------
+# ============================================
+# TPDO 自动配置映射
+# ============================================
+TpdoMapping:
+  PdoChannels:
+    - TxPdoIndex: "0x1800"
+      CobIdOffset: "0x180"
+      TransmissionType: 255
+      EventTimerMs: 50
+      InhibitTime: 50
+      SyncStartValue: 0
+      Mappings:
+        - ObjectIndex: "0x3000"
+          SubIndex: "0x00"
+          BitLength: 16
+        - ObjectIndex: "0x3001"
+          SubIndex: "0x00"
+          BitLength: 32
+        - ObjectIndex: "0x3004"
+          SubIndex: "0x00"
+          BitLength: 16
+    - TxPdoIndex: "0x1801"
+      CobIdOffset: "0x280"
+      TransmissionType: 255
+      EventTimerMs: 50
+      InhibitTime: 50
+      SyncStartValue: 0
+      Mappings:
+        - ObjectIndex: "0x3005"
+          SubIndex: "0x00"
+          BitLength: 16
+        - ObjectIndex: "0x3009"
+          SubIndex: "0x00"
+          BitLength: 16
+        - ObjectIndex: "0x300A"
+          SubIndex: "0x00"
+          BitLength: 32
+    - TxPdoIndex: "0x1802"
+      CobIdOffset: "0x380"
+      TransmissionType: 255
+      EventTimerMs: 50
+      InhibitTime: 50
+      SyncStartValue: 0
+      Mappings:
+        - ObjectIndex: "0x300D"
+          SubIndex: "0x00"
+          BitLength: 16
+        - ObjectIndex: "0x300E"
+          SubIndex: "0x00"
+          BitLength: 16
+        - ObjectIndex: "0x300F"
+          SubIndex: "0x00"
+          BitLength: 32
+    - TxPdoIndex: "0x1803"
+      CobIdOffset: "0x480"
+      TransmissionType: 255
+      EventTimerMs: 50
+      InhibitTime: 50
+      SyncStartValue: 0
+      Mappings:
+        - ObjectIndex: "0x6041"
+          SubIndex: "0x00"
+          BitLength: 16
+        - ObjectIndex: "0x6061"
+          SubIndex: "0x00"
+          BitLength: 8
+        - ObjectIndex: "0x6064"
+          SubIndex: "0x00"
+          BitLength: 32
+
+# ============================================
 # SDO 遥测轮询配置
 # 参数说明：
-# FastIntervalMs：快速轮询周期（毫秒）
-# SlowIntervalMs：慢速轮询周期（毫秒）
-# StaleAfterMs：数据过期时间（毫秒）
-# FastAddresses：快速轮询地址列表
-# SlowAddresses：慢速轮询地址列表
-# ----------------------------
+# FastAddresses 中的地址以快速周期轮询（高实时性数据）
+# SlowAddresses 中的地址以慢速周期轮询（变化慢的数据）
+# ============================================
 SdoTelemetry:
+  # 快速轮询周期（毫秒）
   FastIntervalMs: 100
+  # 慢速轮询周期（毫秒）
   SlowIntervalMs: 1000
+  # 数据过期时间（毫秒），超过此时间未更新的数据视为过期
   StaleAfterMs: 1000
+  # 快速轮询地址列表（格式：0xIndex:SubIndex）
   FastAddresses:
     - "0x3000:00"
     - "0x3001:00"
@@ -71,236 +140,256 @@ SdoTelemetry:
     - "0x3008:00"
     - "0x6041:00"
     - "0x6064:00"
+  # 慢速轮询地址列表
   SlowAddresses:
     - "0x300D:00"
     - "0x300E:00"
     - "0x6061:00"
 
-# ----------------------------
+# ============================================
 # 里程计算参数
-# 参数说明：
-# WheelDiameterM：车轮直径（米）
-# GearRatio：传动比
-# EncoderResolution：编码器分辨率
-# ----------------------------
+# ============================================
 Mileage:
+  # 车轮直径（米）
   WheelDiameterM: 0.2
+  # 传动比
   GearRatio: 16
+  # 编码器分辨率（脉冲/圈）
   EncoderResolution: 32768
 
-# ----------------------------
+# ============================================
 # 耐久测试默认参数
-# 参数说明：
-# Mode：测试模式（Velocity/Position/Torque）
-# VelocityRpm：速度模式目标转速（rpm）
-# ForwardMs：速度模式正转持续时间（毫秒）
-# ReverseMs：速度模式反转持续时间（毫秒）
-# VelStopMs：速度模式换向停顿时间（毫秒）
-# VelocityMotionMode：速度模式运动方式
-# VelocityAccelMs：速度模式加速时间（毫秒）
-# VelocityDecelMs：速度模式减速时间（毫秒）
-# PositionA：位置模式位置 A（count）
-# PositionB：位置模式位置 B（count）
-# PositionWindow：位置模式到位窗口（count）
-# ProfileVelocity：位置模式轮廓速度（rpm）
-# AccelMs：位置模式加速时间（毫秒）
-# DecelMs：位置模式减速时间（毫秒）
-# TargetTorque：力矩模式目标力矩（x0.1% 额定）
-# TorqueMaxSpeed：力矩模式最大速度限制（rpm）
-# TorqueRampMs：力矩模式斜坡时间（毫秒）
-# StopTimeS：停止等待时间（秒）
-# RunDurationHours：非负载序列运行时长（小时）
-# LoadSequenceCycles：负载序列循环次数（0 表示无限）
-# CurrentThreshold：电流阈值（A）
-# TorqueThreshold：力矩阈值（%）
-# TemperatureThreshold：温度阈值（℃）
-# VoltageMinThreshold：母线电压最小阈值（V）
-# VoltageMaxThreshold：母线电压最大阈值（V）
-# CollectionTimeS：数据采样间隔（秒）
-# RecordDirectory：数据记录目录
-# PowerRecoverRetryCount：上下电后恢复重试次数
-# PowerCycleRecordFields：上下电记录字段列表
-# ModbusEnabled：是否启用 Modbus 联动
-# ModbusSlaveId：默认 Modbus 从站 ID
-# DynamometerEnabled：是否启用测功机
-# SensorEnabled：是否启用扭矩传感器
-# DynamometerSlaveId：测功机从站 ID
-# SensorSlaveId：扭矩传感器从站 ID
-# DynamometerTorqueRegister：测功机扭矩写入寄存器
-# SensorStartRegister：扭矩传感器读取起始寄存器
-# SensorRegisterCount：扭矩传感器读取寄存器数量
-# ----------------------------
+# 进入"节点工作区 > 耐久测试"页面时，这些参数会加载到 UI 中
+# ============================================
 TestSequence:
+  # 测试模式：Velocity=速度模式, Position=位置模式, Torque=力矩模式
   Mode: Velocity
-  VelocityRpm: 100
-  ForwardMs: 2000
-  ReverseMs: 2000
-  VelStopMs: 500
-  VelocityMotionMode: Bidirectional
-  VelocityAccelMs: 200
-  VelocityDecelMs: 200
-  PositionA: 10000
-  PositionB: -10000
-  PositionWindow: 50
-  ProfileVelocity: 500
-  AccelMs: 200
-  DecelMs: 200
-  TargetTorque: 500
-  TorqueMaxSpeed: 1000
-  TorqueRampMs: 200
-  StopTimeS: 3
-  RunDurationHours: 1.0
-  LoadSequenceCycles: 1
-  CurrentThreshold: 10.0
-  TorqueThreshold: 80.0
-  TemperatureThreshold: 70.0
-  VoltageMinThreshold: 20.0
-  VoltageMaxThreshold: 60.0
-  CollectionTimeS: 60
-  RecordDirectory: TestLogs
-  PowerRecoverRetryCount: 3
-  PowerCycleRecordFields: []
 
+  # ---- 速度模式参数 ----
+  # 目标转速（rpm）
+  VelocityRpm: 100
+  # 正转持续时间（秒），支持小数点后两位
+  ForwardSeconds: 2.0
+  # 反转持续时间（秒），支持小数点后两位
+  ReverseSeconds: 2.0
+  # 换向停顿时间（毫秒）
+  VelStopMs: 500
+  # 运动方式：Bidirectional=正反转, SingleDirection=单方向
+  VelocityMotionMode: Bidirectional
+  # 速度模式加速时间（毫秒）
+  VelocityAccelMs: 200
+  # 速度模式减速时间（毫秒）
+  VelocityDecelMs: 200
+
+  # ---- 位置模式参数 ----
+  # 位置 A（count）
+  PositionA: 10000
+  # 位置 B（count）
+  PositionB: -10000
+  # 到位窗口（count），|实际-目标| ≤ 此值判定到位
+  PositionWindow: 50
+  # 轮廓速度（rpm）
+  ProfileVelocity: 500
+  # 位置模式加速时间（毫秒）
+  AccelMs: 200
+  # 位置模式减速时间（毫秒）
+  DecelMs: 200
+
+  # ---- 力矩模式参数 ----
+  # 目标力矩（×0.1% 额定转矩）
+  TargetTorque: 500
+  # 力矩模式最大速度限制（rpm）
+  TorqueMaxSpeed: 1000
+  # 力矩斜坡时间（毫秒）
+  TorqueRampMs: 200
+
+  # ---- 公共参数 ----
+  # 停止等待时间（秒），电机在换向/循环间停顿时长
+  StopTimeS: 3
+  # 运行时长（小时），输入 0 表示无限运行直到手动停止
+  RunDurationHours: 1.0
+  # 负载序列循环次数（0=无限循环）
+  LoadSequenceCycles: 1
+
+  # ---- 阈值保护参数 ----
+  # 电流阈值（A），超过此值触发报警并停止测试
+  CurrentThreshold: 10.0
+  # 转矩阈值（% 额定转矩），超过此值触发报警
+  TorqueThreshold: 80.0
+  # 温度阈值（℃），超过此值触发报警
+  TemperatureThreshold: 70.0
+  # 母线电压最小阈值（V），低于此值触发报警
+  VoltageMinThreshold: 20.0
+  # 母线电压最大阈值（V），超过此值触发报警
+  VoltageMaxThreshold: 60.0
+
+  # ---- 数据记录参数 ----
+  # 数据采集间隔（秒），定时采样写入 CSV 的间隔
+  CollectionTimeS: 1
+  # 数据记录文件路径（空字符串表示不记录），点击"记录测试数据到 CSV"勾选框时选择
+  RecordFilePath: ""
+  # 定时记录字段列表（空=记录全部默认字段），可选值见 RecordFields 命名
+  RecordFields: []
+  # 步骤末上下电记录字段列表（空=不进行上下电记录）
+  PowerCycleRecordFields: []
+  # 上下电后恢复重试次数（≥1）
+  PowerRecoverRetryCount: 3
+
+  # ---- Modbus 外设联动 ----
+  # 是否启用 Modbus 联动（须配合"外设设置"页面配置）
   ModbusEnabled: false
+  # Modbus 默认从站 ID
   ModbusSlaveId: 1
+  # 是否启用测功机负载
   DynamometerEnabled: false
+  # 是否启用扭矩传感器
   SensorEnabled: false
+  # 测功机从站 ID
   DynamometerSlaveId: 2
+  # 扭矩传感器从站 ID
   SensorSlaveId: 1
-  DynamometerTorqueRegister: 7680
-  SensorStartRegister: 0
+  # 测功机扭矩设定寄存器地址（十六进制）
+  DynamometerTorqueRegister: 0x1E00
+  # 扭矩传感器读取起始寄存器地址（十六进制）
+  SensorStartRegister: 0x0000
+  # 扭矩传感器读取寄存器数量
   SensorRegisterCount: 6
 
-# ----------------------------
-# 外设配置（继电器/测功机）
-# 参数说明：
-# RelayModule.Enabled：是否启用继电器模块
-# RelayModule.SlaveId：继电器从站 ID
-# RelayModule.StartRegister：继电器起始寄存器
-# RelayModule.Quantity：继电器写入寄存器数量
-# RelayModule.OffValue：继电器断电写入值
-# RelayModule.OnValue：继电器上电写入值
-# RelayModule.OffDelayMs：断电到上电延时（毫秒）
-# Dynamometer.MaxStep：测功机最大阶数
-# Dynamometer.RangeMaxNm：测功机量程上限（Nm）
-# Dynamometer.CalibrationSettleDelayMs：校准稳定等待时间（毫秒）
-# Dynamometer.TargetTorqueNm：目标扭矩（Nm）
-# Dynamometer.RangeTablePath：量程表文件路径
-# ----------------------------
+# ============================================
+# 外设配置
+# ============================================
 Peripheral:
+  # ---- 继电器模块 ----
   RelayModule:
+    # 是否启用
     Enabled: false
+    # Modbus 从站 ID
     SlaveId: 1
+    # 起始寄存器地址
     StartRegister: 0
+    # 写入寄存器数量
     Quantity: 1
+    # 断电状态写入值
     OffValue: 0
+    # 上电状态写入值
     OnValue: 1
+    # 断电到重新上电延时（毫秒）
     OffDelayMs: 5000
+
+  # ---- 测功机量程表 ----
   Dynamometer:
+    # 最大阶数（寄存器写入范围）
     MaxStep: 255
+    # 量程上限（Nm）
     RangeMaxNm: 50
+    # 校准稳定等待时间（毫秒）
     CalibrationSettleDelayMs: 200
+    # 默认目标扭矩（Nm）
     TargetTorqueNm: 0
+    # 量程表文件路径（CSV 文件，包含 Step,TorqueNm 两列）
     RangeTablePath: ""
 
-# ----------------------------
+# ============================================
 # UI 显示参数
-# 参数说明：
-# ChartMaxPoints：图表最大点数
-# LogMaxLines：日志最大行数
-# ChartSampleIntervalMs：图表采样间隔（毫秒）
-# ChartRefreshIntervalMs：图表刷新间隔（毫秒）
-# ChartStatIntervalMs：图表统计更新间隔（毫秒）
-# ChartAutoFitIntervalMs：图表自动缩放间隔（毫秒）
-# ChartPointDensity：图表点密度
-# ----------------------------
+# ============================================
 Ui:
+  # 图表（趋势图）最大点数，超出后 FIFO 淘汰旧点
   ChartMaxPoints: 800
+  # 运行日志最大行数
   LogMaxLines: 10000
+  # 图表数据采样间隔（毫秒）
   ChartSampleIntervalMs: 50
+  # 图表画面刷新间隔（毫秒）
   ChartRefreshIntervalMs: 33
+  # 图表统计信息更新间隔（毫秒）
   ChartStatIntervalMs: 250
+  # 图表自动缩放检测间隔（毫秒）
   ChartAutoFitIntervalMs: 100
+  # 图表点密度系数
   ChartPointDensity: 1.3
 
-# ----------------------------
-# 电机控制默认参数
-# 参数说明：
-# TargetVelocity：速度模式目标转速（rpm）
-# VelAccelMs：速度模式加速时间（毫秒）
-# VelDecelMs：速度模式减速时间（毫秒）
-# VelCycleForwardMs：正反转循环正转时间（毫秒）
-# VelCycleReverseMs：正反转循环反转时间（毫秒）
-# VelCycleStopMs：正反转循环停顿时间（毫秒）
-# VelCycleLoops：正反转循环次数（0 表示无限）
-# PositionA：位置模式位置 A（count）
-# PositionB：位置模式位置 B（count）
-# PositionWindow：位置模式到位窗口（count）
-# LoopCount：位置往复循环次数（0 表示无限）
-# ProfileVelocity：位置模式速度（rpm）
-# CycleAccelMs：位置模式加速时间（毫秒）
-# CycleDecelMs：位置模式减速时间（毫秒）
-# HomingParam2034：回零参数 0x2034
-# HomingTimeout：回零超时时间（秒）
-# TargetTorque：力矩模式目标力矩（x0.1% 额定）
-# MaxSpeedRpm：力矩模式最大速度（rpm）
-# TorqueAccelMs：力矩模式加速时间（毫秒）
-# ----------------------------
+# ============================================
+# 电机控制默认参数（节点工作区 > 电机控制 页面）
+# ============================================
 MotorControl:
+  # ---- 速度模式 ----
+  # 目标转速（rpm）
   TargetVelocity: 100
+  # 加速时间（毫秒），对应 0x201C
   VelAccelMs: 200
+  # 减速时间（毫秒），对应 0x201D
   VelDecelMs: 200
+  # 正反转-正转时间（毫秒）
   VelCycleForwardMs: 2000
+  # 正反转-反转时间（毫秒）
   VelCycleReverseMs: 2000
+  # 正反转-换向停顿时间（毫秒）
   VelCycleStopMs: 500
+  # 正反转循环次数（0=无限循环）
   VelCycleLoops: 0
+
+  # ---- 位置模式 ----
+  # 位置 A（count），对应 0x607A
   PositionA: 10000
+  # 位置 B（count）
   PositionB: -10000
+  # 到位窗口（count）
   PositionWindow: 50
+  # 往复循环次数（0=无限）
   LoopCount: 0
+  # 轮廓速度（rpm），对应 0x6081
   ProfileVelocity: 500
+  # 加速时间（毫秒），对应 0x6083
   CycleAccelMs: 200
+  # 减速时间（毫秒），对应 0x6084
   CycleDecelMs: 200
+
+  # ---- 回零参数 ----
+  # 回零方式参数（写 0x2034）
   HomingParam2034: 0
+  # 回零超时时间（秒）
   HomingTimeout: 30
+
+  # ---- 力矩模式 ----
+  # 目标力矩（×0.1% 额定转矩），对应 0x6071
   TargetTorque: 500
+  # 最大速度限制（rpm），对应 0x201A
   MaxSpeedRpm: 1000
+  # 加速时间（毫秒），对应 0x6087
   TorqueAccelMs: 200
 
-# ----------------------------
+# ============================================
 # 多节点联动默认参数
-# 参数说明：
-# JogVelocity：点动速度（rpm）
-# PositionTolerance：位置容差（count）
-# PositionVelocity：联动定位速度（rpm）
-# PositionAccelMs：联动定位加速时间（毫秒）
-# PositionDecelMs：联动定位减速时间（毫秒）
-# ----------------------------
+# ============================================
 MultiNodeLinkage:
+  # 点动速度（rpm）
   JogVelocity: 100
+  # 定位容差（count），插值定位时在此范围内视为到位
   PositionTolerance: 100
+  # 联动定位速度（rpm）
   PositionVelocity: 500
+  # 联动定位加速时间（毫秒）
   PositionAccelMs: 100
+  # 联动定位减速时间（毫秒）
   PositionDecelMs: 100
 
-# ----------------------------
-# 协议时序参数
-# 参数说明：
-# TestSequencePollingMs：耐久测试状态轮询间隔（毫秒）
-# ModbusReadPollingMs：Modbus 读轮询间隔（毫秒）
-# ModbusWriteBurstBeforeRead：Modbus 写优先突发次数
-# ModbusTelemetryCacheMaxAgeMs：Modbus 遥测缓存最大有效时长（毫秒）
-# VelocityZeroThresholdRpm：速度归零判定阈值（rpm）
-# VelocityZeroTimeoutMs：速度归零等待超时（毫秒）
-# VelocityZeroPollingMs：速度归零检测轮询间隔（毫秒）
-# PositionArrivalPollingMs：位置到位检测轮询间隔（毫秒）
-# ----------------------------
+# ============================================
+# 协议时序参数（控制各模块的轮询/检测周期）
+# ============================================
 ProtocolTimings:
+  # 耐久测试状态轮询间隔（毫秒）
   TestSequencePollingMs: 200
+  # Modbus 读轮询间隔（毫秒）
   ModbusReadPollingMs: 500
+  # Modbus 写优先突发次数（连续 N 次写后才允许读）
   ModbusWriteBurstBeforeRead: 5
+  # Modbus 遥测缓存最大有效时长（毫秒）
   ModbusTelemetryCacheMaxAgeMs: 1500
+  # 速度归零判定阈值（rpm），|实际速度| ≤ 此值视为已归零
   VelocityZeroThresholdRpm: 5
+  # 速度归零等待超时（毫秒）
   VelocityZeroTimeoutMs: 5000
+  # 速度归零检测轮询间隔（毫秒）
   VelocityZeroPollingMs: 50
+  # 位置到位检测轮询间隔（毫秒）
   PositionArrivalPollingMs: 20

@@ -17,8 +17,8 @@ public class LoadSequenceStep
     // 速度模式参数（空值表示沿用全局配置）
     public int? VelocityRpm { get; set; }
     public VelocityMotionMode? VelocityMotionMode { get; set; }
-    public int? VelocityForwardMs { get; set; }
-    public int? VelocityReverseMs { get; set; }
+    public double? VelocityForwardSeconds { get; set; }
+    public double? VelocityReverseSeconds { get; set; }
     public int? VelocityStopMs { get; set; }
     public int? VelocityAccelMs { get; set; }
     public int? VelocityDecelMs { get; set; }
@@ -55,7 +55,7 @@ public class LoadSequenceStep
     private string BuildVelocitySummary()
     {
         var motion = VelocityMotionMode?.ToString() ?? "-";
-        return $"rpm={FormatInt(VelocityRpm)} motion={motion} fwd={FormatInt(VelocityForwardMs)} rev={FormatInt(VelocityReverseMs)} stop={FormatInt(VelocityStopMs)} acc/dec={FormatInt(VelocityAccelMs)}/{FormatInt(VelocityDecelMs)}";
+        return $"rpm={FormatInt(VelocityRpm)} motion={motion} fwd={FormatDouble(VelocityForwardSeconds)} rev={FormatDouble(VelocityReverseSeconds)} stop={FormatInt(VelocityStopMs)} acc/dec={FormatInt(VelocityAccelMs)}/{FormatInt(VelocityDecelMs)}";
     }
 
     private string BuildPositionSummary()
@@ -69,4 +69,5 @@ public class LoadSequenceStep
     }
 
     private static string FormatInt(int? value) => value?.ToString() ?? "-";
+    private static string FormatDouble(double? value) => value?.ToString("F2") ?? "-";
 }

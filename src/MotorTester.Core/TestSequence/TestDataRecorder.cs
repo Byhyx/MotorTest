@@ -33,6 +33,7 @@ public sealed class TestDataRecorder : IDisposable
         "ActualMode",
         "UserPosition",
         "InternalEncoder",
+        "SetTorque",
     ];
 
     public static readonly IReadOnlyDictionary<string, string> FieldDisplayNames =
@@ -50,51 +51,41 @@ public sealed class TestDataRecorder : IDisposable
             ["ActualMode"] = "模式显示",
             ["UserPosition"] = "用户位置(cnt)",
             ["InternalEncoder"] = "内部编码器(cnt)",
+            ["SetTorque"] = "设定扭矩(Nm)",
         };
 
     private StreamWriter? _writer;
     private bool _disposed;
     private int _recordIndex;
     private double _elapsedTimeS;
+    private double _elapsedTimeOffsetS;
     private int _modbusColumnCount;
     private bool _includeLinkageTorqueColumns;
     private bool _includeSensorColumns;
     private bool _includeSensorTorqueColumn;
     private List<string> _recordFields = [];
+    private double? _userSetTorque;
     private int _pendingRows;
     private DateTime _lastFlushUtc;
 
     public bool IsOpen => _writer is not null;
 
-    /// <param name="modbusRegisters">轮询的 Modbus 寄存器地址列表，用于生成列头</param>
-    public void Open(
-        string filePath,
-        TestMode mode = TestMode.Velocity,
+    /// <summary>构建 CSV 表头（用于校验已有文件）</summary>
+    public static string BuildExpectedHeader(
         IReadOnlyList<string>? recordFields = null,
         IReadOnlyList<ushort>? modbusRegisters = null,
         bool includeLinkageTorqueColumns = false,
         bool includeSensorColumns = false)
     {
-        Close();
-
-        var dir = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrWhiteSpace(dir))
-            Directory.CreateDirectory(dir);
-
-        var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.Read);
-        _writer = new StreamWriter(fileStream, Encoding.UTF8) { AutoFlush = false };
-
-        _recordFields = recordFields?
+        var fields = recordFields?
             .Where(AllFields.Contains)
             .Distinct(StringComparer.Ordinal)
             .ToList() ?? [];
-        if (_recordFields.Count == 0)
-            _recordFields = [.. AllFields];
+        if (fields.Count == 0)
+            fields = [.. AllFields];
 
-        _modbusColumnCount = modbusRegisters?.Count ?? 0;
-        _includeLinkageTorqueColumns = includeLinkageTorqueColumns;
-        _includeSensorColumns = includeSensorColumns;
-        _includeSensorTorqueColumn = _includeSensorColumns && !_includeLinkageTorqueColumns;
+        var modbusCols = modbusRegisters?.Count ?? 0;
+        var includeSensorTorqueColumn = includeSensorColumns && !includeLinkageTorqueColumns;
 
         var headerColumns = new List<string>
         {
@@ -109,32 +100,94 @@ public sealed class TestDataRecorder : IDisposable
             "记录标签"
         };
 
-        headerColumns.AddRange(_recordFields.Select(f =>
+        headerColumns.AddRange(fields.Select(f =>
             FieldDisplayNames.TryGetValue(f, out var displayName) ? displayName : f));
 
-        if (_modbusColumnCount > 0 && modbusRegisters is not null)
+        if (modbusCols > 0 && modbusRegisters is not null)
             headerColumns.AddRange(modbusRegisters.Select(r => $"MB_0x{r:X4}"));
 
-        if (_includeLinkageTorqueColumns)
+        if (includeLinkageTorqueColumns)
         {
             headerColumns.Add("测试序列设置扭矩值");
             headerColumns.Add("扭矩传感器扭矩值");
         }
 
-        if (_includeSensorColumns)
+        if (includeSensorColumns)
         {
-            if (_includeSensorTorqueColumn)
+            if (includeSensorTorqueColumn)
                 headerColumns.Add("SensorTorque");
             headerColumns.Add("扭矩传感器速度值");
             headerColumns.Add("扭矩传感器功率值");
         }
 
         headerColumns.Add("备注");
-        WriteCsvRow(headerColumns);
-        _writer.Flush();
+        return string.Join(",", headerColumns);
+    }
 
-        _recordIndex = 0;
-        _elapsedTimeS = 0;
+    /// <summary>校验已有 CSV 文件的表头是否与预期一致</summary>
+    public static bool ValidateHeader(string filePath, string expectedHeader)
+    {
+        if (!File.Exists(filePath))
+            return false;
+
+        try
+        {
+            var firstLine = File.ReadLines(filePath, Encoding.UTF8).FirstOrDefault();
+            return firstLine is not null && firstLine.Trim() == expectedHeader;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <param name="modbusRegisters">轮询的 Modbus 寄存器地址列表，用于生成列头</param>
+    public void Open(
+        string filePath,
+        TestMode mode = TestMode.Velocity,
+        IReadOnlyList<string>? recordFields = null,
+        IReadOnlyList<ushort>? modbusRegisters = null,
+        bool includeLinkageTorqueColumns = false,
+        bool includeSensorColumns = false)
+    {
+        Close();
+
+        _recordFields = recordFields?
+            .Where(AllFields.Contains)
+            .Distinct(StringComparer.Ordinal)
+            .ToList() ?? [];
+        if (_recordFields.Count == 0)
+            _recordFields = [.. AllFields];
+
+        _modbusColumnCount = modbusRegisters?.Count ?? 0;
+        _includeLinkageTorqueColumns = includeLinkageTorqueColumns;
+        _includeSensorColumns = includeSensorColumns;
+        _includeSensorTorqueColumn = _includeSensorColumns && !_includeLinkageTorqueColumns;
+
+        var expectedHeader = BuildExpectedHeader(recordFields, modbusRegisters,
+            includeLinkageTorqueColumns, includeSensorColumns);
+
+        var dir = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrWhiteSpace(dir))
+            Directory.CreateDirectory(dir);
+
+        bool append = File.Exists(filePath) && ValidateHeader(filePath, expectedHeader);
+        var appendState = append ? ReadLastRecordState(filePath) : (RecordIndex: 0, ElapsedTimeS: 0d);
+
+        var fileStream = new FileStream(filePath,
+            append ? FileMode.Append : FileMode.Create,
+            FileAccess.Write, FileShare.Read);
+        _writer = new StreamWriter(fileStream, Encoding.UTF8) { AutoFlush = false };
+
+        if (!append)
+        {
+            _writer.WriteLine(expectedHeader);
+            _writer.Flush();
+        }
+
+        _recordIndex = appendState.RecordIndex;
+        _elapsedTimeOffsetS = appendState.ElapsedTimeS;
+        _elapsedTimeS = _elapsedTimeOffsetS;
         _pendingRows = 0;
         _lastFlushUtc = DateTime.UtcNow;
     }
@@ -159,13 +212,13 @@ public sealed class TestDataRecorder : IDisposable
             return;
 
         _recordIndex++;
-        _elapsedTimeS = elapsedTimeS;
+        _elapsedTimeS = _elapsedTimeOffsetS + elapsedTimeS;
 
         var rowColumns = new List<string>
         {
             _recordIndex.ToString(CultureInfo.InvariantCulture),
             DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
-            elapsedTimeS.ToString("F1", CultureInfo.InvariantCulture),
+            _elapsedTimeS.ToString("F1", CultureInfo.InvariantCulture),
             loop.ToString(CultureInfo.InvariantCulture),
             phase,
             loadStep.ToString(CultureInfo.InvariantCulture),
@@ -244,7 +297,9 @@ public sealed class TestDataRecorder : IDisposable
         _disposed = true;
     }
 
-    private static string FormatFieldValue(string field, MotorRealtimeData data) => field switch
+    public void SetUserTorque(double? value) => _userSetTorque = value;
+
+    private string FormatFieldValue(string field, MotorRealtimeData data) => field switch
     {
         "ActualVelocity" => data.ActualVelocity.ToString(CultureInfo.InvariantCulture),
         "AbsolutePosition" => data.AbsolutePosition.ToString(CultureInfo.InvariantCulture),
@@ -258,11 +313,40 @@ public sealed class TestDataRecorder : IDisposable
         "ActualMode" => $"0x{data.ActualMode:X2}",
         "UserPosition" => data.UserPosition.ToString(CultureInfo.InvariantCulture),
         "InternalEncoder" => data.InternalEncoder.ToString(CultureInfo.InvariantCulture),
+        "SetTorque" => _userSetTorque?.ToString("F3", CultureInfo.InvariantCulture) ?? string.Empty,
         _ => string.Empty
     };
 
     private static string FormatOptionalDouble(double? value)
         => value.HasValue ? value.Value.ToString("F3", CultureInfo.InvariantCulture) : string.Empty;
+
+    private static (int RecordIndex, double ElapsedTimeS) ReadLastRecordState(string filePath)
+    {
+        try
+        {
+            string? lastLine = null;
+            foreach (var line in File.ReadLines(filePath, Encoding.UTF8))
+            {
+                if (!string.IsNullOrWhiteSpace(line))
+                    lastLine = line;
+            }
+
+            if (string.IsNullOrWhiteSpace(lastLine))
+                return (0, 0d);
+
+            var columns = lastLine.Split(',');
+            if (columns.Length < 3)
+                return (0, 0d);
+
+            _ = int.TryParse(columns[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index);
+            _ = double.TryParse(columns[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var elapsed);
+            return (Math.Max(0, index), Math.Max(0d, elapsed));
+        }
+        catch
+        {
+            return (0, 0d);
+        }
+    }
 
     private void WriteCsvRow(IEnumerable<string> columns)
     {

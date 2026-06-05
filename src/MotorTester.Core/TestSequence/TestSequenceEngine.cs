@@ -47,6 +47,7 @@ public sealed class TestSequenceEngine : IDisposable
     private readonly TestDataRecorder _recorder = new();
     private readonly ThresholdDetector _thresholdDetector = new();
     private MotorRealtimeData _latestData = MotorRealtimeData.Empty;
+    private bool _hasRealtimeData;
     private DateTime _lastCollectUtc = DateTime.MinValue;
 
     private CancellationTokenSource? _cts;
@@ -115,6 +116,7 @@ public sealed class TestSequenceEngine : IDisposable
         _canBus = canBus;
         _torqueTelemetryCache = torqueTelemetryCache;
         _enterModbusWritePriorityScope = enterModbusWritePriorityScope;
+        _motor.DataUpdated += OnMotorDataUpdated;
     }
 
     public void Start(TestConfig config)
@@ -132,6 +134,7 @@ public sealed class TestSequenceEngine : IDisposable
         _latestModbusValues = null;
         _latestSensorTelemetry = null;
         _currentSequenceTorqueSetting = null;
+        _hasRealtimeData = false;
         _thresholdSettings = config.Thresholds;
         _thresholdTriggered = false;
         _suspendTimeSampling = false;
@@ -149,8 +152,11 @@ public sealed class TestSequenceEngine : IDisposable
 
         // 只有配置了记录文件路径时才打开记录器
         if (!string.IsNullOrWhiteSpace(config.RecordFilePath))
+        {
             _recorder.Open(config.RecordFilePath, config.Mode, effectiveRecordFields, null,
                 config.ModbusEnabled, config.ModbusEnabled && config.SensorEnabled);
+            _recorder.SetUserTorque(config.UserSetTorqueNm);
+        }
 
         _task = RunAsync(config, _cts.Token);
     }
@@ -171,7 +177,16 @@ public sealed class TestSequenceEngine : IDisposable
             if (config.NodeId == 0)
                 throw new InvalidOperationException("NodeId 必须在 1~127 范围内。");
             _telemetryLease?.Dispose();
-            _telemetryLease = _sdoTelemetryService.RegisterNode(config.NodeId, "TestSequenceEngine");
+            _telemetryLease = null;
+            if (_recordInternalEncoder)
+            {
+                _telemetryLease = _sdoTelemetryService.RegisterNode(config.NodeId, "TestSequenceEngine");
+                Log("已启用 SDO 遥测：记录 InternalEncoder 需要读取内部编码器。");
+            }
+            else
+            {
+                Log("使用 TPDO 实时数据执行耐久测试，未启用测试流程自身的 SDO 遥测轮询。");
+            }
 
             await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
 
@@ -284,7 +299,10 @@ public sealed class TestSequenceEngine : IDisposable
             _recorder.Close();
             Log("测试结束，电机已停止。");
             SetState(TestSequenceState.Idle, 0);
+            var thresholdAlarm = HasThresholdAlarm ? LastAlarm : null;
             Interlocked.Exchange(ref _startFlag, 0);
+            if (thresholdAlarm is not null)
+                NotifyThresholdExceeded(thresholdAlarm);
         }
     }
 
@@ -361,8 +379,8 @@ public sealed class TestSequenceEngine : IDisposable
                     {
                         var stepVelocityMotionMode = step.VelocityMotionMode ?? config.VelocityMotionMode;
                         var stepVelocityRpm = step.VelocityRpm ?? config.VelocityRpm;
-                        var stepForwardMs = step.VelocityForwardMs ?? config.ForwardMs;
-                        var stepReverseMs = step.VelocityReverseMs ?? config.ReverseMs;
+                        var stepForwardSeconds = step.VelocityForwardSeconds ?? config.ForwardSeconds;
+                        var stepReverseSeconds = step.VelocityReverseSeconds ?? config.ReverseSeconds;
                         var stepStopMs = step.VelocityStopMs ?? config.VelStopMs;
 
                         if (stepVelocityMotionMode == VelocityMotionMode.SingleDirection)
@@ -385,8 +403,8 @@ public sealed class TestSequenceEngine : IDisposable
                                 Log($"步骤 {step.StepIndex}：速度循环第 {stepCycle} 次开始。");
                                 _velocityEngine!.Start(
                                     stepVelocityRpm,
-                                    stepForwardMs,
-                                    stepReverseMs,
+                                    (int)(stepForwardSeconds * 1000),
+                                    (int)(stepReverseSeconds * 1000),
                                     stepStopMs,
                                     1,
                                     stepVelocityMotionMode,
@@ -613,7 +631,7 @@ public sealed class TestSequenceEngine : IDisposable
     {
         var runDuration = ResolveRunDuration(config.RunDurationHours);
         var modeStart = DateTime.Now;
-        Log($"速度模式开始：方式={config.VelocityMotionMode}，目标转速={config.VelocityRpm}rpm，时长={runDuration.TotalHours:F3}h。");
+        Log($"速度模式开始：方式={config.VelocityMotionMode}，目标转速={config.VelocityRpm}rpm，时长={FormatRunDuration(runDuration)}。");
 
         if (config.VelocityMotionMode == VelocityMotionMode.SingleDirection)
         {
@@ -644,8 +662,8 @@ public sealed class TestSequenceEngine : IDisposable
             Log($"速度模式循环第 {CompletedLoops + 1} 次开始。");
             _velocityEngine.Start(
                 config.VelocityRpm,
-                config.ForwardMs,
-                config.ReverseMs,
+                (int)(config.ForwardSeconds * 1000),
+                (int)(config.ReverseSeconds * 1000),
                 config.VelStopMs,
                 1,
                 config.VelocityMotionMode,
@@ -699,7 +717,7 @@ public sealed class TestSequenceEngine : IDisposable
     {
         var runDuration = ResolveRunDuration(config.RunDurationHours);
         var modeStart = DateTime.Now;
-        Log($"位置模式开始：A={config.PositionA}，B={config.PositionB}，窗口={config.PositionWindow}，时长={runDuration.TotalHours:F3}h。");
+        Log($"位置模式开始：A={config.PositionA}，B={config.PositionB}，窗口={config.PositionWindow}，时长={FormatRunDuration(runDuration)}。");
 
         _positionEngine = new PositionCycleEngine(
             async (pos, t) => await _motor.SetPositionAsync(pos, t),
@@ -741,7 +759,7 @@ public sealed class TestSequenceEngine : IDisposable
     {
         var runDuration = ResolveRunDuration(config.RunDurationHours);
         var modeStart = DateTime.Now;
-        Log($"力矩模式开始：目标={config.TargetTorque}，最大速度={config.TorqueMaxSpeed}rpm，斜坡={config.TorqueRampMs}ms，时长={runDuration.TotalHours:F3}h。");
+        Log($"力矩模式开始：目标={config.TargetTorque}，最大速度={config.TorqueMaxSpeed}rpm，斜坡={config.TorqueRampMs}ms，时长={FormatRunDuration(runDuration)}。");
 
         SetState(TestSequenceState.Running, runDuration.TotalSeconds);
         await _motor.SetTorqueAsync(config.TargetTorque, ct);
@@ -771,9 +789,28 @@ public sealed class TestSequenceEngine : IDisposable
 
     private static TimeSpan ResolveRunDuration(double runDurationHours)
     {
-        if (double.IsNaN(runDurationHours) || double.IsInfinity(runDurationHours) || runDurationHours <= 0)
+        if (double.IsNaN(runDurationHours) || double.IsInfinity(runDurationHours))
             runDurationHours = 0.001;
+        if (runDurationHours <= 0)
+            return TimeSpan.MaxValue;
         return TimeSpan.FromHours(runDurationHours);
+    }
+
+    private static string FormatRunDuration(TimeSpan duration)
+        => duration == TimeSpan.MaxValue
+            ? "无限"
+            : $"{duration.TotalHours:F3}h";
+
+    private void NotifyThresholdExceeded(ThresholdViolation alarm)
+    {
+        try
+        {
+            ThresholdExceeded?.Invoke(alarm);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"ThresholdExceeded handler failed: {ex}");
+        }
     }
 
     private async Task WriteDynamometerStepWithRetryAsync(byte slaveId, ushort register, ushort value, CancellationToken ct)
@@ -1147,6 +1184,13 @@ public sealed class TestSequenceEngine : IDisposable
             return Task.CompletedTask;
 
         var source = snapshot.MotorData;
+        if (_hasRealtimeData)
+        {
+            if (_recordInternalEncoder)
+                _latestData = _latestData with { InternalEncoder = source.InternalEncoder };
+            return Task.CompletedTask;
+        }
+
         var next = _latestData with
         {
             ActualVelocity = source.ActualVelocity,
@@ -1179,10 +1223,29 @@ public sealed class TestSequenceEngine : IDisposable
         return Task.CompletedTask;
     }
 
+    private void OnMotorDataUpdated(MotorRealtimeData data)
+    {
+        var current = _latestData;
+        _latestData = data with
+        {
+            InternalEncoder = current.InternalEncoder,
+            Timestamp = DateTime.Now
+        };
+        _hasRealtimeData = true;
+    }
+
     private bool CheckThresholds(int loop, string phase)
     {
         if (_thresholdTriggered)
             return true;
+
+        // 检查报警码（非零表示节点故障）
+        if (_latestData.AlarmCode != 0)
+        {
+            TriggerAlarm(new ThresholdViolation("AlarmCode", "报警码",
+                _latestData.AlarmCode, 0, ThresholdDirection.Above), loop, phase);
+            return true;
+        }
 
         var alarm = _thresholdDetector.Detect(_latestData, _thresholdSettings);
         if (alarm is null)
@@ -1207,7 +1270,6 @@ public sealed class TestSequenceEngine : IDisposable
             _recorder.Flush();
         }
 
-        ThresholdExceeded?.Invoke(alarm);
         Log($"阈值触发：{alarm.Message}");
         _cts?.Cancel();
     }
@@ -1274,6 +1336,7 @@ public sealed class TestSequenceEngine : IDisposable
         _telemetryLease = null;
         _velocityEngine?.Dispose();
         _positionEngine?.Dispose();
+        _motor.DataUpdated -= OnMotorDataUpdated;
         _recorder.Dispose();
     }
 }

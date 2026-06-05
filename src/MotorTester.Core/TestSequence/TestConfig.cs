@@ -26,10 +26,10 @@ public class TestConfig
     // ── 速度模式参数（沿用 VelocityCycleEngine）─────────────
     /// <summary>速度模式转速 (rpm)</summary>
     public int VelocityRpm { get; set; } = 100;
-    /// <summary>正转持续时间 (ms)</summary>
-    public int ForwardMs { get; set; } = 2000;
-    /// <summary>反转持续时间 (ms)</summary>
-    public int ReverseMs { get; set; } = 2000;
+    /// <summary>正转持续时间 (秒)</summary>
+    public double ForwardSeconds { get; set; } = 2.0;
+    /// <summary>反转持续时间 (秒)</summary>
+    public double ReverseSeconds { get; set; } = 2.0;
     /// <summary>换向停止时间 (ms)</summary>
     public int VelStopMs { get; set; } = 500;
     /// <summary>速度模式运动方式</summary>
@@ -136,6 +136,9 @@ public class TestConfig
 
     /// <summary>继电器配置（步骤末上下电记录流程使用）。</summary>
     public RelayModuleConfig RelayModule { get; set; } = new();
+
+    /// <summary>用户设定扭矩值 (Nm)，按采集间隔写入 CSV 设定扭矩列。</summary>
+    public double? UserSetTorqueNm { get; set; }
 
     /// <summary>运行时用的测功机量程表（目标扭矩查表）；不参与配置文件序列化。</summary>
     [JsonIgnore]

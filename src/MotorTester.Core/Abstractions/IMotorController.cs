@@ -81,6 +81,20 @@ public interface IMotorController
 
     /// <summary>读取固件版本号（SDO 0x300B:00），只需读取一次</summary>
     Task<string> ReadFirmwareVersionAsync(CancellationToken ct = default);
+
+    // ── 读取加减速参数 ────────────────────────────────────────
+
+    /// <summary>读取速度模式加速时间 (ms)，读 0x201C:00</summary>
+    Task<int?> ReadVelocityAccelAsync(CancellationToken ct = default);
+
+    /// <summary>读取速度模式减速时间 (ms)，读 0x201D:00</summary>
+    Task<int?> ReadVelocityDecelAsync(CancellationToken ct = default);
+
+    /// <summary>读取位置模式加速时间 (ms)，读 0x6083:00</summary>
+    Task<int?> ReadProfileAccelAsync(CancellationToken ct = default);
+
+    /// <summary>读取位置模式减速时间 (ms)，读 0x6084:00</summary>
+    Task<int?> ReadProfileDecelAsync(CancellationToken ct = default);
 }
 
 /// <summary>电机实时数据快照（对应旧项目 4 路 TPDO）</summary>

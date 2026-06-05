@@ -28,8 +28,8 @@ public static class LoadSequenceParser
         "TargetTorqueNm",
         "VelocityRpm",
         "VelocityMotionMode",
-        "VelocityForwardMs",
-        "VelocityReverseMs",
+        "VelocityForwardSeconds",
+        "VelocityReverseSeconds",
         "VelocityStopMs",
         "VelocityAccelMs",
         "VelocityDecelMs",
@@ -116,8 +116,8 @@ public static class LoadSequenceParser
                 FormatNullableDouble(step.TargetTorqueNm),
                 FormatNullableInt(step.VelocityRpm),
                 FormatEnum(step.VelocityMotionMode),
-                FormatNullableInt(step.VelocityForwardMs),
-                FormatNullableInt(step.VelocityReverseMs),
+                FormatNullableDouble(step.VelocityForwardSeconds),
+                FormatNullableDouble(step.VelocityReverseSeconds),
                 FormatNullableInt(step.VelocityStopMs),
                 FormatNullableInt(step.VelocityAccelMs),
                 FormatNullableInt(step.VelocityDecelMs),
@@ -174,8 +174,8 @@ public static class LoadSequenceParser
 
             VelocityRpm = ParseNullableInt(GetFieldByNames(parts, map, "VelocityRpm"), "VelocityRpm"),
             VelocityMotionMode = ParseVelocityMotionModeOrNull(GetFieldByNames(parts, map, "VelocityMotionMode", "MotionMode")),
-            VelocityForwardMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "VelocityForwardMs", "ForwardMs"), "VelocityForwardMs"),
-            VelocityReverseMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "VelocityReverseMs", "ReverseMs"), "VelocityReverseMs"),
+            VelocityForwardSeconds = ParseVelocityDurationSeconds(parts, map, "VelocityForwardSeconds", "ForwardSeconds", "VelocityForwardMs", "ForwardMs"),
+            VelocityReverseSeconds = ParseVelocityDurationSeconds(parts, map, "VelocityReverseSeconds", "ReverseSeconds", "VelocityReverseMs", "ReverseMs"),
             VelocityStopMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "VelocityStopMs", "VelStopMs"), "VelocityStopMs"),
             VelocityAccelMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "VelocityAccelMs"), "VelocityAccelMs"),
             VelocityDecelMs = ParseNullableNonNegativeInt(GetFieldByNames(parts, map, "VelocityDecelMs"), "VelocityDecelMs"),
@@ -229,6 +229,18 @@ public static class LoadSequenceParser
         return string.Empty;
     }
 
+    private static bool TryGetFieldByName(string[] parts, Dictionary<string, int> map, string name, out string text)
+    {
+        if (map.TryGetValue(name, out var index))
+        {
+            text = GetField(parts, index);
+            return true;
+        }
+
+        text = string.Empty;
+        return false;
+    }
+
     private static string GetField(string[] parts, int index)
         => index >= 0 && index < parts.Length
             ? parts[index].Trim().TrimStart('\uFEFF', '\u200B', '\u2060', '\u0000')
@@ -265,6 +277,41 @@ public static class LoadSequenceParser
         if (value < 0)
             throw new FormatException($"第 {name} 列：不能为负数（{text}）。");
         return value;
+    }
+
+    private static double? ParseNullableNonNegativeDouble(string text, string name)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+
+        var value = ParseDouble(text, name);
+        if (value < 0)
+            throw new FormatException($"第 {name} 列：不能为负数（{text}）。");
+        return value;
+    }
+
+    private static double? ParseVelocityDurationSeconds(
+        string[] parts,
+        Dictionary<string, int> map,
+        string secondsName,
+        string shortSecondsName,
+        string millisecondsName,
+        string shortMillisecondsName)
+    {
+        if (TryGetFieldByName(parts, map, secondsName, out var secondsText)
+            || TryGetFieldByName(parts, map, shortSecondsName, out secondsText))
+        {
+            return ParseNullableNonNegativeDouble(secondsText, secondsName);
+        }
+
+        if (TryGetFieldByName(parts, map, millisecondsName, out var millisecondsText)
+            || TryGetFieldByName(parts, map, shortMillisecondsName, out millisecondsText))
+        {
+            var milliseconds = ParseNullableNonNegativeDouble(millisecondsText, millisecondsName);
+            return milliseconds / 1000.0;
+        }
+
+        return null;
     }
 
     private static double ParseDouble(string text, string name)

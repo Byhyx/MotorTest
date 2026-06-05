@@ -52,8 +52,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
     // ── 速度模式参数 ────────────────────────────────────────
     [ObservableProperty] private int _velocityRpm = 100;
-    [ObservableProperty] private int _forwardMs = 2000;
-    [ObservableProperty] private int _reverseMs = 2000;
+    [ObservableProperty] private double _forwardSeconds = 2.0;
+    [ObservableProperty] private double _reverseSeconds = 2.0;
     [ObservableProperty] private int _velStopMs = 500;
     [ObservableProperty] private VelocityMotionMode _velocityMotionMode = VelocityMotionMode.Bidirectional;
     [ObservableProperty] private int _velocityAccelMs = 200;
@@ -86,9 +86,11 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
     // ── 采集参数 ───────────────────────────────────────────
     [ObservableProperty] private int _collectionTimeS = 1;
-    [ObservableProperty] private string _recordDirectory = "TestLogs";
+    [ObservableProperty] private string _recordFilePath = "";
     [ObservableProperty] private bool _isRecordEnabled;
     [ObservableProperty] private int _powerRecoverRetryCount = 3;
+    [ObservableProperty] private string _userSetTorqueNmText = "";
+
     public ObservableCollection<SequenceRecordFieldItem> RecordFields { get; } = [];
 
     // ── Modbus 带载序列 ─────────────────────────────────────
@@ -195,8 +197,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
         SelectedMode       = s.Mode;
         VelocityRpm        = s.VelocityRpm;
-        ForwardMs          = s.ForwardMs;
-        ReverseMs          = s.ReverseMs;
+        ForwardSeconds     = s.ForwardSeconds;
+        ReverseSeconds     = s.ReverseSeconds;
         VelStopMs          = s.VelStopMs;
         VelocityMotionMode = s.VelocityMotionMode;
         VelocityAccelMs    = s.VelocityAccelMs;
@@ -219,7 +221,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         VoltageMinThreshold  = s.VoltageMinThreshold;
         VoltageMaxThreshold  = s.VoltageMaxThreshold;
         CollectionTimeS    = s.CollectionTimeS;
-        RecordDirectory    = ResolveRecordDirectory(s.RecordDirectory);
+        RecordFilePath     = s.RecordFilePath;
         ApplyRecordFieldSelection(s.RecordFields);
         ApplyPowerCycleFieldSelection(s.PowerCycleRecordFields);
         PowerRecoverRetryCount = Math.Max(1, s.PowerRecoverRetryCount);
@@ -313,6 +315,26 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         await _motor.QuickStopAsync();
     }
 
+    [RelayCommand]
+    private async Task ReadVelocityAccelDecelAsync()
+    {
+        if (_motor is null) return;
+        var accel = await _motor.ReadVelocityAccelAsync();
+        if (accel.HasValue) VelocityAccelMs = accel.Value;
+        var decel = await _motor.ReadVelocityDecelAsync();
+        if (decel.HasValue) VelocityDecelMs = decel.Value;
+    }
+
+    [RelayCommand]
+    private async Task ReadProfileAccelDecelAsync()
+    {
+        if (_motor is null) return;
+        var accel = await _motor.ReadProfileAccelAsync();
+        if (accel.HasValue) AccelMs = accel.Value;
+        var decel = await _motor.ReadProfileDecelAsync();
+        if (decel.HasValue) DecelMs = decel.Value;
+    }
+
     // ── 测试控制 ─────────────────────────────────────────────
 
     [RelayCommand(CanExecute = nameof(CanStart))]
@@ -351,7 +373,6 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             ClearRunLog();
             AutoScrollLog = true;
             AppendRunLog("准备启动耐久测试...");
-            SaveSettings();
             var timeRecordFields = GetSelectedRecordFields();
             var powerCycleRecordFields = GetPowerCycleRecordFields();
 
@@ -359,8 +380,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             {
                 Mode              = SelectedMode,
                 VelocityRpm       = VelocityRpm,
-                ForwardMs         = ForwardMs,
-                ReverseMs         = ReverseMs,
+                ForwardSeconds    = ForwardSeconds,
+                ReverseSeconds    = ReverseSeconds,
                 VelStopMs         = VelStopMs,
                 VelocityMotionMode = VelocityMotionMode,
                 VelocityAccelMs   = VelocityAccelMs,
@@ -375,7 +396,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 TorqueMaxSpeed    = TorqueMaxSpeed,
                 TorqueRampMs      = TorqueRampMs,
                 StopTimeS         = StopTimeS,
-                RunDurationHours  = Math.Max(0.001, RunDurationHours),
+                RunDurationHours  = RunDurationHours,
                 LoadSequenceCycles = Math.Max(0, LoadSequenceCycles),
                 CurrentThreshold  = CurrentThreshold,
                 TorqueThreshold   = TorqueThreshold,
@@ -386,8 +407,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 RecordFields      = timeRecordFields,
                 PowerCycleRecordFields = powerCycleRecordFields,
                 PowerRecoverRetryCount = Math.Max(1, PowerRecoverRetryCount),
+                UserSetTorqueNm = ParseOptionalDouble(UserSetTorqueNmText),
                 RecordFilePath    = IsRecordEnabled && (timeRecordFields.Count > 0 || powerCycleRecordFields.Count > 0)
-                    ? BuildRecordPath(RecordDirectory)
+                    ? RecordFilePath
                     : string.Empty,
                 NodeId           = _nodeId,
                 ModbusEnabled     = _modbusVm.IsModbusEnabled,
@@ -488,10 +510,14 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             {
                 case TestSequenceState.Running:
                     StateText = "运行中";
-                    PhaseProgress = e.PhaseTotalS > 0 ? e.PhaseElapsedS / e.PhaseTotalS : 0;
+                    PhaseProgress = e.PhaseTotalS > 0 && !IsInfiniteDuration(e.PhaseTotalS)
+                        ? e.PhaseElapsedS / e.PhaseTotalS
+                        : 0;
                     UpdateStatusSummaryFromEngine(e);
                     if (_modbusVm.IsDynamometerEnabled && e.CompletedLoops >= 0)
                         ProgressText = $"步骤 {e.CompletedLoops + 1}  {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
+                    else if (IsInfiniteDuration(e.PhaseTotalS))
+                        ProgressText = $"已运行 {e.PhaseElapsedS / 3600.0:F3}h / 无限";
                     else
                         ProgressText = $"已运行 {e.PhaseElapsedS / 3600.0:F3}h / {e.PhaseTotalS / 3600.0:F3}h";
                     break;
@@ -521,7 +547,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             HasAlarm = true;
             AlarmText = $"⚠️ {alarm.Message}";
             AppendRunLog($"阈值超限：{alarm.Message}");
-            MessageBox.Show($"{alarm.Message}\n测试流程已停止。", "阈值报警", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show($"{alarm.Message}\n测试流程已停止。\n节点：0x{_nodeId:X2}", "阈值报警", MessageBoxButton.OK, MessageBoxImage.Warning);
         });
     }
 
@@ -530,39 +556,14 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
     // ── 辅助 ─────────────────────────────────────────────────
 
-    private static string BuildRecordPath(string? recordDirectory)
-    {
-        var dir = ResolveRecordDirectory(recordDirectory);
-        Directory.CreateDirectory(dir);
-        return Path.Combine(dir, $"test_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
-    }
-
-    private static string ResolveRecordDirectory(string? recordDirectory)
-    {
-        try
-        {
-            var dir = string.IsNullOrWhiteSpace(recordDirectory)
-                ? "TestLogs"
-                : recordDirectory.Trim();
-
-            if (!Path.IsPathRooted(dir))
-                dir = Path.Combine(AppContext.BaseDirectory, dir);
-
-            return Path.GetFullPath(dir);
-        }
-        catch
-        {
-            return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "TestLogs"));
-        }
-    }
-
     private void UpdateStatusSummaryFromEngine(TestSequenceEngine engine)
     {
-        var taskHours = Math.Max(0d, engine.PhaseTotalS) / 3600.0;
+        var isInfinite = IsInfiniteDuration(engine.PhaseTotalS);
+        var taskHours = isInfinite ? 0d : Math.Max(0d, engine.PhaseTotalS) / 3600.0;
         var elapsedHours = Math.Max(0d, engine.PhaseElapsedS) / 3600.0;
-        var remainingHours = Math.Max(0d, engine.PhaseTotalS - engine.PhaseElapsedS) / 3600.0;
+        var remainingHours = isInfinite ? 0d : Math.Max(0d, engine.PhaseTotalS - engine.PhaseElapsedS) / 3600.0;
 
-        CurrentTaskDurationText = taskHours.ToString("F3", CultureInfo.InvariantCulture);
+        CurrentTaskDurationText = isInfinite ? "无限" : taskHours.ToString("F3", CultureInfo.InvariantCulture);
 
         if (IsLoadSequenceEnabled())
         {
@@ -576,15 +577,16 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         }
 
         ProgressSecondaryLabel = "未完成时长(h)";
-        ProgressSecondaryValue = remainingHours.ToString("F3", CultureInfo.InvariantCulture);
+        ProgressSecondaryValue = isInfinite ? "无限" : remainingHours.ToString("F3", CultureInfo.InvariantCulture);
     }
 
     private void ResetStatusSummaryFromConfig()
     {
         var taskHours = GetConfiguredCurrentTaskHours();
-        CurrentTaskDurationText = taskHours.ToString("F3", CultureInfo.InvariantCulture);
+        var isInfinite = !IsLoadSequenceEnabled() && taskHours <= 0;
+        CurrentTaskDurationText = isInfinite ? "无限" : taskHours.ToString("F3", CultureInfo.InvariantCulture);
         ProgressSecondaryLabel = "未完成时长(h)";
-        ProgressSecondaryValue = taskHours.ToString("F3", CultureInfo.InvariantCulture);
+        ProgressSecondaryValue = isInfinite ? "无限" : taskHours.ToString("F3", CultureInfo.InvariantCulture);
 
         if (IsLoadSequenceEnabled())
         {
@@ -606,8 +608,23 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             return firstStep is null ? 0d : Math.Max(0d, firstStep.DurationHours);
         }
 
-        return Math.Max(0.001, RunDurationHours);
+        return RunDurationHours;
     }
+
+    public string BuildCurrentRecordHeader()
+    {
+        var fields = GetSelectedRecordFields()
+            .Concat(GetPowerCycleRecordFields())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        return TestDataRecorder.BuildExpectedHeader(fields, null,
+            _modbusVm.IsModbusEnabled,
+            _modbusVm.IsModbusEnabled && _modbusVm.IsTorqueSensorEnabled);
+    }
+
+    private static bool IsInfiniteDuration(double phaseTotalS)
+        => double.IsInfinity(phaseTotalS) || phaseTotalS >= TimeSpan.MaxValue.TotalSeconds / 2;
 
     // ── 配置导入/导出 ─────────────────────────────────────────
 
@@ -641,7 +658,6 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 return;
             }
             ApplyProfile(profile);
-            SaveSettings();
             ConfigOperationCompleted?.Invoke($"配置已从 {Path.GetFileName(path)} 导入成功");
         }
         catch (Exception ex)
@@ -658,8 +674,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         CreatedAt            = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
         Mode                 = SelectedMode,
         VelocityRpm          = VelocityRpm,
-        ForwardMs            = ForwardMs,
-        ReverseMs            = ReverseMs,
+        ForwardSeconds       = ForwardSeconds,
+        ReverseSeconds       = ReverseSeconds,
         VelStopMs            = VelStopMs,
         VelocityMotionMode   = VelocityMotionMode,
         VelocityAccelMs      = VelocityAccelMs,
@@ -674,7 +690,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         TorqueMaxSpeed       = TorqueMaxSpeed,
         TorqueRampMs         = TorqueRampMs,
         StopTimeS            = StopTimeS,
-        RunDurationHours      = Math.Max(0.001, RunDurationHours),
+        RunDurationHours      = RunDurationHours,
         LoadSequenceCycles    = Math.Max(0, LoadSequenceCycles),
         CurrentThreshold     = CurrentThreshold,
         TorqueThreshold      = TorqueThreshold,
@@ -701,8 +717,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     {
         SelectedMode         = p.Mode;
         VelocityRpm          = p.VelocityRpm;
-        ForwardMs            = p.ForwardMs;
-        ReverseMs            = p.ReverseMs;
+        ForwardSeconds       = p.ForwardSeconds;
+        ReverseSeconds       = p.ReverseSeconds;
         VelStopMs            = p.VelStopMs;
         VelocityMotionMode   = p.VelocityMotionMode;
         VelocityAccelMs      = p.VelocityAccelMs;
@@ -737,8 +753,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         var s = _settings.Current.TestSequence;
         s.Mode               = SelectedMode;
         s.VelocityRpm         = VelocityRpm;
-        s.ForwardMs           = ForwardMs;
-        s.ReverseMs           = ReverseMs;
+        s.ForwardSeconds      = ForwardSeconds;
+        s.ReverseSeconds      = ReverseSeconds;
         s.VelStopMs           = VelStopMs;
         s.VelocityMotionMode  = VelocityMotionMode;
         s.VelocityAccelMs     = VelocityAccelMs;
@@ -753,7 +769,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         s.TorqueMaxSpeed      = TorqueMaxSpeed;
         s.TorqueRampMs        = TorqueRampMs;
         s.StopTimeS           = StopTimeS;
-        s.RunDurationHours    = Math.Max(0.001, RunDurationHours);
+        s.RunDurationHours    = RunDurationHours;
         s.LoadSequenceCycles  = Math.Max(0, LoadSequenceCycles);
         s.CurrentThreshold    = CurrentThreshold;
         s.TorqueThreshold     = TorqueThreshold;
@@ -761,7 +777,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         s.VoltageMinThreshold  = VoltageMinThreshold;
         s.VoltageMaxThreshold  = VoltageMaxThreshold;
         s.CollectionTimeS    = CollectionTimeS;
-        s.RecordDirectory    = ResolveRecordDirectory(RecordDirectory);
+        s.RecordFilePath     = RecordFilePath;
         s.RecordFields       = GetSelectedRecordFields();
         s.PowerCycleRecordFields = GetPowerCycleRecordFields();
         s.PowerRecoverRetryCount = Math.Max(1, PowerRecoverRetryCount);
@@ -809,6 +825,12 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         bool selectNone = selectedSet is null || selectedSet.Count == 0;
         foreach (var field in RecordFields)
             field.IsPowerCycleSelected = !selectNone && selectedSet!.Contains(field.FieldName);
+    }
+
+    private static double? ParseOptionalDouble(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
     }
 
     private void DisposeEngine()
@@ -874,4 +896,3 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         DisposeEngine();
     }
 }
-

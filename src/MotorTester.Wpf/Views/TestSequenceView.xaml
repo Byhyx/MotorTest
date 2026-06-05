@@ -29,8 +29,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="230"/>
+                <RowDefinition Height="280"/>
             </Grid.RowDefinitions>
 
             <!-- 测试状态 -->
@@ -63,21 +62,25 @@
                 </Grid>
             </Border>
 
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
+            <Grid Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
 
-                    <!-- 报警 -->
-                    <Border Style="{StaticResource AlarmBanner}" Margin="0,0,0,6"
-                            Visibility="{Binding HasAlarm, Converter={StaticResource BoolToVisConverter}}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="⚠ " Foreground="{StaticResource ColorDanger}" FontWeight="Bold"/>
-                            <TextBlock Text="{Binding AlarmText}" Foreground="{StaticResource ColorDanger}"
-                                       FontWeight="Bold" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
+                <!-- 报警 -->
+                <Border Grid.Row="0" Style="{StaticResource AlarmBanner}" Margin="0,0,0,6"
+                        Visibility="{Binding HasAlarm, Converter={StaticResource BoolToVisConverter}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="⚠ " Foreground="{StaticResource ColorDanger}" FontWeight="Bold"/>
+                        <TextBlock Text="{Binding AlarmText}" Foreground="{StaticResource ColorDanger}"
+                                   FontWeight="Bold" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
 
-                    <TabControl Margin="0,0,0,6">
-                        <TabItem Header="模式参数">
+                <TabControl Grid.Row="1" Margin="0,0,0,6">
+                    <TabItem Header="模式参数">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <Grid Margin="8,6,8,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -89,7 +92,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="90"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
@@ -111,7 +114,10 @@
                                              Text="{Binding RunDurationHours, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource FlexibleDoubleConverter}}"
                                              IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
                                              Margin="0,4"/>
-                                    <TextBlock Grid.Row="1" Grid.Column="2" Text="h" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+                                    <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,4,0,4">
+                                        <TextBlock Text="h" Style="{StaticResource LabelText}"/>
+                                        <TextBlock Text=" 0=无限" Style="{StaticResource HintText}" Margin="2,0,0,0"/>
+                                    </StackPanel>
 
                                     <TextBlock Grid.Row="2" Grid.Column="0"
                                                Text="速度方式"
@@ -134,7 +140,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="90"/>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="44"/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
@@ -146,22 +152,22 @@
                                         <TextBlock Grid.Row="0" Grid.Column="0" Text="转速" Style="{StaticResource FieldLabel}" Margin="0,4"/>
                                         <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding VelocityRpm, UpdateSourceTrigger=PropertyChanged}"
                                                  IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
-                                        <TextBlock Grid.Row="0" Grid.Column="2" Text="rpm" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="2" Text="0.1rpm" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
 
                                         <TextBlock Grid.Row="1" Grid.Column="0" Text="正转时间" Style="{StaticResource FieldLabel}" Margin="0,4"
                                                    Visibility="{Binding IsVelocityBidirectional, Converter={StaticResource BoolToVisConverter}}"/>
-                                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ForwardMs, UpdateSourceTrigger=PropertyChanged}"
+                                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ForwardSeconds, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource FlexibleDoubleConverter}}"
                                                  IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"
                                                  Visibility="{Binding IsVelocityBidirectional, Converter={StaticResource BoolToVisConverter}}"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="2" Text="ms" Style="{StaticResource LabelText}" Margin="6,4,0,4"
+                                        <TextBlock Grid.Row="1" Grid.Column="2" Text="s" Style="{StaticResource LabelText}" Margin="6,4,0,4"
                                                    Visibility="{Binding IsVelocityBidirectional, Converter={StaticResource BoolToVisConverter}}"/>
 
                                         <TextBlock Grid.Row="2" Grid.Column="0" Text="反转时间" Style="{StaticResource FieldLabel}" Margin="0,4"
                                                    Visibility="{Binding IsVelocityBidirectional, Converter={StaticResource BoolToVisConverter}}"/>
-                                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReverseMs, UpdateSourceTrigger=PropertyChanged}"
+                                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReverseSeconds, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource FlexibleDoubleConverter}}"
                                                  IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"
                                                  Visibility="{Binding IsVelocityBidirectional, Converter={StaticResource BoolToVisConverter}}"/>
-                                        <TextBlock Grid.Row="2" Grid.Column="2" Text="ms" Style="{StaticResource LabelText}" Margin="6,4,0,4"
+                                        <TextBlock Grid.Row="2" Grid.Column="2" Text="s" Style="{StaticResource LabelText}" Margin="6,4,0,4"
                                                    Visibility="{Binding IsVelocityBidirectional, Converter={StaticResource BoolToVisConverter}}"/>
                                         <TextBlock Grid.Row="3" Grid.Column="0" Text="换向停止" Style="{StaticResource FieldLabel}" Margin="0,4"
                                                    Visibility="{Binding IsVelocityBidirectional, Converter={StaticResource BoolToVisConverter}}"/>
@@ -172,23 +178,26 @@
                                                    Visibility="{Binding IsVelocityBidirectional, Converter={StaticResource BoolToVisConverter}}"/>
 
                                         <TextBlock Grid.Row="4" Grid.Column="0" Text="加速/减速" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
+                                        <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,4">
                                             <TextBox Text="{Binding VelocityAccelMs, UpdateSourceTrigger=PropertyChanged}"
                                                      IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
                                                      Width="60" Margin="0,0,4,0"/>
                                             <TextBlock Text="/" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                             <TextBox Text="{Binding VelocityDecelMs, UpdateSourceTrigger=PropertyChanged}"
                                                      IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
-                                                     Width="60"/>
+                                                     Width="60" Margin="0,0,6,0"/>
+                                            <TextBlock Text="ms" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                            <Button Content="读取" Command="{Binding ReadVelocityAccelDecelCommand}"
+                                                    Style="{StaticResource BtnSecondary}" Width="50" Padding="0,0"
+                                                    IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"/>
                                         </StackPanel>
-                                        <TextBlock Grid.Row="4" Grid.Column="2" Text="ms" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
                                     </Grid>
 
                                     <Grid Visibility="{Binding SelectedMode, Converter={StaticResource TestModeVisConverter}, ConverterParameter=Position}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="90"/>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="44"/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
@@ -218,16 +227,19 @@
                                         <TextBlock Grid.Row="3" Grid.Column="2" Text="rpm" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
 
                                         <TextBlock Grid.Row="4" Grid.Column="0" Text="加速/减速" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
+                                        <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,4">
                                             <TextBox Text="{Binding AccelMs, UpdateSourceTrigger=PropertyChanged}"
                                                      IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
                                                      Width="60" Margin="0,0,4,0"/>
                                             <TextBlock Text="/" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                             <TextBox Text="{Binding DecelMs, UpdateSourceTrigger=PropertyChanged}"
                                                      IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
-                                                     Width="60"/>
+                                                     Width="60" Margin="0,0,6,0"/>
+                                            <TextBlock Text="ms" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                            <Button Content="读取" Command="{Binding ReadProfileAccelDecelCommand}"
+                                                    Style="{StaticResource BtnSecondary}" Width="50" Padding="0,0"
+                                                    IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"/>
                                         </StackPanel>
-                                        <TextBlock Grid.Row="4" Grid.Column="2" Text="ms" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
                                     </Grid>
 
                                     <Grid Visibility="{Binding SelectedMode, Converter={StaticResource TestModeVisConverter}, ConverterParameter=Torque}">
@@ -258,8 +270,10 @@
                                     </Grid>
                                 </Grid>
                             </Grid>
+                        </ScrollViewer>
                         </TabItem>
                         <TabItem Header="阈值参数">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <Grid Margin="8,6,8,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="90"/>
@@ -304,9 +318,11 @@
                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
                                 <TextBlock Grid.Row="5" Grid.Column="2" Text="次" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
                             </Grid>
+                        </ScrollViewer>
                         </TabItem>
 
                         <TabItem Header="记录字段">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <Grid Margin="8,6,8,8">
                                 <DataGrid ItemsSource="{Binding RecordFields}"
                                           AutoGenerateColumns="False"
@@ -326,8 +342,10 @@
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>
+                        </ScrollViewer>
                         </TabItem>
                         <TabItem Header="测试序列">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel Margin="8,6,8,8">
                                 <CheckBox Content="启用外设联动（确保外设设置正常）"
                                           IsChecked="{Binding ModbusVm.IsModbusEnabled}"
@@ -415,12 +433,12 @@
                                     </DataGrid>
                                 </Grid>
                             </StackPanel>
+                        </ScrollViewer>
                         </TabItem>
                     </TabControl>
-                </StackPanel>
-            </ScrollViewer>
+                </Grid>
 
-            <Grid Grid.Row="2" Grid.RowSpan="2" Margin="0,8,0,0">
+            <Grid Grid.Row="2" Margin="0,8,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="3*"/>
                     <ColumnDefinition Width="8"/>
@@ -440,6 +458,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <CheckBox Grid.Row="0"
@@ -456,37 +475,42 @@
                                 <TextBlock Text="秒" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
                             </StackPanel>
 
-                            <Grid Grid.Row="2">
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="设定扭矩" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                                <TextBox Text="{Binding UserSetTorqueNmText, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="80" Margin="6,0,4,0"
+                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"/>
+                                <TextBlock Text="Nm" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <Grid Grid.Row="3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0"
-                                           Text="记录目录"
+                                           Text="记录文件"
                                            Style="{StaticResource FieldLabel}"
                                            VerticalAlignment="Center"/>
                                 <TextBox Grid.Column="1"
-                                         Text="{Binding RecordDirectory, UpdateSourceTrigger=PropertyChanged}"
+                                         Text="{Binding RecordFilePath, UpdateSourceTrigger=PropertyChanged}"
+                                         IsReadOnly="True"
                                          Margin="6,0,0,0"/>
                             </Grid>
                         </Grid>
 
-                        <WrapPanel>
+                        <UniformGrid Rows="2" Columns="2">
                             <Button Content="开始测试" Command="{Binding StartTestCommand}"
-                                    Style="{StaticResource BtnSuccess}"
-                                    Width="88" Margin="0,0,8,0"/>
+                                    Style="{StaticResource BtnSuccess}" Margin="0,0,4,4"/>
                             <Button Content="停止测试" Command="{Binding StopTestCommand}"
-                                    Style="{StaticResource BtnDanger}"
-                                    Width="88" Margin="0,0,16,0"/>
+                                    Style="{StaticResource BtnDanger}" Margin="4,0,0,4"/>
                             <Button Content="导出配置" Click="ExportConfig_Click"
                                     IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
-                                    Style="{StaticResource BtnSecondary}"
-                                    Width="80" Margin="0,0,8,0"/>
+                                    Style="{StaticResource BtnSecondary}" Margin="0,4,4,0"/>
                             <Button Content="导入配置" Click="ImportConfig_Click"
                                     IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
-                                    Style="{StaticResource BtnSecondary}"
-                                    Width="80"/>
-                        </WrapPanel>
+                                    Style="{StaticResource BtnSecondary}" Margin="4,4,0,0"/>
+                        </UniformGrid>
                     </StackPanel>
                 </Border>
 
@@ -507,10 +531,6 @@
                             <CheckBox Content="自动滚动"
                                       IsChecked="{Binding AutoScrollLog}"
                                       VerticalAlignment="Center"/>
-                            <TextBlock Margin="12,0,0,0"
-                                       VerticalAlignment="Center"
-                                       Foreground="{StaticResource TextSecondary}"
-                                       Text="滚轮浏览日志后会自动关闭自动滚动。"/>
                         </DockPanel>
 
                         <TextBox x:Name="RunLogBox"
@@ -518,13 +538,12 @@
                                  Text="{Binding RunLog, Mode=OneWay}"
                                  IsReadOnly="True"
                                  AcceptsReturn="True"
-                                 VerticalScrollBarVisibility="Auto"
+                                 VerticalScrollBarVisibility="Visible"
                                  HorizontalScrollBarVisibility="Auto"
                                  TextWrapping="NoWrap"
                                  FontFamily="Consolas"
                                  FontSize="12"
-                                 TextChanged="RunLogBox_TextChanged"
-                                 PreviewMouseWheel="RunLogBox_PreviewMouseWheel"/>
+                                 TextChanged="RunLogBox_TextChanged"/>
                     </Grid>
                 </GroupBox>
             </Grid>

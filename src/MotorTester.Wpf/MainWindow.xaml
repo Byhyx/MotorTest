@@ -51,9 +51,39 @@
                         <MenuItem Header="导出配置" Command="{Binding Connection.ExportConfigCommand}"/>
                     </MenuItem>
                     <MenuItem Header="视图(_V)">
-                        <MenuItem Header="节点控制区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeControl}"/>
-                        <MenuItem Header="节点工作区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeWorkspace}"/>
-                        <MenuItem Header="多节点联动" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.MultiNodeLinkage}"/>
+                        <MenuItem Header="控制区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeControl}">
+                            <MenuItem.Style>
+                                <Style TargetType="MenuItem">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.NodeControl}">
+                                            <Setter Property="IsChecked" Value="True"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </MenuItem.Style>
+                        </MenuItem>
+                        <MenuItem Header="工作区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeWorkspace}">
+                            <MenuItem.Style>
+                                <Style TargetType="MenuItem">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.NodeWorkspace}">
+                                            <Setter Property="IsChecked" Value="True"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </MenuItem.Style>
+                        </MenuItem>
+                        <MenuItem Header="节点联动" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.MultiNodeLinkage}">
+                            <MenuItem.Style>
+                                <Style TargetType="MenuItem">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.MultiNodeLinkage}">
+                                            <Setter Property="IsChecked" Value="True"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </MenuItem.Style>
+                        </MenuItem>
                     </MenuItem>
                     <MenuItem Header="工具(_T)">
                         <MenuItem Header="固件升级" Command="{Binding Connection.OpenFirmwareUpdateCommand}"/>
@@ -119,14 +149,14 @@
                                                         <TabItem Header="电机控制">
                                                             <views:MotorControlView DataContext="{Binding MotorControl}"/>
                                                         </TabItem>
-                                                        <TabItem Header="参数管理">
-                                                            <views:ParameterView DataContext="{Binding Parameter}"/>
+                                                        <TabItem Header="耐久测试">
+                                                            <views:TestSequenceView DataContext="{Binding TestSequence}"/>
                                                         </TabItem>
                                                         <TabItem Header="数据采集">
                                                             <views:TrendChartView DataContext="{Binding TrendChart}"/>
                                                         </TabItem>
-                                                        <TabItem Header="耐久测试">
-                                                            <views:TestSequenceView DataContext="{Binding TestSequence}"/>
+                                                        <TabItem Header="参数管理">
+                                                            <views:ParameterView DataContext="{Binding Parameter}"/>
                                                         </TabItem>
                                                         <TabItem Header="外设设置">
                                                             <views:ModbusView DataContext="{Binding Modbus}"/>
@@ -142,7 +172,7 @@
                         <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.MultiNodeLinkage}">
                             <Setter Property="Content">
                                 <Setter.Value>
-                                    <views:MultiNodeLinkageView DataContext="{Binding MultiNodeLinkage}"/>
+                                    <views:MultiNodeLinkageView DataContext="{Binding DataContext.MultiNodeLinkage, RelativeSource={RelativeSource AncestorType=ContentControl}}"/>
                                 </Setter.Value>
                             </Setter>
                         </DataTrigger>
@@ -159,7 +189,7 @@
             </StatusBar.ItemsPanel>
             <StatusBarItem DockPanel.Dock="Right" Padding="12,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="软件版本 v1.0.4" Foreground="#A8B8CC" Margin="0,0,16,0"/>
+                    <TextBlock Text="软件版本 v1.0.6" Foreground="#A8B8CC" Margin="0,0,16,0"/>
                     <TextBlock Text="{Binding SelectedWorkspace.MotorControl.FirmwareVersion, Mode=OneWay}"
                                Foreground="#A8B8CC"/>
                 </StackPanel>

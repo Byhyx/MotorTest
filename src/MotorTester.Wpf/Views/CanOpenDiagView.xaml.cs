@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -144,7 +145,16 @@ public partial class CanOpenDiagView : UserControl
     private void NodeStates_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is DataGrid grid && grid.SelectedItem is NodeStateItem item)
+        {
             DiagVm?.ActivateSingleMotorCommand.Execute(item.NodeId);
+            if (DataContext is MainViewModel mainVm)
+            {
+                var option = mainVm.NodeOptions.FirstOrDefault(o => o.NodeId == item.NodeId);
+                if (option is not null)
+                    mainVm.SelectedNodeOption = option;
+                mainVm.SwitchViewCommand.Execute(ViewType.NodeWorkspace);
+            }
+        }
     }
 
     private void Button_Click(object sender, RoutedEventArgs e)

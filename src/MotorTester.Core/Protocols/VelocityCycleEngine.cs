@@ -73,14 +73,18 @@ public sealed class VelocityCycleEngine : IDisposable
     }
 
     /// <summary>等待实际速度归零，超时后继续</summary>
-    private async Task WaitForZeroAsync(CancellationToken ct)
+    private async Task<TimeSpan> WaitForZeroAsync(CancellationToken ct)
     {
+        var startedUtc = DateTime.UtcNow;
         var deadline = DateTime.UtcNow.AddMilliseconds(_timings.VelocityZeroTimeoutMs);
         while (!ct.IsCancellationRequested && DateTime.UtcNow < deadline)
         {
-            if (Math.Abs(_getActualVelocity()) <= _timings.VelocityZeroThresholdRpm) return;
+            if (Math.Abs(_getActualVelocity()) <= _timings.VelocityZeroThresholdRpm)
+                return DateTime.UtcNow - startedUtc;
             await Task.Delay(_timings.VelocityZeroPollingMs, ct);
         }
+
+        return DateTime.UtcNow - startedUtc;
     }
 
     private async Task RunAsync(
@@ -111,7 +115,8 @@ public sealed class VelocityCycleEngine : IDisposable
 
                     await _setVelocity(0, ct);
                     StatusChanged?.Invoke("等待速度归零...");
-                    await WaitForZeroAsync(ct);
+                    var zeroWait = await WaitForZeroAsync(ct);
+                    StatusChanged?.Invoke($"速度归零耗时 {zeroWait.TotalMilliseconds:F0}ms");
 
                     completed++;
                     StatusChanged?.Invoke($"完成第 {completed} 次循环");
@@ -134,10 +139,10 @@ public sealed class VelocityCycleEngine : IDisposable
                 // 发停止指令，等速度归零，再计时 stopMs
                 await _setVelocity(0, ct);
                 StatusChanged?.Invoke("等待速度归零...");
-                await WaitForZeroAsync(ct);
+                var forwardZeroWait = await WaitForZeroAsync(ct);
                 if (stopMs > 0)
                 {
-                    StatusChanged?.Invoke("换向停止中...");
+                    StatusChanged?.Invoke($"速度归零耗时 {forwardZeroWait.TotalMilliseconds:F0}ms，换向停止 {stopMs}ms...");
                     await Task.Delay(stopMs, ct);
                 }
 
@@ -149,7 +154,7 @@ public sealed class VelocityCycleEngine : IDisposable
                 // 发停止指令，等速度归零，再计时 stopMs
                 await _setVelocity(0, ct);
                 StatusChanged?.Invoke("等待速度归零...");
-                await WaitForZeroAsync(ct);
+                var reverseZeroWait = await WaitForZeroAsync(ct);
 
                 completed++;
                 StatusChanged?.Invoke($"完成第 {completed} 次循环");
@@ -157,7 +162,7 @@ public sealed class VelocityCycleEngine : IDisposable
 
                 if (stopMs > 0 && (!isCompleted || applyStopBeforeCompletion))
                 {
-                    StatusChanged?.Invoke("换向停止中...");
+                    StatusChanged?.Invoke($"速度归零耗时 {reverseZeroWait.TotalMilliseconds:F0}ms，换向停止 {stopMs}ms...");
                     await Task.Delay(stopMs, ct);
                 }
 

@@ -1,7 +1,9 @@
+using System;
 using System.Diagnostics;
 using System.Buffers.Binary;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
+using MotorTester.Core.Settings;
 
 namespace MotorTester.Infrastructure.CanOpen;
 
@@ -31,6 +33,7 @@ public sealed class MotorController : IMotorController, IDisposable
     private readonly ISdoClient _sdo;
     private readonly ICanOpenRouter _router;
     private readonly INmtService _nmt;
+    private readonly TpdoMappingConfig _tpdoMapping;
     private IDisposable? _tpdoSub;
 
     private volatile Cia402State _state = Cia402State.Unknown;
@@ -46,12 +49,13 @@ public sealed class MotorController : IMotorController, IDisposable
     public event Action<Cia402State>? StateChanged;
     public event Action<MotorRealtimeData>? DataUpdated;
 
-    public MotorController(byte nodeId, ISdoClient sdo, ICanOpenRouter router, INmtService nmt)
+    public MotorController(byte nodeId, ISdoClient sdo, ICanOpenRouter router, INmtService nmt, TpdoMappingConfig? tpdoMapping = null)
     {
         _nodeId = nodeId;
         _sdo    = sdo;
         _router = router;
         _nmt    = nmt;
+        _tpdoMapping = NormalizeTpdoMapping(tpdoMapping);
 
         _tpdoSub = _router.Subscribe(
             f => f.Id == 0x180u + nodeId || f.Id == 0x280u + nodeId
@@ -68,16 +72,11 @@ public sealed class MotorController : IMotorController, IDisposable
         _nmt.SendCommand(NmtCommand.EnterPreOperational, _nodeId);
         await Task.Delay(NmtStateChangeDelayMs, ct); // 等待节点切换完成
 
-        const byte   txType = 0xFF;
-        const ushort intervalMs = 50;
-        const ushort inhibit = intervalMs;
-        const ushort eventMs = intervalMs;
-
-        for (byte tpdo = 1; tpdo <= 4; tpdo++)
+        foreach (var channel in _tpdoMapping.PdoChannels)
         {
-            ushort commIdx    = Cia402ObjectDictionary.Pdo.TpdoCommBase(tpdo);
-            ushort mappingIdx = Cia402ObjectDictionary.Pdo.TpdoMappingBase(tpdo);
-            uint   cobId      = (uint)((tpdo switch { 1 => 0x180, 2 => 0x280, 3 => 0x380, _ => 0x480 }) + _nodeId);
+            if (!TryBuildTpdoChannel(channel, out var commIdx, out var mappingIdx, out var cobId, out var txType,
+                    out var inhibit, out var eventMs, out var syncStartValue, out var entries))
+                return false;
 
             // 禁用 TPDO
             if (!await WriteU32(commIdx, 0x01, cobId | 0x80000000u, ct, SdoConfigOptions)) return false;
@@ -85,10 +84,10 @@ public sealed class MotorController : IMotorController, IDisposable
             if (!await WriteU8 (commIdx, 0x02, txType,  ct, SdoConfigOptions)) return false;
             if (!await WriteU16(commIdx, 0x03, inhibit, ct, SdoConfigOptions)) return false;
             if (!await WriteU16(commIdx, 0x05, eventMs, ct, SdoConfigOptions)) return false;
+            if (syncStartValue > 0 && !await WriteU8(commIdx, 0x06, syncStartValue, ct, SdoConfigOptions)) return false;
             // 清空映射数量
             if (!await WriteU8(mappingIdx, 0x00, 0, ct, SdoConfigOptions)) return false;
             // 写入映射条目
-            var entries = GetMappingEntries(tpdo);
             for (byte i = 0; i < entries.Length; i++)
                 if (!await WriteU32(mappingIdx, (byte)(i + 1), entries[i], ct, SdoConfigOptions)) return false;
             // 设置映射数量
@@ -103,15 +102,137 @@ public sealed class MotorController : IMotorController, IDisposable
         return true;
     }
 
-    /// <summary>返回各 TPDO 的映射条目（格式：Index<<16 | Sub<<8 | BitLen）</summary>
-    private static uint[] GetMappingEntries(byte tpdo) => tpdo switch
+    private bool TryBuildTpdoChannel(
+        TpdoChannelConfig channel,
+        out ushort commIdx,
+        out ushort mappingIdx,
+        out uint cobId,
+        out byte transmissionType,
+        out ushort inhibitTime,
+        out ushort eventTimerMs,
+        out byte syncStartValue,
+        out uint[] entries)
     {
-        1 => [0x30000010u, 0x30010020u, 0x30040010u], // 速度/绝对位置/转矩
-        2 => [0x30050010u, 0x30090010u, 0x300A0020u], // 电流/母线电压/报警码
-        3 => [0x300D0010u, 0x300E0010u, 0x300F0020u], // 线圈温度/模块温度/第二编码器
-        4 => [0x60410010u, 0x60610008u, 0x60640020u], // 状态字/模式显示/用户位置
-        _ => []
+        commIdx = 0;
+        mappingIdx = 0;
+        cobId = 0;
+        transmissionType = 0xFF;
+        inhibitTime = 0;
+        eventTimerMs = 0;
+        syncStartValue = 0;
+        entries = [];
+
+        if (!TryParseU16(channel.TxPdoIndex, out commIdx) || commIdx < 0x1800 || commIdx > 0x19FF)
+            return false;
+        mappingIdx = (ushort)(0x1A00 + (commIdx - 0x1800));
+
+        if (!TryParseU32(channel.CobIdOffset, out var cobIdOffset))
+            return false;
+
+        cobId = cobIdOffset + _nodeId;
+        transmissionType = ClampToByte(channel.TransmissionType);
+        inhibitTime = ClampToU16(channel.InhibitTime);
+        eventTimerMs = ClampToU16(channel.EventTimerMs);
+        syncStartValue = ClampToByte(channel.SyncStartValue);
+
+        var builtEntries = new List<uint>();
+        foreach (var entry in channel.Mappings)
+        {
+            if (!TryParseU16(entry.ObjectIndex, out var objectIndex)
+                || !TryParseByte(entry.SubIndex, out var subIndex)
+                || entry.BitLength <= 0
+                || entry.BitLength > 64)
+                return false;
+
+            builtEntries.Add(((uint)objectIndex << 16) | ((uint)subIndex << 8) | (uint)entry.BitLength);
+        }
+
+        entries = [.. builtEntries];
+        return entries.Length > 0;
+    }
+
+    private static TpdoMappingConfig NormalizeTpdoMapping(TpdoMappingConfig? config)
+        => config is { PdoChannels.Count: > 0 } ? config : CreateDefaultTpdoMapping();
+
+    private static TpdoMappingConfig CreateDefaultTpdoMapping() => new()
+    {
+        PdoChannels =
+        [
+            new()
+            {
+                TxPdoIndex = "0x1800", CobIdOffset = "0x180", TransmissionType = 255, EventTimerMs = 50, InhibitTime = 50,
+                Mappings =
+                [
+                    new() { ObjectIndex = "0x3000", SubIndex = "0x00", BitLength = 16 },
+                    new() { ObjectIndex = "0x3001", SubIndex = "0x00", BitLength = 32 },
+                    new() { ObjectIndex = "0x3004", SubIndex = "0x00", BitLength = 16 },
+                ],
+            },
+            new()
+            {
+                TxPdoIndex = "0x1801", CobIdOffset = "0x280", TransmissionType = 255, EventTimerMs = 50, InhibitTime = 50,
+                Mappings =
+                [
+                    new() { ObjectIndex = "0x3005", SubIndex = "0x00", BitLength = 16 },
+                    new() { ObjectIndex = "0x3009", SubIndex = "0x00", BitLength = 16 },
+                    new() { ObjectIndex = "0x300A", SubIndex = "0x00", BitLength = 32 },
+                ],
+            },
+            new()
+            {
+                TxPdoIndex = "0x1802", CobIdOffset = "0x380", TransmissionType = 255, EventTimerMs = 50, InhibitTime = 50,
+                Mappings =
+                [
+                    new() { ObjectIndex = "0x300D", SubIndex = "0x00", BitLength = 16 },
+                    new() { ObjectIndex = "0x300E", SubIndex = "0x00", BitLength = 16 },
+                    new() { ObjectIndex = "0x300F", SubIndex = "0x00", BitLength = 32 },
+                ],
+            },
+            new()
+            {
+                TxPdoIndex = "0x1803", CobIdOffset = "0x480", TransmissionType = 255, EventTimerMs = 50, InhibitTime = 50,
+                Mappings =
+                [
+                    new() { ObjectIndex = "0x6041", SubIndex = "0x00", BitLength = 16 },
+                    new() { ObjectIndex = "0x6061", SubIndex = "0x00", BitLength = 8 },
+                    new() { ObjectIndex = "0x6064", SubIndex = "0x00", BitLength = 32 },
+                ],
+            },
+        ],
     };
+
+    private static byte ClampToByte(int value) => (byte)Math.Clamp(value, byte.MinValue, byte.MaxValue);
+
+    private static ushort ClampToU16(int value) => (ushort)Math.Clamp(value, ushort.MinValue, ushort.MaxValue);
+
+    private static bool TryParseByte(string text, out byte value)
+    {
+        value = 0;
+        if (!TryParseU32(text, out var parsed) || parsed > byte.MaxValue)
+            return false;
+
+        value = (byte)parsed;
+        return true;
+    }
+
+    private static bool TryParseU16(string text, out ushort value)
+    {
+        value = 0;
+        if (!TryParseU32(text, out var parsed) || parsed > ushort.MaxValue)
+            return false;
+
+        value = (ushort)parsed;
+        return true;
+    }
+
+    private static bool TryParseU32(string text, out uint value)
+    {
+        text = text.Trim();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return uint.TryParse(text[2..], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out value);
+
+        return uint.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out value);
+    }
 
     public async Task<bool> ClearPdoConfigAsync(CancellationToken ct = default)
     {
@@ -227,6 +348,25 @@ public sealed class MotorController : IMotorController, IDisposable
 
     public async Task<bool> SetVelocityDecelAsync(int ms, CancellationToken ct = default)
         => await WriteI32(Cia402ObjectDictionary.Vendor.VelocityDeceleration.Index, Cia402ObjectDictionary.Vendor.VelocityDeceleration.SubIndex, ms, ct);
+
+    public async Task<int?> ReadVelocityAccelAsync(CancellationToken ct = default)
+        => await ReadI32Async(Cia402ObjectDictionary.Vendor.VelocityAcceleration, ct);
+
+    public async Task<int?> ReadVelocityDecelAsync(CancellationToken ct = default)
+        => await ReadI32Async(Cia402ObjectDictionary.Vendor.VelocityDeceleration, ct);
+
+    public async Task<int?> ReadProfileAccelAsync(CancellationToken ct = default)
+        => await ReadI32Async(Cia402ObjectDictionary.ProfileAcceleration, ct);
+
+    public async Task<int?> ReadProfileDecelAsync(CancellationToken ct = default)
+        => await ReadI32Async(Cia402ObjectDictionary.ProfileDeceleration, ct);
+
+    private async Task<int?> ReadI32Async(OdAddress addr, CancellationToken ct)
+    {
+        var r = await _sdo.ReadAsync(_nodeId, addr, SdoInfoReadOptions, ct);
+        if (!r.Success || r.Data is null || r.Data.Length < 4) return null;
+        return BitConverter.ToInt32(r.Data, 0);
+    }
 
     public async Task<bool> HomingBlockingAsync(int timeoutSeconds, CancellationToken ct = default)
     {

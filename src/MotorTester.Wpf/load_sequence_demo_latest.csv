@@ -1,7 +1,7 @@
-Step,Mode,SlaveId,Register,DurationH,Value,TargetTorqueNm,VelocityRpm,VelocityMotionMode,VelocityForwardMs,VelocityReverseMs,VelocityStopMs,VelocityAccelMs,VelocityDecelMs,PositionA,PositionB,PositionWindow,ProfileVelocity,AccelMs,DecelMs,MotorTargetTorque,MotorTorqueMaxSpeed,MotorTorqueRampMs,Description
-1,Velocity,2,0x1E00,0.1,20,,10000,Bidirectional,1000,1000,300,180,180,,,,,,,,,,速度正反转预热
+Step,Mode,SlaveId,Register,DurationH,Value,TargetTorqueNm,VelocityRpm,VelocityMotionMode,VelocityForwardSeconds,VelocityReverseSeconds,VelocityStopMs,VelocityAccelMs,VelocityDecelMs,PositionA,PositionB,PositionWindow,ProfileVelocity,AccelMs,DecelMs,MotorTargetTorque,MotorTorqueMaxSpeed,MotorTorqueRampMs,Description
+1,Velocity,2,0x1E00,0.1,20,,10000,Bidirectional,1.0,1.0,300,180,180,,,,,,,,,,速度正反转预热
 2,Velocity,2,0x1E00,0.1,35,,20000,SingleDirection,,,,200,200,,,,,,,,,,速度单方向拉升（同模式，不触发模式切换流程）
 3,Position,2,0x1E00,0.1,,8,,,,,,,,100000,-100000,80,10000,220,220,,,,位置往复负载
 4,Position,2,0x1E00,0.1,,5,,,,,,,,150000,-150000,100,20000,260,260,,,,位置往复加大行程（同模式）
 5,Torque,2,0x1E00,0.1,,12,,,,,,,,,,,,,,450,1200,180,力矩保持
-6,Velocity,2,0x1E00,0.1,0,,-10000,Bidirectional,2000,2000,400,180,180,,,,,,,,,,回到速度模式冷却
+6,Velocity,2,0x1E00,0.1,0,,-10000,Bidirectional,2.0,2.0,400,180,180,,,,,,,,,,回到速度模式冷却

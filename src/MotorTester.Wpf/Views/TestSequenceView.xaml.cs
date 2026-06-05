@@ -66,8 +66,8 @@ public partial class TestSequenceView : UserControl
         var dlg = new SaveFileDialog
         {
             Title            = "导出耐久测试配置",
-            Filter           = "JSON 配置文件|*.json",
-            FileName         = "test_config.json",
+            Filter           = "YAML 配置文件|*.yaml",
+            FileName         = "test_config.yaml",
             InitialDirectory = AppContext.BaseDirectory,
         };
         if (dlg.ShowDialog() == true)
@@ -79,7 +79,7 @@ public partial class TestSequenceView : UserControl
         var dlg = new OpenFileDialog
         {
             Title            = "导入耐久测试配置",
-            Filter           = "JSON 配置文件|*.json|所有文件|*.*",
+            Filter           = "YAML 配置文件|*.yaml|所有文件|*.*",
             InitialDirectory = AppContext.BaseDirectory,
         };
         if (dlg.ShowDialog() == true)
@@ -124,17 +124,49 @@ public partial class TestSequenceView : UserControl
         if (checkBox.IsChecked != true)
             return;
 
-        var dialog = new OpenFolderDialog
+        var dialog = new SaveFileDialog
         {
-            Title = "选择记录目录"
+            Title = "选择或新建记录文件",
+            Filter = "CSV 文件 (*.csv)|*.csv",
+            DefaultExt = ".csv",
+            FileName = $"test_{DateTime.Now:yyyyMMdd_HHmmss}.csv",
         };
 
-        if (!string.IsNullOrWhiteSpace(vm.RecordDirectory) && Directory.Exists(vm.RecordDirectory))
-            dialog.InitialDirectory = vm.RecordDirectory;
+        if (!string.IsNullOrWhiteSpace(vm.RecordFilePath))
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(vm.RecordFilePath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                    dialog.InitialDirectory = dir;
+                if (File.Exists(vm.RecordFilePath))
+                    dialog.FileName = Path.GetFileName(vm.RecordFilePath);
+            }
+            catch { }
+        }
 
         if (dialog.ShowDialog() == true)
         {
-            vm.RecordDirectory = dialog.FolderName;
+            var selectedPath = dialog.FileName;
+
+            // 如果选择了已有文件，校验表头是否匹配
+            if (File.Exists(selectedPath))
+            {
+                var expectedHeader = vm.BuildCurrentRecordHeader();
+
+                if (!TestDataRecorder.ValidateHeader(selectedPath, expectedHeader))
+                {
+                    MessageBox.Show(
+                        "所选 CSV 文件的表头与当前记录格式不匹配，无法追加数据。",
+                        "格式校验失败",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    vm.IsRecordEnabled = false;
+                    return;
+                }
+            }
+
+            vm.RecordFilePath = selectedPath;
         }
         else
         {
@@ -151,9 +183,4 @@ public partial class TestSequenceView : UserControl
             box.ScrollToEnd();
     }
 
-    private void RunLogBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        if (Vm is { } vm)
-            vm.AutoScrollLog = false;
-    }
 }

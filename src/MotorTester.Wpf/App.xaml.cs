@@ -8,6 +8,7 @@ using MotorTester.Core.Configuration;
 using MotorTester.Core.Firmware;
 using MotorTester.Core.Mileage;
 using MotorTester.Core.MultiNode;
+using MotorTester.Core.Protocols;
 using MotorTester.Core.Parameters;
 using MotorTester.Core.Settings;
 using MotorTester.Infrastructure;
@@ -114,6 +115,11 @@ public partial class App : Application
             Shutdown(1);
             return;
         }
+
+        // 加载报警码映射表
+        var alarmCsvPath = Path.Combine(AppContext.BaseDirectory, "AlarmCode.csv");
+        if (File.Exists(alarmCsvPath))
+            AlarmDecoder.LoadFromCsv(alarmCsvPath);
 
         var window = _services.GetRequiredService<MainWindow>();
         window.Show();

@@ -80,7 +80,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     // ── 阈值参数 ───────────────────────────────────────────
     [ObservableProperty] private double _currentThreshold = 10.0;
     [ObservableProperty] private double _torqueThreshold = 80.0;
-    [ObservableProperty] private double _temperatureThreshold = 70.0;
+    [ObservableProperty] private double _coilTemperatureThreshold = 70.0;
+    [ObservableProperty] private double _moduleTemperatureThreshold = 70.0;
     [ObservableProperty] private double _voltageMinThreshold = 20.0;
     [ObservableProperty] private double _voltageMaxThreshold = 60.0;
 
@@ -217,7 +218,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         LoadSequenceCycles = Math.Max(0, s.LoadSequenceCycles);
         CurrentThreshold   = s.CurrentThreshold;
         TorqueThreshold    = s.TorqueThreshold;
-        TemperatureThreshold = s.TemperatureThreshold;
+
+        CoilTemperatureThreshold = s.CoilTemperatureThreshold;
+        ModuleTemperatureThreshold = s.ModuleTemperatureThreshold;
         VoltageMinThreshold  = s.VoltageMinThreshold;
         VoltageMaxThreshold  = s.VoltageMaxThreshold;
         CollectionTimeS    = s.CollectionTimeS;
@@ -400,7 +403,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 LoadSequenceCycles = Math.Max(0, LoadSequenceCycles),
                 CurrentThreshold  = CurrentThreshold,
                 TorqueThreshold   = TorqueThreshold,
-                TemperatureThreshold = TemperatureThreshold,
+                CoilTemperatureThreshold = CoilTemperatureThreshold,
+                ModuleTemperatureThreshold = ModuleTemperatureThreshold,
                 VoltageMinThreshold  = VoltageMinThreshold,
                 VoltageMaxThreshold  = VoltageMaxThreshold,
                 CollectionTimeS   = CollectionTimeS,
@@ -618,9 +622,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        return TestDataRecorder.BuildExpectedHeader(fields, null,
+        return string.Join(",", TestDataRecorder.BuildHeaderColumns(fields, null,
             _modbusVm.IsModbusEnabled,
-            _modbusVm.IsModbusEnabled && _modbusVm.IsTorqueSensorEnabled);
+            _modbusVm.IsModbusEnabled && _modbusVm.IsTorqueSensorEnabled));
     }
 
     private static bool IsInfiniteDuration(double phaseTotalS)
@@ -694,7 +698,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         LoadSequenceCycles    = Math.Max(0, LoadSequenceCycles),
         CurrentThreshold     = CurrentThreshold,
         TorqueThreshold      = TorqueThreshold,
-        TemperatureThreshold = TemperatureThreshold,
+        CoilTemperatureThreshold = CoilTemperatureThreshold,
+                ModuleTemperatureThreshold = ModuleTemperatureThreshold,
         VoltageMinThreshold  = VoltageMinThreshold,
         VoltageMaxThreshold  = VoltageMaxThreshold,
         CollectionTimeS      = CollectionTimeS,
@@ -737,7 +742,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         LoadSequenceCycles    = Math.Max(0, p.LoadSequenceCycles);
         CurrentThreshold     = p.CurrentThreshold;
         TorqueThreshold      = p.TorqueThreshold;
-        TemperatureThreshold = p.TemperatureThreshold;
+
+        CoilTemperatureThreshold = p.CoilTemperatureThreshold;
+        ModuleTemperatureThreshold = p.ModuleTemperatureThreshold;
         VoltageMinThreshold  = p.VoltageMinThreshold;
         VoltageMaxThreshold  = p.VoltageMaxThreshold;
         CollectionTimeS      = p.CollectionTimeS;
@@ -773,7 +780,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         s.LoadSequenceCycles  = Math.Max(0, LoadSequenceCycles);
         s.CurrentThreshold    = CurrentThreshold;
         s.TorqueThreshold     = TorqueThreshold;
-        s.TemperatureThreshold = TemperatureThreshold;
+
+        s.CoilTemperatureThreshold = CoilTemperatureThreshold;
+        s.ModuleTemperatureThreshold = ModuleTemperatureThreshold;
         s.VoltageMinThreshold  = VoltageMinThreshold;
         s.VoltageMaxThreshold  = VoltageMaxThreshold;
         s.CollectionTimeS    = CollectionTimeS;

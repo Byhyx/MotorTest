@@ -51,11 +51,13 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _actualCurrentText = "0.0";
     [ObservableProperty] private ushort _busVoltage;
     [ObservableProperty] private string _alarmCodeText = "无";
+    [ObservableProperty] private string _alarmCodeDesc = "";
 
     // ── TPDO3：温度 / 第二编码器 ─────────────────────────────
     [ObservableProperty] private ushort _coilTemperature;
     [ObservableProperty] private ushort _moduleTemperature;
     [ObservableProperty] private uint   _encoder2Position;
+    [ObservableProperty] private int    _internalEncoder;
 
     // ── TPDO4：模式显示 / 用户位置 ──────────────────────────
     [ObservableProperty] private string _actualModeText = "-";
@@ -806,9 +808,11 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             ActualCurrentText = $"{data.ActualCurrent / 10.0:F1}";
             BusVoltage        = data.BusVoltage;
             AlarmCodeText     = AlarmDecoder.Decode(data.AlarmCode);
+            AlarmCodeDesc     = AlarmDecoder.GetDescription(data.AlarmCode);
             CoilTemperature   = data.CoilTemperature;
             ModuleTemperature = data.ModuleTemperature;
             Encoder2Position  = data.Encoder2Position;
+            InternalEncoder   = data.InternalEncoder;
             ActualModeText    = $"0x{data.ActualMode:X2}";
             UserPosition      = data.UserPosition;
         });
@@ -897,8 +901,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         _controlData = MotorRealtimeData.Empty;
         StateText = "Unknown"; StateColor = "#888888"; StatusWordText = "0x0000";
         ActualVelocity = 0; AbsolutePosition = 0; ActualTorque = 0;
-        ActualCurrentText = "0.0"; BusVoltage = 0; AlarmCodeText = "无";
-        CoilTemperature = 0; ModuleTemperature = 0; Encoder2Position = 0;
+        ActualCurrentText = "0.0"; BusVoltage = 0; AlarmCodeText = "无"; AlarmCodeDesc = "";
+        CoilTemperature = 0; ModuleTemperature = 0; Encoder2Position = 0; InternalEncoder = 0;
         ActualModeText = "-"; UserPosition = 0;
     }
 

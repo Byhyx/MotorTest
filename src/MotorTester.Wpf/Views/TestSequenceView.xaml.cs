@@ -127,9 +127,10 @@ public partial class TestSequenceView : UserControl
         var dialog = new SaveFileDialog
         {
             Title = "选择或新建记录文件",
-            Filter = "CSV 文件 (*.csv)|*.csv",
-            DefaultExt = ".csv",
-            FileName = $"test_{DateTime.Now:yyyyMMdd_HHmmss}.csv",
+            Filter = "Excel 文件 (*.xlsx)|*.xlsx",
+            DefaultExt = ".xlsx",
+            OverwritePrompt = false,
+            FileName = $"test_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx",
         };
 
         if (!string.IsNullOrWhiteSpace(vm.RecordFilePath))
@@ -139,8 +140,8 @@ public partial class TestSequenceView : UserControl
                 var dir = Path.GetDirectoryName(vm.RecordFilePath);
                 if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
                     dialog.InitialDirectory = dir;
-                if (File.Exists(vm.RecordFilePath))
-                    dialog.FileName = Path.GetFileName(vm.RecordFilePath);
+                if (!string.IsNullOrWhiteSpace(vm.RecordFilePath))
+                    dialog.FileName = Path.GetFileNameWithoutExtension(vm.RecordFilePath) + ".xlsx";
             }
             catch { }
         }
@@ -149,21 +150,26 @@ public partial class TestSequenceView : UserControl
         {
             var selectedPath = dialog.FileName;
 
-            // 如果选择了已有文件，校验表头是否匹配
+            // 选择已有文件时询问操作方式
             if (File.Exists(selectedPath))
             {
-                var expectedHeader = vm.BuildCurrentRecordHeader();
-
-                if (!TestDataRecorder.ValidateHeader(selectedPath, expectedHeader))
+                var result = MessageBox.Show(
+                    "所选文件已存在。\n\n[是] 追加数据到已有文件\n[否] 覆盖已有文件\n[取消] 不选择此文件",
+                    "文件已存在",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Question);
+                if (result == MessageBoxResult.Cancel)
                 {
-                    MessageBox.Show(
-                        "所选 CSV 文件的表头与当前记录格式不匹配，无法追加数据。",
-                        "格式校验失败",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
                     vm.IsRecordEnabled = false;
                     return;
                 }
+                if (result == MessageBoxResult.No)
+                {
+                    // 覆盖：删除旧文件
+                    try { File.Delete(selectedPath); }
+                    catch { }
+                }
+                // Yes = 追加：保留文件，recorder 自动加载已有数据
             }
 
             vm.RecordFilePath = selectedPath;

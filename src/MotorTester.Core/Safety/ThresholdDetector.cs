@@ -15,9 +15,11 @@ public sealed class ThresholdDetector
         if (torquePct > settings.TorqueThresholdPct)
             return new ThresholdViolation("Torque", "转矩", torquePct, settings.TorqueThresholdPct, ThresholdDirection.Above);
 
-        double maxTemp = Math.Max(data.CoilTemperature, data.ModuleTemperature);
-        if (maxTemp > settings.TemperatureThresholdC)
-            return new ThresholdViolation("Temperature", "温度", maxTemp, settings.TemperatureThresholdC, ThresholdDirection.Above);
+        if (data.CoilTemperature > settings.CoilTemperatureThresholdC)
+            return new ThresholdViolation("CoilTemperature", "线圈温度", data.CoilTemperature, settings.CoilTemperatureThresholdC, ThresholdDirection.Above);
+
+        if (data.ModuleTemperature > settings.ModuleTemperatureThresholdC)
+            return new ThresholdViolation("ModuleTemperature", "模块温度", data.ModuleTemperature, settings.ModuleTemperatureThresholdC, ThresholdDirection.Above);
 
         // BusVoltage=0 视为数据未就绪，跳过检测。
         if (data.BusVoltage <= 0)

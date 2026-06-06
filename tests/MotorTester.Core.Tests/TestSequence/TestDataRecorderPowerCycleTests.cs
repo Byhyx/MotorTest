@@ -1,4 +1,4 @@
-using System.Text;
+using ClosedXML.Excel;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.TestSequence;
 
@@ -9,7 +9,7 @@ public class TestDataRecorderPowerCycleTests
     [Fact]
     public void Record_ShouldWritePowerCycleModeAndTag()
     {
-        var path = Path.GetTempFileName();
+        var path = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid():N}.xlsx");
 
         try
         {
@@ -25,11 +25,10 @@ public class TestDataRecorderPowerCycleTests
                 recordTag: "继电器操作前");
             recorder.Close();
 
-            var lines = File.ReadAllLines(path, Encoding.UTF8);
-            Assert.True(lines.Length >= 2);
-
-            var header = ParseCsvLine(lines[0]);
-            var row = ParseCsvLine(lines[1]);
+            using var wb = new XLWorkbook(path);
+            var ws = wb.Worksheet(1);
+            var header = ReadXlsxRow(ws, 1);
+            var row = ReadXlsxRow(ws, 2);
             Assert.Equal(header.Count, row.Count);
 
             int modeIndex = header.IndexOf("记录方式");
@@ -49,39 +48,12 @@ public class TestDataRecorderPowerCycleTests
         }
     }
 
-    private static List<string> ParseCsvLine(string line)
+    private static List<string> ReadXlsxRow(IXLWorksheet ws, int row)
     {
-        var fields = new List<string>();
-        var current = new StringBuilder();
-        bool inQuotes = false;
-
-        for (int i = 0; i < line.Length; i++)
-        {
-            var c = line[i];
-            if (c == '"')
-            {
-                if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
-                {
-                    current.Append('"');
-                    i++;
-                    continue;
-                }
-
-                inQuotes = !inQuotes;
-                continue;
-            }
-
-            if (c == ',' && !inQuotes)
-            {
-                fields.Add(current.ToString());
-                current.Clear();
-                continue;
-            }
-
-            current.Append(c);
-        }
-
-        fields.Add(current.ToString());
-        return fields;
+        var values = new List<string>();
+        int lastCol = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
+        for (int col = 1; col <= lastCol; col++)
+            values.Add(ws.Cell(row, col).GetString());
+        return values;
     }
 }

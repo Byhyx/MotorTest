@@ -1,5 +1,5 @@
-﻿using System.Globalization;
-using System.Text;
+using System.Globalization;
+using ClosedXML.Excel;
 using MotorTester.Core.Abstractions;
 
 namespace MotorTester.Core.TestSequence;
@@ -12,12 +12,11 @@ public static class TestRecordModes
 }
 
 /// <summary>
-/// 测试过程数据记录器：实时追加写入 CSV。
+/// 测试过程数据记录器：缓冲区写入，Close 时输出 XLSX。
 /// </summary>
 public sealed class TestDataRecorder : IDisposable
 {
-    private const int FlushBatchSize = 10;
-    private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(1);
+    private const int AutoSaveBatchSize = 50;
 
     public static readonly IReadOnlyList<string> AllFields =
     [
@@ -54,8 +53,10 @@ public sealed class TestDataRecorder : IDisposable
             ["SetTorque"] = "设定扭矩(Nm)",
         };
 
-    private StreamWriter? _writer;
+    private string? _filePath;
     private bool _disposed;
+    private List<string[]> _rows = [];
+    private List<string> _headerColumns = [];
     private int _recordIndex;
     private double _elapsedTimeS;
     private double _elapsedTimeOffsetS;
@@ -66,82 +67,9 @@ public sealed class TestDataRecorder : IDisposable
     private List<string> _recordFields = [];
     private double? _userSetTorque;
     private int _pendingRows;
-    private DateTime _lastFlushUtc;
 
-    public bool IsOpen => _writer is not null;
+    public bool IsOpen => _filePath is not null;
 
-    /// <summary>构建 CSV 表头（用于校验已有文件）</summary>
-    public static string BuildExpectedHeader(
-        IReadOnlyList<string>? recordFields = null,
-        IReadOnlyList<ushort>? modbusRegisters = null,
-        bool includeLinkageTorqueColumns = false,
-        bool includeSensorColumns = false)
-    {
-        var fields = recordFields?
-            .Where(AllFields.Contains)
-            .Distinct(StringComparer.Ordinal)
-            .ToList() ?? [];
-        if (fields.Count == 0)
-            fields = [.. AllFields];
-
-        var modbusCols = modbusRegisters?.Count ?? 0;
-        var includeSensorTorqueColumn = includeSensorColumns && !includeLinkageTorqueColumns;
-
-        var headerColumns = new List<string>
-        {
-            "序号",
-            "系统时间",
-            "已运行时间",
-            "循环",
-            "阶段",
-            "负载步骤",
-            "负载描述",
-            "记录方式",
-            "记录标签"
-        };
-
-        headerColumns.AddRange(fields.Select(f =>
-            FieldDisplayNames.TryGetValue(f, out var displayName) ? displayName : f));
-
-        if (modbusCols > 0 && modbusRegisters is not null)
-            headerColumns.AddRange(modbusRegisters.Select(r => $"MB_0x{r:X4}"));
-
-        if (includeLinkageTorqueColumns)
-        {
-            headerColumns.Add("测试序列设置扭矩值");
-            headerColumns.Add("扭矩传感器扭矩值");
-        }
-
-        if (includeSensorColumns)
-        {
-            if (includeSensorTorqueColumn)
-                headerColumns.Add("SensorTorque");
-            headerColumns.Add("扭矩传感器速度值");
-            headerColumns.Add("扭矩传感器功率值");
-        }
-
-        headerColumns.Add("备注");
-        return string.Join(",", headerColumns);
-    }
-
-    /// <summary>校验已有 CSV 文件的表头是否与预期一致</summary>
-    public static bool ValidateHeader(string filePath, string expectedHeader)
-    {
-        if (!File.Exists(filePath))
-            return false;
-
-        try
-        {
-            var firstLine = File.ReadLines(filePath, Encoding.UTF8).FirstOrDefault();
-            return firstLine is not null && firstLine.Trim() == expectedHeader;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    /// <param name="modbusRegisters">轮询的 Modbus 寄存器地址列表，用于生成列头</param>
     public void Open(
         string filePath,
         TestMode mode = TestMode.Velocity,
@@ -164,32 +92,70 @@ public sealed class TestDataRecorder : IDisposable
         _includeSensorColumns = includeSensorColumns;
         _includeSensorTorqueColumn = _includeSensorColumns && !_includeLinkageTorqueColumns;
 
-        var expectedHeader = BuildExpectedHeader(recordFields, modbusRegisters,
+        _headerColumns = BuildHeaderColumns(_recordFields, modbusRegisters,
             includeLinkageTorqueColumns, includeSensorColumns);
 
         var dir = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
 
-        bool append = File.Exists(filePath) && ValidateHeader(filePath, expectedHeader);
-        var appendState = append ? ReadLastRecordState(filePath) : (RecordIndex: 0, ElapsedTimeS: 0d);
+        // 确保 xlsx 后缀
+        if (!filePath.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            filePath += ".xlsx";
 
-        var fileStream = new FileStream(filePath,
-            append ? FileMode.Append : FileMode.Create,
-            FileAccess.Write, FileShare.Read);
-        _writer = new StreamWriter(fileStream, Encoding.UTF8) { AutoFlush = false };
+        _filePath = filePath;
+        _rows = [];
+        _recordIndex = 0;
+        _elapsedTimeOffsetS = 0d;
 
-        if (!append)
-        {
-            _writer.WriteLine(expectedHeader);
-            _writer.Flush();
-        }
+        // 已有文件：尝试加载已有数据用于追加
+        if (File.Exists(filePath))
+            TryLoadExistingFile();
 
-        _recordIndex = appendState.RecordIndex;
-        _elapsedTimeOffsetS = appendState.ElapsedTimeS;
         _elapsedTimeS = _elapsedTimeOffsetS;
         _pendingRows = 0;
-        _lastFlushUtc = DateTime.UtcNow;
+    }
+
+    // 尝试加载已有 xlsx 的数据行，成功则设置 _recordIndex 和 _elapsedTimeOffsetS
+    private void TryLoadExistingFile()
+    {
+        try
+        {
+            using var wb = new XLWorkbook(_filePath);
+            var ws = wb.Worksheet(1);
+            int lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+            if (lastRow <= 1) return; // 仅表头，无数据
+
+            int lastCol = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
+            if (_headerColumns.Count > 0 && lastCol != _headerColumns.Count)
+                return; // 表头列数不匹配，不追加
+
+            for (int r = 2; r <= lastRow; r++)
+            {
+                var rowData = new string[lastCol];
+                for (int c = 0; c < lastCol; c++)
+                    rowData[c] = ws.Cell(r, c + 1).GetString();
+                _rows.Add(rowData);
+            }
+
+            // 从最后一行解析序号和已运行时间
+            if (_rows.Count > 0)
+            {
+                var last = _rows[^1];
+                if (last.Length >= 3)
+                {
+                    int.TryParse(last[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _recordIndex);
+                    double.TryParse(last[2], NumberStyles.Float, CultureInfo.InvariantCulture, out _elapsedTimeOffsetS);
+                }
+            }
+        }
+        catch
+        {
+            // 文件损坏或格式不符，从头开始
+            _rows = [];
+            _recordIndex = 0;
+            _elapsedTimeOffsetS = 0d;
+        }
     }
 
     public void Record(
@@ -208,7 +174,7 @@ public sealed class TestDataRecorder : IDisposable
         string recordTag = "",
         IReadOnlySet<string>? enabledFields = null)
     {
-        if (_writer is null)
+        if (_filePath is null)
             return;
 
         _recordIndex++;
@@ -238,7 +204,6 @@ public sealed class TestDataRecorder : IDisposable
             {
                 rowColumns.AddRange(modbusValues.Take(_modbusColumnCount)
                     .Select(v => v.ToString(CultureInfo.InvariantCulture)));
-
                 if (modbusValues.Length < _modbusColumnCount)
                     rowColumns.AddRange(Enumerable.Repeat(string.Empty, _modbusColumnCount - modbusValues.Length));
             }
@@ -274,30 +239,110 @@ public sealed class TestDataRecorder : IDisposable
         }
 
         rowColumns.Add(SanitizeText(remark));
-        WriteCsvRow(rowColumns);
+        _rows.Add([.. rowColumns]);
         _pendingRows++;
-        TryFlushBufferedRows();
+
+        if (_pendingRows >= AutoSaveBatchSize)
+            FlushInternal();
     }
 
-    public void Flush() => FlushInternal(DateTime.UtcNow);
+    public void Flush() => FlushInternal();
 
     public void Close()
     {
-        Flush();
-        _writer?.Dispose();
-        _writer = null;
+        FlushInternal();
+        _filePath = null;
+        _rows.Clear();
+        _headerColumns.Clear();
     }
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-
+        if (_disposed) return;
         Close();
         _disposed = true;
     }
 
     public void SetUserTorque(double? value) => _userSetTorque = value;
+
+    /// <summary>构建列标题列表（供导出校验等外部使用）</summary>
+    public static List<string> BuildHeaderColumns(
+        IReadOnlyList<string> recordFields,
+        IReadOnlyList<ushort>? modbusRegisters = null,
+        bool includeLinkageTorqueColumns = false,
+        bool includeSensorColumns = false)
+    {
+        var includeSensorTorqueColumn = includeSensorColumns && !includeLinkageTorqueColumns;
+
+        var header = new List<string>
+        {
+            "序号", "系统时间", "已运行时间", "循环", "阶段",
+            "负载步骤", "负载描述", "记录方式", "记录标签"
+        };
+
+        header.AddRange(recordFields.Select(f =>
+            FieldDisplayNames.TryGetValue(f, out var displayName) ? displayName : f));
+
+        var modbusCols = modbusRegisters?.Count ?? 0;
+        if (modbusCols > 0 && modbusRegisters is not null)
+            header.AddRange(modbusRegisters.Select(r => $"MB_0x{r:X4}"));
+
+        if (includeLinkageTorqueColumns)
+        {
+            header.Add("测试序列设置扭矩值");
+            header.Add("扭矩传感器扭矩值");
+        }
+
+        if (includeSensorColumns)
+        {
+            if (includeSensorTorqueColumn)
+                header.Add("SensorTorque");
+            header.Add("扭矩传感器速度值");
+            header.Add("扭矩传感器功率值");
+        }
+
+        header.Add("备注");
+        return header;
+    }
+
+    private void FlushInternal()
+    {
+        if (_filePath is null || _rows.Count == 0)
+            return;
+
+        try
+        {
+            using var wb = new XLWorkbook();
+            var ws = wb.Worksheets.Add("TestData");
+
+            // 写表头
+            for (int c = 0; c < _headerColumns.Count; c++)
+            {
+                var cell = ws.Cell(1, c + 1);
+                cell.Value = _headerColumns[c];
+                cell.Style.Font.Bold = true;
+                cell.Style.Fill.BackgroundColor = XLColor.FromArgb(217, 225, 242);
+            }
+
+            // 写数据行
+            for (int r = 0; r < _rows.Count; r++)
+            {
+                var rowData = _rows[r];
+                for (int c = 0; c < rowData.Length; c++)
+                    ws.Cell(r + 2, c + 1).Value = rowData[c];
+            }
+
+            ws.Columns().AdjustToContents(1, _headerColumns.Count, 8, 40);
+            ws.SheetView.FreezeRows(1);
+            wb.SaveAs(_filePath);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"TestDataRecorder save failed: {ex}");
+        }
+
+        _pendingRows = 0;
+    }
 
     private string FormatFieldValue(string field, MotorRealtimeData data) => field switch
     {
@@ -320,84 +365,10 @@ public sealed class TestDataRecorder : IDisposable
     private static string FormatOptionalDouble(double? value)
         => value.HasValue ? value.Value.ToString("F3", CultureInfo.InvariantCulture) : string.Empty;
 
-    private static (int RecordIndex, double ElapsedTimeS) ReadLastRecordState(string filePath)
-    {
-        try
-        {
-            string? lastLine = null;
-            foreach (var line in File.ReadLines(filePath, Encoding.UTF8))
-            {
-                if (!string.IsNullOrWhiteSpace(line))
-                    lastLine = line;
-            }
-
-            if (string.IsNullOrWhiteSpace(lastLine))
-                return (0, 0d);
-
-            var columns = lastLine.Split(',');
-            if (columns.Length < 3)
-                return (0, 0d);
-
-            _ = int.TryParse(columns[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index);
-            _ = double.TryParse(columns[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var elapsed);
-            return (Math.Max(0, index), Math.Max(0d, elapsed));
-        }
-        catch
-        {
-            return (0, 0d);
-        }
-    }
-
-    private void WriteCsvRow(IEnumerable<string> columns)
-    {
-        if (_writer is null)
-            return;
-
-        _writer.WriteLine(string.Join(",", columns.Select(EscapeCsv)));
-    }
-
-    private static string EscapeCsv(string? value)
-    {
-        var normalized = SanitizeText(value);
-        if (normalized.Length == 0)
-            return string.Empty;
-
-        bool needsQuotes = normalized.Contains(',')
-                           || normalized.Contains('"')
-                           || normalized.Contains('\r')
-                           || normalized.Contains('\n');
-
-        if (!needsQuotes)
-            return normalized;
-
-        return "\"" + normalized.Replace("\"", "\"\"") + "\"";
-    }
-
     private static string SanitizeText(string? value)
     {
         if (string.IsNullOrEmpty(value))
             return string.Empty;
-
         return value.TrimStart('\uFEFF', '\u200B', '\u2060', '\u0000');
-    }
-
-    private void TryFlushBufferedRows()
-    {
-        if (_writer is null || _pendingRows <= 0)
-            return;
-
-        var now = DateTime.UtcNow;
-        if (_pendingRows >= FlushBatchSize || now - _lastFlushUtc >= FlushInterval)
-            FlushInternal(now);
-    }
-
-    private void FlushInternal(DateTime nowUtc)
-    {
-        if (_writer is null)
-            return;
-
-        _writer.Flush();
-        _pendingRows = 0;
-        _lastFlushUtc = nowUtc;
     }
 }

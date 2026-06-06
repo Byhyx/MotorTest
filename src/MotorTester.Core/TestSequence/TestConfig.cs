@@ -74,8 +74,10 @@ public class TestConfig
     public double CurrentThreshold { get; set; } = 10.0;
     /// <summary>转矩阈值 (%)</summary>
     public double TorqueThreshold { get; set; } = 80.0;
-    /// <summary>温度阈值 (℃)</summary>
-    public double TemperatureThreshold { get; set; } = 70.0;
+    /// <summary>线圈温度阈值 (℃)</summary>
+    public double CoilTemperatureThreshold { get; set; } = 70.0;
+    /// <summary>模块温度阈值 (℃)</summary>
+    public double ModuleTemperatureThreshold { get; set; } = 70.0;
     /// <summary>母线电压最小阈值 (V)，低于此值报警</summary>
     public double VoltageMinThreshold { get; set; } = 20.0;
     /// <summary>母线电压最大阈值 (V)，超过此值报警</summary>
@@ -149,7 +151,8 @@ public class TestConfig
     {
         CurrentThresholdA = CurrentThreshold,
         TorqueThresholdPct = TorqueThreshold,
-        TemperatureThresholdC = TemperatureThreshold,
+        CoilTemperatureThresholdC = CoilTemperatureThreshold,
+        ModuleTemperatureThresholdC = ModuleTemperatureThreshold,
         VoltageMinThresholdV = VoltageMinThreshold,
         VoltageMaxThresholdV = VoltageMaxThreshold,
     };

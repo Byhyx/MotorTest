@@ -287,6 +287,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="电流阈值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
                                 <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding CurrentThreshold, UpdateSourceTrigger=PropertyChanged}"
@@ -298,25 +299,30 @@
                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
                                 <TextBlock Grid.Row="1" Grid.Column="2" Text="%" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="温度阈值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding TemperatureThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="线圈温度阈值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding CoilTemperatureThreshold, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
                                 <TextBlock Grid.Row="2" Grid.Column="2" Text="℃" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
 
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="电压最小" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding VoltageMinThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="模块温度阈值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ModuleTemperatureThreshold, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
-                                <TextBlock Grid.Row="3" Grid.Column="2" Text="V" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+                                <TextBlock Grid.Row="3" Grid.Column="2" Text="℃" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
 
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="电压最大" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding VoltageMaxThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="电压最小" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding VoltageMinThreshold, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
                                 <TextBlock Grid.Row="4" Grid.Column="2" Text="V" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
 
-                                <TextBlock Grid.Row="5" Grid.Column="0" Text="恢复重试次数" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding PowerRecoverRetryCount, UpdateSourceTrigger=PropertyChanged}"
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="电压最大" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding VoltageMaxThreshold, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
-                                <TextBlock Grid.Row="5" Grid.Column="2" Text="次" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+                                <TextBlock Grid.Row="5" Grid.Column="2" Text="V" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="恢复重试次数" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                                <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding PowerRecoverRetryCount, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
+                                <TextBlock Grid.Row="6" Grid.Column="2" Text="次" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
                             </Grid>
                         </ScrollViewer>
                         </TabItem>
@@ -462,7 +468,7 @@
                             </Grid.RowDefinitions>
 
                             <CheckBox Grid.Row="0"
-                                      Content="记录测试数据到 CSV"
+                                      Content="记录测试数据"
                                       IsChecked="{Binding IsRecordEnabled}"
                                       Click="RecordToCsvCheckBox_Click"
                                       Margin="0,0,0,6"/>

@@ -70,6 +70,7 @@ public sealed class VelocityCycleEngine : IDisposable
         _cts?.Cancel();
         _cts?.Dispose();
         _cts = null;
+        StatusChanged?.Invoke("收到引擎停止指令");
     }
 
     /// <summary>等待实际速度归零，超时后继续</summary>
@@ -79,11 +80,13 @@ public sealed class VelocityCycleEngine : IDisposable
         var deadline = DateTime.UtcNow.AddMilliseconds(_timings.VelocityZeroTimeoutMs);
         while (!ct.IsCancellationRequested && DateTime.UtcNow < deadline)
         {
+            ct.ThrowIfCancellationRequested();
             if (Math.Abs(_getActualVelocity()) <= _timings.VelocityZeroThresholdRpm)
                 return DateTime.UtcNow - startedUtc;
             await Task.Delay(_timings.VelocityZeroPollingMs, ct);
         }
 
+        ct.ThrowIfCancellationRequested();
         return DateTime.UtcNow - startedUtc;
     }
 
@@ -107,6 +110,8 @@ public sealed class VelocityCycleEngine : IDisposable
         {
             while (!ct.IsCancellationRequested)
             {
+                ct.ThrowIfCancellationRequested();
+
                 if (motionMode == VelocityMotionMode.SingleDirection)
                 {
                     if (!await _setVelocity(runRpm, ct)) { StatusChanged?.Invoke("速度指令失败，停止"); return; }

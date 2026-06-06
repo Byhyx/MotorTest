@@ -98,7 +98,8 @@ public class TestSequenceSettings
     // 阈值参数
     public double CurrentThreshold { get; set; } = 10.0;
     public double TorqueThreshold { get; set; } = 80.0;
-    public double TemperatureThreshold { get; set; } = 70.0;
+    public double CoilTemperatureThreshold { get; set; } = 70.0;
+    public double ModuleTemperatureThreshold { get; set; } = 70.0;
     public double VoltageMinThreshold { get; set; } = 20.0;
     public double VoltageMaxThreshold { get; set; } = 60.0;
 

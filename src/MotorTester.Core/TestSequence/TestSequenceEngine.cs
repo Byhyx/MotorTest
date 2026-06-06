@@ -47,7 +47,6 @@ public sealed class TestSequenceEngine : IDisposable
     private readonly TestDataRecorder _recorder = new();
     private readonly ThresholdDetector _thresholdDetector = new();
     private MotorRealtimeData _latestData = MotorRealtimeData.Empty;
-    private bool _hasRealtimeData;
     private DateTime _lastCollectUtc = DateTime.MinValue;
 
     private CancellationTokenSource? _cts;
@@ -71,6 +70,7 @@ public sealed class TestSequenceEngine : IDisposable
     private TorqueSensorReading? _latestSensorTelemetry;
     private ThresholdSettings _thresholdSettings = new();
     private bool _thresholdTriggered;
+    private uint _lastAlarmCode;
     private bool _recordInternalEncoder;
     private bool _suspendTimeSampling;
     private IDisposable? _telemetryLease;
@@ -116,7 +116,6 @@ public sealed class TestSequenceEngine : IDisposable
         _canBus = canBus;
         _torqueTelemetryCache = torqueTelemetryCache;
         _enterModbusWritePriorityScope = enterModbusWritePriorityScope;
-        _motor.DataUpdated += OnMotorDataUpdated;
     }
 
     public void Start(TestConfig config)
@@ -134,9 +133,10 @@ public sealed class TestSequenceEngine : IDisposable
         _latestModbusValues = null;
         _latestSensorTelemetry = null;
         _currentSequenceTorqueSetting = null;
-        _hasRealtimeData = false;
         _thresholdSettings = config.Thresholds;
         _thresholdTriggered = false;
+        _latestData = new MotorRealtimeData();
+        _lastAlarmCode = 0;
         _suspendTimeSampling = false;
         _lastCollectUtc = DateTime.MinValue;
         _timeRecordFields = BuildRecordFieldSet(config.RecordFields, defaultToAll: true);
@@ -165,8 +165,13 @@ public sealed class TestSequenceEngine : IDisposable
     {
         _manualStopRequested = true;
         Log("收到停止请求。");
+        // 1. 先停循环引擎，阻止继续发速度指令
+        _velocityEngine?.Stop();
+        _positionEngine?.Stop();
+        // 2. 再取消测试 CTS，使轮询循环退出
         _cts?.Cancel();
-        _task?.Wait(TimeSpan.FromSeconds(2));
+        // 3. 立即发送电机停止命令，不等引擎当前周期
+        _ = _motor.StopAsync();
     }
 
     private async Task RunAsync(TestConfig config, CancellationToken ct)
@@ -178,15 +183,12 @@ public sealed class TestSequenceEngine : IDisposable
                 throw new InvalidOperationException("NodeId 必须在 1~127 范围内。");
             _telemetryLease?.Dispose();
             _telemetryLease = null;
+            // 始终注册 SDO 遥测，确保 RefreshMotorTelemetryAsync 能从快照读取数据
+            _telemetryLease = _sdoTelemetryService.RegisterNode(config.NodeId, "TestSequenceEngine");
             if (_recordInternalEncoder)
-            {
-                _telemetryLease = _sdoTelemetryService.RegisterNode(config.NodeId, "TestSequenceEngine");
-                Log("已启用 SDO 遥测：记录 InternalEncoder 需要读取内部编码器。");
-            }
+                Log("已启用 SDO 遥测（含内部编码器）。");
             else
-            {
-                Log("使用 TPDO 实时数据执行耐久测试，未启用测试流程自身的 SDO 遥测轮询。");
-            }
+                Log("已启用 SDO 遥测。");
 
             await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
 
@@ -283,12 +285,16 @@ public sealed class TestSequenceEngine : IDisposable
         }
         finally
         {
-            try { await _motor.StopAsync(); }
-            catch (OperationCanceledException) { }
-            catch (Exception ex)
+            // 仅正常结束时需停电机；手动停止已在 Stop() 中提前发送停止命令
+            if (!_manualStopRequested)
             {
-                Log($"停止电机失败：{ex.Message}");
-                System.Diagnostics.Debug.WriteLine($"TestSequenceEngine StopAsync failed: {ex}");
+                try { await _motor.StopAsync(); }
+                catch (OperationCanceledException) { }
+                catch (Exception ex)
+                {
+                    Log($"停止电机失败：{ex.Message}");
+                    System.Diagnostics.Debug.WriteLine($"TestSequenceEngine StopAsync failed: {ex}");
+                }
             }
             _velocityEngine?.Dispose();
             _velocityEngine = null;
@@ -1184,12 +1190,6 @@ public sealed class TestSequenceEngine : IDisposable
             return Task.CompletedTask;
 
         var source = snapshot.MotorData;
-        if (_hasRealtimeData)
-        {
-            if (_recordInternalEncoder)
-                _latestData = _latestData with { InternalEncoder = source.InternalEncoder };
-            return Task.CompletedTask;
-        }
 
         var next = _latestData with
         {
@@ -1203,7 +1203,6 @@ public sealed class TestSequenceEngine : IDisposable
             StatusWord = source.StatusWord,
             State = source.State,
             UserPosition = source.UserPosition,
-            InternalEncoder = source.InternalEncoder
         };
 
         if (includeSlowFields)
@@ -1216,22 +1215,11 @@ public sealed class TestSequenceEngine : IDisposable
             };
         }
 
-        if (!_recordInternalEncoder)
-            next = next with { InternalEncoder = _latestData.InternalEncoder };
+        if (_recordInternalEncoder)
+            next = next with { InternalEncoder = source.InternalEncoder };
 
         _latestData = next with { Timestamp = DateTime.Now };
         return Task.CompletedTask;
-    }
-
-    private void OnMotorDataUpdated(MotorRealtimeData data)
-    {
-        var current = _latestData;
-        _latestData = data with
-        {
-            InternalEncoder = current.InternalEncoder,
-            Timestamp = DateTime.Now
-        };
-        _hasRealtimeData = true;
     }
 
     private bool CheckThresholds(int loop, string phase)
@@ -1239,13 +1227,25 @@ public sealed class TestSequenceEngine : IDisposable
         if (_thresholdTriggered)
             return true;
 
-        // 检查报警码（非零表示节点故障）
-        if (_latestData.AlarmCode != 0)
+        var alarmCode = _latestData.AlarmCode;
+        var statusWord = _latestData.StatusWord;
+
+        // 双重报警检测：
+        // 1. CIA402 故障状态（StatusWord bit 3）→ 立即触发
+        // 2. 报警码变化（AlarmCode != 0 且不同于上次已触发值）→ 立即触发
+        const ushort faultMask = 0x0008;
+        if ((statusWord & faultMask) != 0 ||
+            (alarmCode != 0 && alarmCode != _lastAlarmCode))
         {
+            _lastAlarmCode = alarmCode;
             TriggerAlarm(new ThresholdViolation("AlarmCode", "报警码",
-                _latestData.AlarmCode, 0, ThresholdDirection.Above), loop, phase);
+                alarmCode, 0, ThresholdDirection.Above), loop, phase);
             return true;
         }
+
+        // 更新已追踪报警码（报警码归零时同步重置）
+        if (alarmCode == 0 && _lastAlarmCode != 0)
+            _lastAlarmCode = 0;
 
         var alarm = _thresholdDetector.Detect(_latestData, _thresholdSettings);
         if (alarm is null)
@@ -1336,7 +1336,6 @@ public sealed class TestSequenceEngine : IDisposable
         _telemetryLease = null;
         _velocityEngine?.Dispose();
         _positionEngine?.Dispose();
-        _motor.DataUpdated -= OnMotorDataUpdated;
         _recorder.Dispose();
     }
 }

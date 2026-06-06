@@ -216,8 +216,10 @@ TestSequence:
   CurrentThreshold: 10.0
   # 转矩阈值（% 额定转矩），超过此值触发报警
   TorqueThreshold: 80.0
-  # 温度阈值（℃），超过此值触发报警
-  TemperatureThreshold: 70.0
+  # 线圈温度阈值（℃），超过此值触发报警
+  CoilTemperatureThreshold: 70.0
+  # 模块温度阈值（℃），超过此值触发报警
+  ModuleTemperatureThreshold: 70.0
   # 母线电压最小阈值（V），低于此值触发报警
   VoltageMinThreshold: 20.0
   # 母线电压最大阈值（V），超过此值触发报警

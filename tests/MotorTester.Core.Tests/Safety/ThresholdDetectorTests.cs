@@ -44,7 +44,7 @@ public class ThresholdDetectorTests
         {
             CurrentThresholdA = 20,
             TorqueThresholdPct = 90,
-            TemperatureThresholdC = 100,
+            CoilTemperatureThresholdC = 100,
             VoltageMinThresholdV = 20,
             VoltageMaxThresholdV = 60
         };
@@ -72,7 +72,7 @@ public class ThresholdDetectorTests
         {
             CurrentThresholdA = 10,
             TorqueThresholdPct = 80,
-            TemperatureThresholdC = 70,
+            CoilTemperatureThresholdC = 70,
             VoltageMinThresholdV = 20,
             VoltageMaxThresholdV = 60
         };

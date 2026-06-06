@@ -63,6 +63,7 @@ public sealed class PositionCycleEngine : IDisposable
         _cts?.Cancel();
         _cts?.Dispose();
         _cts = null;
+        StatusChanged?.Invoke("收到引擎停止指令");
     }
 
     private async Task RunAsync(int posA, int posB, int window, int loopCount,

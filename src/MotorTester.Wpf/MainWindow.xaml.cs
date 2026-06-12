@@ -113,6 +113,13 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OpenSoftwareParams_Click(object sender, RoutedEventArgs e)
+    {
+        var viewModel = new SoftwareParamsViewModel(_settings);
+        var window = new SoftwareParamsWindow(viewModel) { Owner = this };
+        window.ShowDialog();
+    }
+
     private void OnFirmwareUpdateRequested()
     {
         var viewModel = new FirmwareUpdateViewModel(_firmwareService, _dispatcher, _canBus, _nmtService);
@@ -176,7 +183,6 @@ public partial class MainWindow : Window
         _settings.Current.Connection = imported.Connection ?? new();
         _settings.Current.Protocol = imported.Protocol ?? new();
         _settings.Current.Mileage = imported.Mileage ?? new();
-        _settings.Current.TestSequence = imported.TestSequence ?? new();
         _settings.Current.Peripheral = imported.Peripheral ?? new();
         _settings.Current.Ui = imported.Ui ?? new();
         _settings.Current.MotorControl = imported.MotorControl ?? new();

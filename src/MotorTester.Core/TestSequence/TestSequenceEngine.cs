@@ -1238,7 +1238,9 @@ public sealed class TestSequenceEngine : IDisposable
             (alarmCode != 0 && alarmCode != _lastAlarmCode))
         {
             _lastAlarmCode = alarmCode;
-            TriggerAlarm(new ThresholdViolation("AlarmCode", "报警码",
+            var alarmDesc = AlarmDecoder.GetDescription(alarmCode);
+            var displayName = string.IsNullOrEmpty(alarmDesc) ? "报警码" : $"报警码({alarmDesc})";
+            TriggerAlarm(new ThresholdViolation("AlarmCode", displayName,
                 alarmCode, 0, ThresholdDirection.Above), loop, phase);
             return true;
         }

@@ -33,8 +33,34 @@ public static class AlarmDecoder
     }
 
     public static string Decode(uint code)
-        => code == 0 ? "无" : code.ToString();
+    {
+        if (code == 0) return "无";
+        var index = ExtractAlarmIndex(code);
+        return index.ToString();
+    }
 
     public static string GetDescription(uint code)
-        => code == 0 ? string.Empty : _map.TryGetValue(code, out var desc) ? desc : string.Empty;
+    {
+        if (code == 0) return string.Empty;
+        var index = ExtractAlarmIndex(code);
+        return _map.TryGetValue(index, out var desc) ? desc : string.Empty;
+    }
+
+    /// <summary>
+    /// 从 IEEE 754 NaN-boxing 编码的报警码中提取实际报警编号。
+    /// 设备将报警编号编码为 NaN 值的 mantissa（低 23 位）。
+    /// 例：0xFF000020 → NaN mantissa = 0x000020 → 报警编号 32
+    /// </summary>
+    private static uint ExtractAlarmIndex(uint code)
+    {
+        const uint exponentMask = 0x7F800000;
+        const uint mantissaMask = 0x007FFFFF;
+
+        // NaN: 指数全 1 且 mantissa 非零
+        if ((code & exponentMask) == exponentMask && (code & mantissaMask) != 0)
+            return code & mantissaMask;
+
+        // 非 NaN 则直接返回原值（兼容普通整数编码）
+        return code;
+    }
 }

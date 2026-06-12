@@ -50,5 +50,4 @@ public class YamlSettingsService : ISettingsService
         await File.WriteAllTextAsync(tmp, yaml);
         File.Move(tmp, _settingsPath, overwrite: true);
     }
-
 }

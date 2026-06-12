@@ -57,8 +57,6 @@ public partial class BatchSendViewModel : ObservableObject, IDisposable
 {
     private const uint MaxStandardFrameId = 0x7FF;
     private const int MaxCanDlc = 8;
-    private const int MaxListItems = 5000;
-
     private readonly ICanBus _canBus;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
 
@@ -108,12 +106,6 @@ public partial class BatchSendViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void AddToList()
     {
-        if (ListItems.Count >= MaxListItems)
-        {
-            StatusText = $"List item count cannot exceed {MaxListItems}";
-            return;
-        }
-
         if (!TryBuildEditorItem(out var item, out var error))
         {
             StatusText = error;
@@ -339,12 +331,6 @@ public partial class BatchSendViewModel : ObservableObject, IDisposable
             if (serializer.Deserialize(stream) is not BatchSendProfile profile)
             {
                 StatusText = "Invalid XML content";
-                return;
-            }
-
-            if (profile.Items.Count > MaxListItems)
-            {
-                StatusText = $"Load failed: item count exceeds {MaxListItems}";
                 return;
             }
 

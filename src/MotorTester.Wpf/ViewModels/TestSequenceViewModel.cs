@@ -38,10 +38,12 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private readonly INodeCommandBroker      _broker;
     private readonly ProtocolTimings         _timings;
 
-    private IMotorController?    _motor;
-    private TestSequenceEngine?  _engine;
-    private IDisposable?         _testLease;
-    private byte                 _nodeId = 1;
+    private IMotorController?       _motor;
+    private TestSequenceEngine?     _engine;
+    private IDisposable?            _testLease;
+    private NodeTestSequenceStore?  _testSequenceStore;
+    private CancellationTokenSource? _saveDebounceCts;
+    private byte                    _nodeId = 1;
 
     // ── 节点配置 ────────────────────────────────────────────
     [ObservableProperty] private string _nodeIdInput = "";
@@ -156,7 +158,6 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
         InitializeRecordFields();
         NodeIdInput = _settings.Current.Protocol.DefaultNodeId.ToString();
-        LoadSettings();
     }
 
     /// <summary>供 XAML 绑定 Modbus 开关</summary>
@@ -172,12 +173,14 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     {
         if (value < 1)
             PowerRecoverRetryCount = 1;
+        ScheduleSaveSettings();
     }
 
     partial void OnRunDurationHoursChanged(double value)
     {
         if (!IsRunning)
             ResetStatusSummaryFromConfig();
+        ScheduleSaveSettings();
     }
 
     partial void OnLoadSequenceCyclesChanged(int value)
@@ -190,11 +193,39 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
         if (!IsRunning)
             ResetStatusSummaryFromConfig();
+        ScheduleSaveSettings();
     }
+
+    // ── 参数修改自动保存（500ms 防抖）─────────────────────────
+    partial void OnSelectedModeChanged(TestMode value) => ScheduleSaveSettings();
+    partial void OnVelocityRpmChanged(int value) => ScheduleSaveSettings();
+    partial void OnForwardSecondsChanged(double value) => ScheduleSaveSettings();
+    partial void OnReverseSecondsChanged(double value) => ScheduleSaveSettings();
+    partial void OnVelStopMsChanged(int value) => ScheduleSaveSettings();
+    partial void OnVelocityAccelMsChanged(int value) => ScheduleSaveSettings();
+    partial void OnVelocityDecelMsChanged(int value) => ScheduleSaveSettings();
+    partial void OnPositionAChanged(int value) => ScheduleSaveSettings();
+    partial void OnPositionBChanged(int value) => ScheduleSaveSettings();
+    partial void OnPositionWindowChanged(int value) => ScheduleSaveSettings();
+    partial void OnProfileVelocityChanged(int value) => ScheduleSaveSettings();
+    partial void OnAccelMsChanged(int value) => ScheduleSaveSettings();
+    partial void OnDecelMsChanged(int value) => ScheduleSaveSettings();
+    partial void OnTargetTorqueChanged(int value) => ScheduleSaveSettings();
+    partial void OnTorqueMaxSpeedChanged(int value) => ScheduleSaveSettings();
+    partial void OnTorqueRampMsChanged(int value) => ScheduleSaveSettings();
+    partial void OnStopTimeSChanged(int value) => ScheduleSaveSettings();
+    partial void OnCurrentThresholdChanged(double value) => ScheduleSaveSettings();
+    partial void OnTorqueThresholdChanged(double value) => ScheduleSaveSettings();
+    partial void OnCoilTemperatureThresholdChanged(double value) => ScheduleSaveSettings();
+    partial void OnModuleTemperatureThresholdChanged(double value) => ScheduleSaveSettings();
+    partial void OnVoltageMinThresholdChanged(double value) => ScheduleSaveSettings();
+    partial void OnVoltageMaxThresholdChanged(double value) => ScheduleSaveSettings();
+    partial void OnCollectionTimeSChanged(int value) => ScheduleSaveSettings();
+    partial void OnRecordFilePathChanged(string value) => ScheduleSaveSettings();
 
     private void LoadSettings()
     {
-        var s = _settings.Current.TestSequence;
+        var s = _testSequenceStore?.Load() ?? new TestSequenceSettings();
 
         SelectedMode       = s.Mode;
         VelocityRpm        = s.VelocityRpm;
@@ -243,6 +274,10 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         DisposeEngine();
         _motor = _factory.Create(nodeId);
         ActiveNodeId = $"节点 0x{nodeId:X2}";
+
+        // 创建节点独立的耐久参数存储并加载
+        _testSequenceStore = new NodeTestSequenceStore(nodeId);
+        LoadSettings();
 
         // 订阅电机状态变化
         _motor.StateChanged += OnMotorStateChangedFromDevice;
@@ -344,6 +379,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private void StartTest()
     {
         if (_motor is null) return;
+
+        // 开始测试前保存当前参数
+        SaveSettings();
 
         if (IsLoadSequenceEnabled() && !_modbusVm.HasDynamometerRangeTable)
         {
@@ -662,6 +700,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 return;
             }
             ApplyProfile(profile);
+            SaveSettings(); // 确保导入后立即持久化到当前节点文件
             ConfigOperationCompleted?.Invoke($"配置已从 {Path.GetFileName(path)} 导入成功");
         }
         catch (Exception ex)
@@ -757,40 +796,54 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
     private void SaveSettings()
     {
-        var s = _settings.Current.TestSequence;
-        s.Mode               = SelectedMode;
-        s.VelocityRpm         = VelocityRpm;
-        s.ForwardSeconds      = ForwardSeconds;
-        s.ReverseSeconds      = ReverseSeconds;
-        s.VelStopMs           = VelStopMs;
-        s.VelocityMotionMode  = VelocityMotionMode;
-        s.VelocityAccelMs     = VelocityAccelMs;
-        s.VelocityDecelMs     = VelocityDecelMs;
-        s.PositionA           = PositionA;
-        s.PositionB           = PositionB;
-        s.PositionWindow      = PositionWindow;
-        s.ProfileVelocity     = ProfileVelocity;
-        s.AccelMs             = AccelMs;
-        s.DecelMs             = DecelMs;
-        s.TargetTorque        = TargetTorque;
-        s.TorqueMaxSpeed      = TorqueMaxSpeed;
-        s.TorqueRampMs        = TorqueRampMs;
-        s.StopTimeS           = StopTimeS;
-        s.RunDurationHours    = RunDurationHours;
-        s.LoadSequenceCycles  = Math.Max(0, LoadSequenceCycles);
-        s.CurrentThreshold    = CurrentThreshold;
-        s.TorqueThreshold     = TorqueThreshold;
+        if (_testSequenceStore is null) return;
+        var s = new TestSequenceSettings
+        {
+            Mode               = SelectedMode,
+            VelocityRpm        = VelocityRpm,
+            ForwardSeconds     = ForwardSeconds,
+            ReverseSeconds     = ReverseSeconds,
+            VelStopMs          = VelStopMs,
+            VelocityMotionMode = VelocityMotionMode,
+            VelocityAccelMs    = VelocityAccelMs,
+            VelocityDecelMs    = VelocityDecelMs,
+            PositionA          = PositionA,
+            PositionB          = PositionB,
+            PositionWindow     = PositionWindow,
+            ProfileVelocity    = ProfileVelocity,
+            AccelMs            = AccelMs,
+            DecelMs            = DecelMs,
+            TargetTorque       = TargetTorque,
+            TorqueMaxSpeed     = TorqueMaxSpeed,
+            TorqueRampMs       = TorqueRampMs,
+            StopTimeS          = StopTimeS,
+            RunDurationHours   = RunDurationHours,
+            LoadSequenceCycles = Math.Max(0, LoadSequenceCycles),
+            CurrentThreshold   = CurrentThreshold,
+            TorqueThreshold    = TorqueThreshold,
+            CoilTemperatureThreshold = CoilTemperatureThreshold,
+            ModuleTemperatureThreshold = ModuleTemperatureThreshold,
+            VoltageMinThreshold = VoltageMinThreshold,
+            VoltageMaxThreshold = VoltageMaxThreshold,
+            CollectionTimeS    = CollectionTimeS,
+            RecordFilePath     = RecordFilePath,
+            RecordFields       = GetSelectedRecordFields(),
+            PowerCycleRecordFields = GetPowerCycleRecordFields(),
+            PowerRecoverRetryCount = Math.Max(1, PowerRecoverRetryCount),
+        };
+        _testSequenceStore.Save(s);
+    }
 
-        s.CoilTemperatureThreshold = CoilTemperatureThreshold;
-        s.ModuleTemperatureThreshold = ModuleTemperatureThreshold;
-        s.VoltageMinThreshold  = VoltageMinThreshold;
-        s.VoltageMaxThreshold  = VoltageMaxThreshold;
-        s.CollectionTimeS    = CollectionTimeS;
-        s.RecordFilePath     = RecordFilePath;
-        s.RecordFields       = GetSelectedRecordFields();
-        s.PowerCycleRecordFields = GetPowerCycleRecordFields();
-        s.PowerRecoverRetryCount = Math.Max(1, PowerRecoverRetryCount);
-        _ = _settings.SaveAsync();
+    private void ScheduleSaveSettings()
+    {
+        _saveDebounceCts?.Cancel();
+        _saveDebounceCts = new CancellationTokenSource();
+        var token = _saveDebounceCts.Token;
+        _ = Task.Delay(500, token).ContinueWith(_ =>
+        {
+            if (!token.IsCancellationRequested)
+                _dispatcher.Invoke(SaveSettings);
+        }, TaskContinuationOptions.NotOnCanceled);
     }
 
     private void InitializeRecordFields()

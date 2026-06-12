@@ -476,7 +476,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         _suppressExternalSettingsSave = true;
         try
         {
-            var cfg = _settings.Current.TestSequence;
+            var cfg = _settings.Current.Peripheral;
             IsDynamometerEnabled = cfg.DynamometerEnabled;
             IsTorqueSensorEnabled = cfg.SensorEnabled;
             DynamometerSlaveId = cfg.DynamometerSlaveId == 0
@@ -500,7 +500,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
         if (_suppressExternalSettingsSave)
             return;
 
-        var cfg = _settings.Current.TestSequence;
+        var cfg = _settings.Current.Peripheral;
         cfg.ModbusEnabled = IsModbusEnabled;
         cfg.ModbusSlaveId = DynamometerSlaveId == 0 ? (byte)2 : DynamometerSlaveId;
         cfg.DynamometerEnabled = IsDynamometerEnabled;

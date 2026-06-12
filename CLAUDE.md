@@ -61,7 +61,7 @@ MotorTester.Core.Tests/     — unit tests
 
 ## Project Status
 
-**Current state**: Stages 1-17 complete (as of 2026-03-15). Core functionality fully implemented including multi-node management, PDO configuration, Modbus RTU, power cycle testing, and UI optimization.
+**Current state**: Stages 1-17 complete (as of 2026-06-08). Core functionality fully implemented including multi-node management, PDO configuration, Modbus RTU, power cycle testing, and data export features.
 
 **Completed features**:
 - Multi-node workspace with isolated ViewModels per node
@@ -70,8 +70,10 @@ MotorTester.Core.Tests/     — unit tests
 - Modbus RTU load sequence testing
 - Power cycle testing with position/velocity modes
 - IndustrialFlat UI theme with semantic button colors
-- Frame filtering and CSV export
+- Frame filtering, CSV/XLSX export with full decoding
 - Multi-node linkage with interpolation mode
+- Alarm codes CSV configuration, temperature threshold split
+- Curve chart export with statistics
 
 ## Configuration Files
 

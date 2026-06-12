@@ -2,10 +2,12 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Parameters;
 using MotorTester.Core.Protocols;
@@ -508,6 +510,132 @@ public partial class PdoConfigViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private void ExportConfig()
+    {
+        var dialog = new SaveFileDialog
+        {
+            Filter = "JSON Files|*.json|All Files|*.*",
+            Title = "导出 PDO 配置",
+            FileName = $"pdo_config_node{_nodeId}_{DateTime.Now:yyyyMMdd_HHmmss}.json"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var dto = new PdoConfigDto
+            {
+                NodeId = _nodeId,
+                TpdoChannels = TpdoChannels.Select(ToChannelDto).ToList(),
+                RpdoChannels = RpdoChannels.Select(ToChannelDto).ToList()
+            };
+
+            var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(dialog.FileName, json);
+            StatusText = $"PDO 配置已导出: {dialog.FileName}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"导出失败: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void ImportConfig()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = "JSON Files|*.json|All Files|*.*",
+            Title = "导入 PDO 配置"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var json = File.ReadAllText(dialog.FileName);
+            var dto = JsonSerializer.Deserialize<PdoConfigDto>(json);
+            if (dto is null)
+            {
+                StatusText = "导入失败: 文件内容为空或格式错误";
+                return;
+            }
+
+            ApplyChannelDtos(TpdoChannels, dto.TpdoChannels);
+            ApplyChannelDtos(RpdoChannels, dto.RpdoChannels);
+
+            StatusText = $"PDO 配置已导入，节点 ID: {dto.NodeId}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"导入失败: {ex.Message}";
+        }
+    }
+
+    private static PdoChannelDto ToChannelDto(PdoChannelViewModel ch) => new()
+    {
+        ChannelNumber = ch.ChannelNumber,
+        CobId = $"0x{ch.CobId:X5}",
+        IsEnabled = ch.IsEnabled,
+        IsSyncMode = ch.IsSyncMode,
+        SyncFrames = ch.SyncFrames,
+        AsyncIntervalMs = ch.AsyncIntervalMs,
+        Mappings = ch.Mappings.Select(m => new PdoMappingDto
+        {
+            Index = $"0x{m.Index:X4}",
+            SubIndex = $"0x{m.SubIndex:X2}",
+            BitLength = m.BitLength,
+            Name = m.Name
+        }).ToList()
+    };
+
+    private void ApplyChannelDtos(ObservableCollection<PdoChannelViewModel> channels, List<PdoChannelDto>? dtos)
+    {
+        if (dtos is null) return;
+
+        foreach (var dto in dtos)
+        {
+            var ch = channels.FirstOrDefault(c => c.ChannelNumber == dto.ChannelNumber);
+            if (ch is null) continue;
+
+            ch.IsEnabled = dto.IsEnabled;
+            ch.IsSyncMode = dto.IsSyncMode;
+            ch.SyncFrames = dto.SyncFrames;
+            ch.AsyncIntervalMs = dto.AsyncIntervalMs;
+
+            if (TryParseHex(dto.CobId, out var cobId))
+                ch.CobId = cobId;
+
+            ch.Mappings.Clear();
+            if (dto.Mappings is null) continue;
+
+            foreach (var m in dto.Mappings)
+            {
+                if (!TryParseHex(m.Index, out var index))
+                    continue;
+                if (!TryParseHex(m.SubIndex, out var sub))
+                    continue;
+
+                ch.Mappings.Add(new PdoMapping
+                {
+                    Index = (ushort)index,
+                    SubIndex = (byte)sub,
+                    BitLength = m.BitLength,
+                    Name = m.Name
+                });
+            }
+        }
+    }
+
+    private static bool TryParseHex(string? text, out uint value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        text = text.Trim();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            text = text[2..];
+        return uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+    }
+
     private async Task ReadTpdoConfigAsync()
     {
         for (byte i = 1; i <= 4; i++)
@@ -620,4 +748,30 @@ public partial class PdoConfigViewModel : ObservableObject
 
         return baseId + nodeId;
     }
+}
+
+public class PdoConfigDto
+{
+    public byte NodeId { get; set; }
+    public List<PdoChannelDto> TpdoChannels { get; set; } = [];
+    public List<PdoChannelDto> RpdoChannels { get; set; } = [];
+}
+
+public class PdoChannelDto
+{
+    public byte ChannelNumber { get; set; }
+    public string CobId { get; set; } = "";
+    public bool IsEnabled { get; set; }
+    public bool IsSyncMode { get; set; } = true;
+    public byte SyncFrames { get; set; } = 1;
+    public ushort AsyncIntervalMs { get; set; } = 100;
+    public List<PdoMappingDto> Mappings { get; set; } = [];
+}
+
+public class PdoMappingDto
+{
+    public string Index { get; set; } = "";
+    public string SubIndex { get; set; } = "";
+    public byte BitLength { get; set; }
+    public string Name { get; set; } = "";
 }

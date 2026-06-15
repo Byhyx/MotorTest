@@ -139,7 +139,12 @@ public sealed class TestSequenceEngine : IDisposable
         _lastAlarmCode = 0;
         _suspendTimeSampling = false;
         _lastCollectUtc = DateTime.MinValue;
-        _timeRecordFields = BuildRecordFieldSet(config.RecordFields, defaultToAll: true);
+        var timeOnlyFields = config.RecordFields
+            .Where(f => !config.PowerCycleRecordFields.Contains(f))
+            .ToList();
+        // 仅当用户没有勾选任何"记录"以及任何"上下电记录"时，才默认全量时间采集
+        var defaultTimeToAll = timeOnlyFields.Count == 0 && config.PowerCycleRecordFields.Count == 0;
+        _timeRecordFields = BuildRecordFieldSet(timeOnlyFields, defaultToAll: defaultTimeToAll);
         _powerCycleRecordFields = BuildRecordFieldSet(config.PowerCycleRecordFields, defaultToAll: false);
         var effectiveRecordFields = _timeRecordFields
             .Concat(_powerCycleRecordFields)
@@ -685,6 +690,9 @@ public sealed class TestSequenceEngine : IDisposable
             _recorder.Flush();
             Log($"速度模式循环第 {CompletedLoops} 次完成。");
 
+            if (ShouldRunInterCyclePowerCycle())
+                await ExecuteInterCyclePowerCycleAsync(config, CompletedLoops, "Velocity", ct);
+
             if (DateTime.Now - modeStart >= runDuration)
                 break;
         }
@@ -753,6 +761,9 @@ public sealed class TestSequenceEngine : IDisposable
             StateChanged?.Invoke();
             _recorder.Flush();
             Log($"位置模式循环第 {CompletedLoops} 次完成。");
+
+            if (ShouldRunInterCyclePowerCycle())
+                await ExecuteInterCyclePowerCycleAsync(config, CompletedLoops, "Position", ct);
 
             if (DateTime.Now - modeStart >= runDuration)
                 break;
@@ -914,6 +925,67 @@ public sealed class TestSequenceEngine : IDisposable
     private bool ShouldRunStepEndPowerCycle()
         => _recorder.IsOpen
            && _powerCycleRecordFields.Count > 0;
+
+    private bool ShouldRunInterCyclePowerCycle()
+        => _recorder.IsOpen
+           && _powerCycleRecordFields.Count > 0;
+
+    /// <summary>循环间上下电流程：电机零速 → 下使能 → 下电采样 → 断/上电 → 恢复 → 上电采样</summary>
+    private async Task ExecuteInterCyclePowerCycleAsync(
+        TestConfig config,
+        int cycleNum,
+        string phaseName,
+        CancellationToken ct)
+    {
+        if (!config.RelayEnabled)
+        {
+            Log($"循环 {cycleNum}：已启用上下电记录，但继电器未启用，跳过上下电流程。");
+            return;
+        }
+        if (_modbus is null)
+        {
+            Log($"循环 {cycleNum}：上下电流程跳过，Modbus 未连接。");
+            return;
+        }
+
+        Log($"循环 {cycleNum}：执行上下电流程。");
+
+        // 1. 电机零速
+        await _motor.SetVelocityAsync(0, ct);
+        await Task.Delay(200, ct);
+
+        // 2. 下使能
+        await _motor.DisableAsync(ct);
+
+        _suspendTimeSampling = true;
+        try
+        {
+            // 3. 下电前采样
+            await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
+            await PollPeripheralDataAsync(config, ct);
+            WriteRecordRow(cycleNum, phaseName, "下电", TestRecordModes.PowerCycleBefore, "下电", _powerCycleRecordFields);
+
+            // 4. 继电器断/上电 + 恢复
+            using (var writePriorityScope = _enterModbusWritePriorityScope?.Invoke())
+            {
+                Log($"循环 {cycleNum}：断电前快照完成，开始继电器操作。");
+                await ExecuteRelayPowerCycleAndRecoverAsync(config, config.Mode, cycleNum, ct);
+            }
+
+            // 5. 上电后采样
+            await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
+            await PollPeripheralDataAsync(config, ct);
+            WriteRecordRow(cycleNum, phaseName, "上电", TestRecordModes.PowerCycleAfter, "上电", _powerCycleRecordFields);
+
+            _recorder.Flush();
+            Log($"循环 {cycleNum}：上下电流程完成。");
+        }
+        finally
+        {
+            _suspendTimeSampling = false;
+            _lastCollectUtc = DateTime.UtcNow;
+        }
+    }
 
     private async Task ExecuteStepEndPowerCycleRecordFlowAsync(
         TestConfig config,

@@ -90,7 +90,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     // ── 采集参数 ───────────────────────────────────────────
     [ObservableProperty] private int _collectionTimeS = 1;
     [ObservableProperty] private string _recordFilePath = "";
-    [ObservableProperty] private bool _isRecordEnabled;
+    [ObservableProperty] private bool _isRecordEnabled = true;
     [ObservableProperty] private int _powerRecoverRetryCount = 3;
     [ObservableProperty] private string _userSetTorqueNmText = "";
 
@@ -256,6 +256,12 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         VoltageMaxThreshold  = s.VoltageMaxThreshold;
         CollectionTimeS    = s.CollectionTimeS;
         RecordFilePath     = s.RecordFilePath;
+        if (string.IsNullOrWhiteSpace(RecordFilePath))
+        {
+            var dir = Path.Combine(AppContext.BaseDirectory, "TestData");
+            Directory.CreateDirectory(dir);
+            RecordFilePath = Path.Combine(dir, $"test_node{_nodeId}.xlsx");
+        }
         ApplyRecordFieldSelection(s.RecordFields);
         ApplyPowerCycleFieldSelection(s.PowerCycleRecordFields);
         PowerRecoverRetryCount = Math.Max(1, s.PowerRecoverRetryCount);
@@ -275,9 +281,11 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _motor = _factory.Create(nodeId);
         ActiveNodeId = $"节点 0x{nodeId:X2}";
 
-        // 创建节点独立的耐久参数存储并加载
+        // 创建节点独立的耐久参数存储并加载（禁止自动保存，避免生成 yaml 文件）
         _testSequenceStore = new NodeTestSequenceStore(nodeId);
+        _suppressAutoSave = true;
         LoadSettings();
+        _suppressAutoSave = false;
 
         // 订阅电机状态变化
         _motor.StateChanged += OnMotorStateChangedFromDevice;
@@ -379,9 +387,6 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private void StartTest()
     {
         if (_motor is null) return;
-
-        // 开始测试前保存当前参数
-        SaveSettings();
 
         if (IsLoadSequenceEnabled() && !_modbusVm.HasDynamometerRangeTable)
         {
@@ -834,8 +839,11 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _testSequenceStore.Save(s);
     }
 
+    private bool _suppressAutoSave;
+
     private void ScheduleSaveSettings()
     {
+        if (_suppressAutoSave) return;
         _saveDebounceCts?.Cancel();
         _saveDebounceCts = new CancellationTokenSource();
         var token = _saveDebounceCts.Token;

@@ -74,13 +74,13 @@ public partial class MainViewModel : ObservableObject
         CanOpenDiag.NodeDiscovered += OnNodeDiscovered;
         CanOpenDiag.NodeOnlineStatusChanged += OnNodeOnlineStatusChanged;
 
+        // 预填充 0-127 到字典用于查找，但 NodeOptions 只保留节点 0 和后续上线的节点
         for (int nodeId = 0; nodeId <= 127; nodeId++)
         {
-            var option = new NodeSelectOption((byte)nodeId);
-            NodeOptions.Add(option);
-            _nodeOptionsById[option.NodeId] = option;
+            _nodeOptionsById[(byte)nodeId] = new NodeSelectOption((byte)nodeId);
         }
 
+        NodeOptions.Add(_nodeOptionsById[0]);
         SelectNodeInternal(0);
     }
 
@@ -98,16 +98,27 @@ public partial class MainViewModel : ObservableObject
 
     private void OnNodeOnlineStatusChanged(byte nodeId, bool isOnline)
     {
-        if (!_nodeOptionsById.TryGetValue(nodeId, out var option))
+        if (nodeId == 0 || !_nodeOptionsById.TryGetValue(nodeId, out var option))
             return;
 
         if (option.IsOnline == isOnline)
             return;
 
         option.IsOnline = isOnline;
+
+        if (isOnline)
+        {
+            if (!NodeOptions.Contains(option))
+                NodeOptions.Add(option);
+        }
+        else
+        {
+            NodeOptions.Remove(option);
+        }
+
         SortNodeOptions();
 
-        if (IsCheckStationEnabled && isOnline && nodeId > 0)
+        if (IsCheckStationEnabled && isOnline)
         {
             CanOpenDiag.SendActivationCommand(nodeId);
             TryAutoSelectRecoveredNode(nodeId);
@@ -143,7 +154,9 @@ public partial class MainViewModel : ObservableObject
         if (_isSynchronizingSelection || value is null)
             return;
 
-        if (_nodeOptionsById.TryGetValue(value.NodeId, out var option) && !ReferenceEquals(SelectedNodeOption, option))
+        if (_nodeOptionsById.TryGetValue(value.NodeId, out var option)
+            && option.IsOnline
+            && !ReferenceEquals(SelectedNodeOption, option))
         {
             _isSynchronizingSelection = true;
             try
@@ -165,8 +178,12 @@ public partial class MainViewModel : ObservableObject
         _isSynchronizingSelection = true;
         try
         {
-            if (!ReferenceEquals(SelectedNodeOption, option))
-                SelectedNodeOption = option;
+            // 只选择下拉列表中存在的节点（在线节点或节点0）
+            if (option.NodeId == 0 || option.IsOnline)
+            {
+                if (!ReferenceEquals(SelectedNodeOption, option))
+                    SelectedNodeOption = option;
+            }
 
             CanOpenDiag.SyncActiveNode(nodeId);
             SelectedWorkspace = nodeId == 0

@@ -132,6 +132,15 @@ public class MotorControlSettings
     public int TorqueAccelMs { get; set; } = 200;
 }
 
+public class StallTestSettings
+{
+    public int RunSpeed { get; set; } = 100;
+    public int StartDelayMs { get; set; } = 1000;
+    public int CycleCount { get; set; } = 1;
+    public int AlarmResetMaxCount { get; set; } = 3;
+    public int AlarmDetectTimeoutMs { get; set; } = 10000;
+}
+
 public class AppSettings
 {
     public ConnectionSettings Connection { get; set; } = new();
@@ -144,5 +153,6 @@ public class AppSettings
     public MultiNodeLinkageConfig MultiNodeLinkage { get; set; } = new();
     public ProtocolTimings ProtocolTimings { get; set; } = new();
     public TpdoMappingConfig TpdoMapping { get; set; } = new();
+    public StallTestSettings StallTest { get; set; } = new();
 }
 

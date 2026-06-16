@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using ClosedXML.Excel;
 using MotorTester.Core.Abstractions;
 
@@ -54,19 +55,20 @@ public sealed class TestDataRecorder : IDisposable
         };
 
     private string? _filePath;
+    private string? _journalPath;
     private bool _disposed;
-    private List<string[]> _rows = [];
+    private List<string[]> _pendingRowsBuffer = [];
     private List<string> _headerColumns = [];
     private int _recordIndex;
     private double _elapsedTimeS;
     private double _elapsedTimeOffsetS;
+    private int _persistedRowCount;
     private int _modbusColumnCount;
     private bool _includeLinkageTorqueColumns;
     private bool _includeSensorColumns;
     private bool _includeSensorTorqueColumn;
     private List<string> _recordFields = [];
     private double? _userSetTorque;
-    private int _pendingRows;
 
     public bool IsOpen => _filePath is not null;
 
@@ -104,57 +106,61 @@ public sealed class TestDataRecorder : IDisposable
             filePath += ".xlsx";
 
         _filePath = filePath;
-        _rows = [];
+        _journalPath = BuildJournalPath(filePath);
+        _pendingRowsBuffer = [];
         _recordIndex = 0;
         _elapsedTimeOffsetS = 0d;
+        _persistedRowCount = 0;
 
-        // 已有文件：尝试加载已有数据用于追加
-        if (File.Exists(filePath))
+        // 已有文件：尝试读取最后一行用于追加；格式不匹配则从头创建。
+        if (!File.Exists(filePath) || !TryLoadExistingFile())
+            CreateInitialWorkbook(filePath);
+
+        // 上次异常退出时可能留下 journal，先合并，避免丢失已落盘记录。
+        if (File.Exists(_journalPath))
+        {
+            FinalizeWorkbook();
             TryLoadExistingFile();
+        }
 
         _elapsedTimeS = _elapsedTimeOffsetS;
-        _pendingRows = 0;
     }
 
-    // 尝试加载已有 xlsx 的数据行，成功则设置 _recordIndex 和 _elapsedTimeOffsetS
-    private void TryLoadExistingFile()
+    // 尝试读取已有 xlsx 的最后一行，成功则设置追加位置、序号和已运行时间。
+    private bool TryLoadExistingFile()
     {
         try
         {
             using var wb = new XLWorkbook(_filePath);
             var ws = wb.Worksheet(1);
-            int lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
-            if (lastRow <= 1) return; // 仅表头，无数据
-
             int lastCol = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
             if (_headerColumns.Count > 0 && lastCol != _headerColumns.Count)
-                return; // 表头列数不匹配，不追加
+                return false; // 表头列数不匹配，不追加
 
-            for (int r = 2; r <= lastRow; r++)
+            int lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+            if (lastRow <= 1)
+                return true; // 仅表头，无数据
+
+            _persistedRowCount = lastRow - 1;
+            var last = new string[lastCol];
+            for (int c = 0; c < lastCol; c++)
+                last[c] = ws.Cell(lastRow, c + 1).GetString();
+            if (last.Length >= 3)
             {
-                var rowData = new string[lastCol];
-                for (int c = 0; c < lastCol; c++)
-                    rowData[c] = ws.Cell(r, c + 1).GetString();
-                _rows.Add(rowData);
+                int.TryParse(last[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _recordIndex);
+                double.TryParse(last[2], NumberStyles.Float, CultureInfo.InvariantCulture, out _elapsedTimeOffsetS);
             }
 
-            // 从最后一行解析序号和已运行时间
-            if (_rows.Count > 0)
-            {
-                var last = _rows[^1];
-                if (last.Length >= 3)
-                {
-                    int.TryParse(last[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _recordIndex);
-                    double.TryParse(last[2], NumberStyles.Float, CultureInfo.InvariantCulture, out _elapsedTimeOffsetS);
-                }
-            }
+            return true;
         }
         catch
         {
             // 文件损坏或格式不符，从头开始
-            _rows = [];
+            _pendingRowsBuffer = [];
             _recordIndex = 0;
             _elapsedTimeOffsetS = 0d;
+            _persistedRowCount = 0;
+            return false;
         }
     }
 
@@ -239,10 +245,9 @@ public sealed class TestDataRecorder : IDisposable
         }
 
         rowColumns.Add(SanitizeText(remark));
-        _rows.Add([.. rowColumns]);
-        _pendingRows++;
+        _pendingRowsBuffer.Add([.. rowColumns]);
 
-        if (_pendingRows >= AutoSaveBatchSize)
+        if (_pendingRowsBuffer.Count >= AutoSaveBatchSize)
             FlushInternal();
     }
 
@@ -251,9 +256,12 @@ public sealed class TestDataRecorder : IDisposable
     public void Close()
     {
         FlushInternal();
+        FinalizeWorkbook();
         _filePath = null;
-        _rows.Clear();
+        _journalPath = null;
+        _pendingRowsBuffer.Clear();
         _headerColumns.Clear();
+        _persistedRowCount = 0;
     }
 
     public void Dispose()
@@ -307,41 +315,166 @@ public sealed class TestDataRecorder : IDisposable
 
     private void FlushInternal()
     {
-        if (_filePath is null || _rows.Count == 0)
+        if (_filePath is null || _pendingRowsBuffer.Count == 0)
             return;
 
         try
         {
-            using var wb = new XLWorkbook();
-            var ws = wb.Worksheets.Add("TestData");
+            if (_journalPath is null)
+                _journalPath = BuildJournalPath(_filePath);
 
-            // 写表头
-            for (int c = 0; c < _headerColumns.Count; c++)
-            {
-                var cell = ws.Cell(1, c + 1);
-                cell.Value = _headerColumns[c];
-                cell.Style.Font.Bold = true;
-                cell.Style.Fill.BackgroundColor = XLColor.FromArgb(217, 225, 242);
-            }
+            using var writer = new StreamWriter(_journalPath, append: true, Encoding.UTF8);
+            foreach (var row in _pendingRowsBuffer)
+                writer.WriteLine(ToCsvLine(row));
 
-            // 写数据行
-            for (int r = 0; r < _rows.Count; r++)
-            {
-                var rowData = _rows[r];
-                for (int c = 0; c < rowData.Length; c++)
-                    ws.Cell(r + 2, c + 1).Value = rowData[c];
-            }
-
-            ws.Columns().AdjustToContents(1, _headerColumns.Count, 8, 40);
-            ws.SheetView.FreezeRows(1);
-            wb.SaveAs(_filePath);
+            _pendingRowsBuffer.Clear();
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"TestDataRecorder save failed: {ex}");
         }
+    }
 
-        _pendingRows = 0;
+    private void FinalizeWorkbook()
+    {
+        if (_filePath is null || _journalPath is null || !File.Exists(_journalPath))
+            return;
+
+        try
+        {
+            using var wb = File.Exists(_filePath)
+                ? new XLWorkbook(_filePath)
+                : new XLWorkbook();
+
+            var ws = wb.Worksheets.FirstOrDefault()
+                     ?? wb.Worksheets.Add("TestData");
+
+            if (ws.LastRowUsed() is null)
+            {
+                WriteHeader(ws);
+                ApplyInitialColumnWidths(ws);
+            }
+
+            int startRow = (ws.LastRowUsed()?.RowNumber() ?? 1) + 1;
+            int rowOffset = 0;
+            foreach (var line in File.ReadLines(_journalPath, Encoding.UTF8))
+            {
+                var rowData = ParseCsvLine(line);
+                for (int c = 0; c < rowData.Count; c++)
+                    ws.Cell(startRow + rowOffset, c + 1).Value = rowData[c];
+                rowOffset++;
+            }
+
+            wb.SaveAs(_filePath);
+            _persistedRowCount += rowOffset;
+            File.Delete(_journalPath);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"TestDataRecorder finalize failed: {ex}");
+        }
+    }
+
+    private void CreateInitialWorkbook(string filePath)
+    {
+        try
+        {
+            using var wb = new XLWorkbook();
+            var ws = wb.Worksheets.Add("TestData");
+            WriteHeader(ws);
+            ApplyInitialColumnWidths(ws);
+            wb.SaveAs(filePath);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"TestDataRecorder init failed: {ex}");
+        }
+    }
+
+    private void WriteHeader(IXLWorksheet ws)
+    {
+        for (int c = 0; c < _headerColumns.Count; c++)
+        {
+            var cell = ws.Cell(1, c + 1);
+            cell.Value = _headerColumns[c];
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromArgb(217, 225, 242);
+        }
+
+        ws.SheetView.FreezeRows(1);
+    }
+
+    private void ApplyInitialColumnWidths(IXLWorksheet ws)
+    {
+        for (int c = 1; c <= _headerColumns.Count; c++)
+            ws.Column(c).Width = Math.Clamp(_headerColumns[c - 1].Length + 2, 8, 40);
+    }
+
+    private static string BuildJournalPath(string filePath)
+        => filePath + ".journal.csv";
+
+    private static string ToCsvLine(IEnumerable<string> columns)
+        => string.Join(",", columns.Select(EscapeCsv));
+
+    private static string EscapeCsv(string? value)
+    {
+        value ??= string.Empty;
+        bool needsQuotes = value.Contains(',')
+                           || value.Contains('"')
+                           || value.Contains('\r')
+                           || value.Contains('\n');
+
+        if (!needsQuotes)
+            return value;
+
+        return "\"" + value.Replace("\"", "\"\"") + "\"";
+    }
+
+    private static List<string> ParseCsvLine(string line)
+    {
+        var result = new List<string>();
+        var current = new StringBuilder();
+        bool inQuotes = false;
+
+        for (int i = 0; i < line.Length; i++)
+        {
+            char ch = line[i];
+            if (inQuotes)
+            {
+                if (ch == '"')
+                {
+                    if (i + 1 < line.Length && line[i + 1] == '"')
+                    {
+                        current.Append('"');
+                        i++;
+                    }
+                    else
+                    {
+                        inQuotes = false;
+                    }
+                }
+                else
+                {
+                    current.Append(ch);
+                }
+            }
+            else if (ch == ',')
+            {
+                result.Add(current.ToString());
+                current.Clear();
+            }
+            else if (ch == '"')
+            {
+                inQuotes = true;
+            }
+            else
+            {
+                current.Append(ch);
+            }
+        }
+
+        result.Add(current.ToString());
+        return result;
     }
 
     private string FormatFieldValue(string field, MotorRealtimeData data) => field switch

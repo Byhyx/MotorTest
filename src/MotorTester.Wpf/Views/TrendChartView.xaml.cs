@@ -34,7 +34,9 @@ public partial class TrendChartView : UserControl
     private DataPoint[] _dpBuf = Array.Empty<DataPoint>();
 
     private bool _renderPending;
+    private bool _renderScheduled;
     private bool _suppressAutoFitOff;
+    private bool _anyDataChanged;
     private bool _cursorRulerShown;
     private DateTime _lastAxisFitUtc = DateTime.MinValue;
     private DateTime _lastStatUpdateUtc = DateTime.MinValue;
@@ -271,6 +273,7 @@ public partial class TrendChartView : UserControl
     {
         if (_renderPending)
         {
+            _renderScheduled = true;
             Vm?.ReportRenderResult(0, 0, 0, droppedFrame: true);
             return;
         }
@@ -278,6 +281,8 @@ public partial class TrendChartView : UserControl
         if (Vm?.Buffer is null) return;
 
         _renderPending = true;
+        _renderScheduled = false;
+        _anyDataChanged = false;
         var sw = Stopwatch.StartNew();
 
         try
@@ -293,6 +298,7 @@ public partial class TrendChartView : UserControl
             int visibleChannels = 0;
             int renderedPoints = 0;
             int maxPoints = ResolveMaxPoints();
+            bool axisChanged = false;
 
             foreach (var (ch, series) in _seriesMap)
             {
@@ -301,7 +307,13 @@ public partial class TrendChartView : UserControl
                 if (!item.IsVisible)
                 {
                     series.IsVisible = false;
-                    if (series.Points.Count > 0) series.Points.Clear();
+                    if (series.Points.Count > 0)
+                    {
+                        series.Points.Clear();
+                        _anyDataChanged = true;
+                    }
+                    if (!string.IsNullOrEmpty(item.StatText))
+                        item.StatText = string.Empty;
                     continue;
                 }
 
@@ -309,25 +321,50 @@ public partial class TrendChartView : UserControl
                 series.IsVisible = true;
 
                 int bufferCount = Vm.Buffer.Count(ch);
-                int existingCount = series.Points.Count;
-
-                if (bufferCount == 0 && existingCount == 0)
-                    continue;
-
-                int newCount = bufferCount - existingCount;
-                if (newCount <= 0)
+                if (bufferCount == 0)
                 {
-                    if (existingCount > 0) series.Points.Clear();
-                    existingCount = 0;
-                    newCount = bufferCount;
+                    if (series.Points.Count > 0)
+                    {
+                        series.Points.Clear();
+                        _anyDataChanged = true;
+                    }
+                    if (updateStats && !string.IsNullOrEmpty(item.StatText))
+                        item.StatText = string.Empty;
+                    continue;
                 }
 
-                if (newCount <= 0) continue;
+                int displayCount = Math.Min(maxPoints, bufferCount);
+                if (displayCount <= 0) continue;
 
-                int take = Math.Min(newCount, bufferCount);
-                EnsurePointBuffers(take);
-                int filled = Vm.Buffer.GetRecentSnapshotInto(ch, take, _snapBuf);
+                EnsurePointBuffers(displayCount);
+                int filled = Vm.Buffer.GetRecentSnapshotInto(ch, displayCount, _snapBuf);
+                if (filled == 0) continue;
 
+                // 检查数据是否真变化（比较最新一点的 X/Y，避免在满缓冲下全量比对）
+                bool dataChanged = series.Points.Count != filled;
+                if (!dataChanged)
+                {
+                    int last = filled - 1;
+                    double newX = DateTimeAxis.ToDouble(_snapBuf[last].Time);
+                    double newY = _snapBuf[last].Value;
+                    var lastPt = series.Points[last];
+                    dataChanged = Math.Abs(lastPt.X - newX) > 1e-10
+                                  || Math.Abs(lastPt.Y - newY) > 1e-10;
+                }
+
+                if (!dataChanged)
+                {
+                    if ((updateStats || needAxisReset) && TryGetSeriesRange(series, out double currentMin, out double currentMax))
+                    {
+                        if (updateStats)
+                            UpdateStatText(item, ch, currentMin, currentMax);
+
+                        IncludeAxisRange(item, currentMin, currentMax, ref leftMin, ref leftMax, ref rightMin, ref rightMax);
+                    }
+                    continue;
+                }
+
+                // 重建 series（始终完整替换，简单正确，避免 RemoveRange O(n) 移位）
                 double sMin = double.MaxValue;
                 double sMax = double.MinValue;
 
@@ -343,38 +380,17 @@ public partial class TrendChartView : UserControl
                     if (v > sMax) sMax = v;
                 }
 
-                // 批量增删: 切掉超出的再 AddRange
-                int totalAfter = series.Points.Count + newPoints.Count;
-                if (totalAfter > maxPoints)
-                {
-                    int removeCount = totalAfter - maxPoints;
-                    if (removeCount >= series.Points.Count)
-                        series.Points.Clear();
-                    else
-                        ((List<DataPoint>)series.Points).RemoveRange(0, removeCount);
-                }
+                series.Points.Clear();
                 series.Points.AddRange(newPoints);
 
-                if (updateStats && filled > 0)
+                if (updateStats)
                 {
-                    int chNum = Array.IndexOf(Enum.GetValues<TrendChannel>(), ch) + 1;
-                    string axis = item.RightAxis ? "右" : "左";
-                    item.StatText = $"CH{chNum}({axis}) max {sMax:F2}  min {sMin:F2}";
+                    UpdateStatText(item, ch, sMin, sMax);
                 }
 
-                if (needAxisReset && filled > 0)
-                {
-                    if (item.RightAxis)
-                    {
-                        if (sMin < rightMin) rightMin = sMin;
-                        if (sMax > rightMax) rightMax = sMax;
-                    }
-                    else
-                    {
-                        if (sMin < leftMin) leftMin = sMin;
-                        if (sMax > leftMax) leftMax = sMax;
-                    }
-                }
+                IncludeAxisRange(item, sMin, sMax, ref leftMin, ref leftMax, ref rightMin, ref rightMax);
+
+                _anyDataChanged = true;
             }
 
             if (updateStats)
@@ -383,10 +399,13 @@ public partial class TrendChartView : UserControl
             if (needAxisReset && (DateTime.UtcNow - _lastAxisFitUtc).TotalMilliseconds >= Vm.ChartAutoFitIntervalMs)
             {
                 _suppressAutoFitOff = true;
-                if (leftMin <= leftMax) SmoothApplyAxisRange(_leftAxis, leftMin, leftMax, ref _leftDisplayRange);
-                if (rightMin <= rightMax) SmoothApplyAxisRange(_rightAxis, rightMin, rightMax, ref _rightDisplayRange);
+                if (leftMin <= leftMax) axisChanged |= SmoothApplyAxisRange(_leftAxis, leftMin, leftMax, ref _leftDisplayRange);
+                if (rightMin <= rightMax) axisChanged |= SmoothApplyAxisRange(_rightAxis, rightMin, rightMax, ref _rightDisplayRange);
                 if (_seriesMap.Values.FirstOrDefault(s => s.IsVisible && s.Points.Count > 1) is { } anySeries)
+                {
                     _timeAxis.Zoom(anySeries.Points[0].X, anySeries.Points[^1].X);
+                    axisChanged = true;
+                }
                 _lastAxisFitUtc = DateTime.UtcNow;
                 _suppressAutoFitOff = false;
             }
@@ -398,10 +417,15 @@ public partial class TrendChartView : UserControl
                 UpdateCursorPopup(cursorText);
             }
 
-            _model.InvalidatePlot(false);
+            if (_anyDataChanged || axisChanged)
+                _model.InvalidatePlot(false);
 
             sw.Stop();
             Vm.ReportRenderResult(sw.Elapsed.TotalMilliseconds, visibleChannels, renderedPoints);
+
+            // 如果在渲染过程中有新的刷新请求被 dropped，立即再调度一次
+            if (_renderScheduled)
+                _ = Dispatcher.InvokeAsync(RefreshChart);
         }
         catch (Exception ex)
         {
@@ -454,6 +478,48 @@ public partial class TrendChartView : UserControl
 
     private static double Lerp(double from, double to, double alpha)
         => from + (to - from) * Math.Clamp(alpha, 0.0, 1.0);
+
+    private static bool TryGetSeriesRange(LineSeries series, out double min, out double max)
+    {
+        min = double.MaxValue;
+        max = double.MinValue;
+
+        foreach (var point in series.Points)
+        {
+            if (point.Y < min) min = point.Y;
+            if (point.Y > max) max = point.Y;
+        }
+
+        return min <= max;
+    }
+
+    private static void UpdateStatText(TrendChannelItem item, TrendChannel channel, double min, double max)
+    {
+        int chNum = Array.IndexOf(Enum.GetValues<TrendChannel>(), channel) + 1;
+        string axis = item.RightAxis ? "右" : "左";
+        item.StatText = $"CH{chNum}({axis}) max {max:F2}  min {min:F2}";
+    }
+
+    private static void IncludeAxisRange(
+        TrendChannelItem item,
+        double min,
+        double max,
+        ref double leftMin,
+        ref double leftMax,
+        ref double rightMin,
+        ref double rightMax)
+    {
+        if (item.RightAxis)
+        {
+            if (min < rightMin) rightMin = min;
+            if (max > rightMax) rightMax = max;
+        }
+        else
+        {
+            if (min < leftMin) leftMin = min;
+            if (max > leftMax) leftMax = max;
+        }
+    }
 
     private void Channel_Changed(object sender, RoutedEventArgs e) => RefreshChart();
 

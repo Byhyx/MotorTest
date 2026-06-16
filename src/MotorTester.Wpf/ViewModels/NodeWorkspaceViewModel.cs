@@ -4,8 +4,6 @@ namespace MotorTester.Wpf.ViewModels;
   
 public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
 {
-    private bool _suppressSdoMonitorDuringRecording;
-
     public byte NodeId { get; }
     public string Header => $"节点 0x{NodeId:X2}";
 
@@ -15,7 +13,9 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
     public ParameterViewModel Parameter { get; }
     public TrendChartViewModel TrendChart { get; }
     public TestSequenceViewModel TestSequence { get; }
+    public StallTestViewModel StallTest { get; }
     public ModbusViewModel Modbus { get; }
+    public event Action<NodeWorkspaceViewModel, bool>? SdoMonitorSuppressRequested;
 
     public NodeWorkspaceViewModel(
         byte nodeId,
@@ -23,6 +23,7 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
         ParameterViewModel parameter,
         TrendChartViewModel trendChart,
         TestSequenceViewModel testSequence,
+        StallTestViewModel stallTest,
         ModbusViewModel modbus)
     {
         NodeId = nodeId;
@@ -30,11 +31,10 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
         Parameter = parameter;
         TrendChart = trendChart;
         TestSequence = testSequence;
+        StallTest = stallTest;
         Modbus = modbus;
 
-        _suppressSdoMonitorDuringRecording = TrendChart.SuppressSdoMonitorDuringRecording;
         TrendChart.SuppressSdoMonitorOptionChanged += OnSuppressSdoMonitorOptionChanged;
-        ApplySdoMonitorMask();
     }
 
     public void SaveMileage() => TrendChart.SaveMileage();
@@ -52,20 +52,14 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
         TrendChart.SuppressSdoMonitorOptionChanged -= OnSuppressSdoMonitorOptionChanged;
         TrendChart.Dispose();
         TestSequence.Dispose();
+        StallTest.Dispose();
         Modbus.Dispose();
         MotorControl.Dispose();
     }
 
     private void OnSuppressSdoMonitorOptionChanged(bool suppress)
     {
-        _suppressSdoMonitorDuringRecording = suppress;
-        ApplySdoMonitorMask();
-    }
-
-    // Manual policy: checkbox directly controls whether SDO monitor is masked.
-    private void ApplySdoMonitorMask()
-    {
-        MotorControl.SetSdoRealtimeMonitorEnabled(!_suppressSdoMonitorDuringRecording);
+        SdoMonitorSuppressRequested?.Invoke(this, suppress);
     }
 }
 

@@ -963,7 +963,7 @@ public sealed class TestSequenceEngine : IDisposable
             // 3. 下电前采样
             await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
             await PollPeripheralDataAsync(config, ct);
-            WriteRecordRow(cycleNum, phaseName, "下电", TestRecordModes.PowerCycleBefore, "下电", _powerCycleRecordFields);
+            WriteRecordRow(cycleNum, phaseName, "", TestRecordModes.PowerCycleBefore, "下电", _powerCycleRecordFields);
 
             // 4. 继电器断/上电 + 恢复
             using (var writePriorityScope = _enterModbusWritePriorityScope?.Invoke())
@@ -975,7 +975,7 @@ public sealed class TestSequenceEngine : IDisposable
             // 5. 上电后采样
             await RefreshMotorTelemetryAsync(config.NodeId, includeSlowFields: true, ct);
             await PollPeripheralDataAsync(config, ct);
-            WriteRecordRow(cycleNum, phaseName, "上电", TestRecordModes.PowerCycleAfter, "上电", _powerCycleRecordFields);
+            WriteRecordRow(cycleNum, phaseName, "", TestRecordModes.PowerCycleAfter, "上电", _powerCycleRecordFields);
 
             _recorder.Flush();
             Log($"循环 {cycleNum}：上下电流程完成。");

@@ -178,17 +178,113 @@ public class TestDataRecorderTests
                     elapsedTimeS: i);
             }
 
-            // Auto-save should trigger at 50 rows; file exists before Close().
+            // Auto-save should persist to the lightweight journal before Close().
             Assert.True(File.Exists(path));
+            Assert.True(File.Exists(path + ".journal.csv"));
             recorder.Close();
 
             using var wb = new XLWorkbook(path);
             var ws = wb.Worksheet(1);
             Assert.Equal(61, ws.LastRowUsed()!.RowNumber()); // header + 60 rows
+            Assert.False(File.Exists(path + ".journal.csv"));
         }
         finally
         {
             File.Delete(path);
+            File.Delete(path + ".journal.csv");
+        }
+    }
+
+    [Fact]
+    public void OpenExistingFile_ShouldAppendRows_WithoutRewritingHistoryInMemory()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid():N}.xlsx");
+
+        try
+        {
+            using (var recorder = new TestDataRecorder())
+            {
+                recorder.Open(path, TestMode.Velocity, ["ActualVelocity"]);
+                for (int i = 1; i <= 60; i++)
+                {
+                    recorder.Record(
+                        loop: i,
+                        phase: "Velocity",
+                        data: new MotorRealtimeData { ActualVelocity = (short)i },
+                        elapsedTimeS: i);
+                }
+                recorder.Close();
+            }
+
+            using (var recorder = new TestDataRecorder())
+            {
+                recorder.Open(path, TestMode.Velocity, ["ActualVelocity"]);
+                for (int i = 61; i <= 65; i++)
+                {
+                    recorder.Record(
+                        loop: i,
+                        phase: "Velocity",
+                        data: new MotorRealtimeData { ActualVelocity = (short)i },
+                        elapsedTimeS: i);
+                }
+                recorder.Close();
+            }
+
+            using var wb = new XLWorkbook(path);
+            var ws = wb.Worksheet(1);
+            Assert.Equal(66, ws.LastRowUsed()!.RowNumber()); // header + 65 rows
+            Assert.Equal("65", ws.Cell(66, 1).GetString());
+            Assert.Equal("65", ws.Cell(66, 10).GetString());
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".journal.csv");
+        }
+    }
+
+    [Fact]
+    public void Open_ShouldRecoverExistingJournal_FromPreviousRun()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid():N}.xlsx");
+
+        try
+        {
+            var recorder = new TestDataRecorder();
+            recorder.Open(path, TestMode.Velocity, ["ActualVelocity"]);
+            for (int i = 1; i <= 50; i++)
+            {
+                recorder.Record(
+                    loop: i,
+                    phase: "Velocity",
+                    data: new MotorRealtimeData { ActualVelocity = (short)i },
+                    elapsedTimeS: i);
+            }
+
+            // Simulate a process crash after journal flush but before Close().
+            Assert.True(File.Exists(path + ".journal.csv"));
+
+            using (var nextRecorder = new TestDataRecorder())
+            {
+                nextRecorder.Open(path, TestMode.Velocity, ["ActualVelocity"]);
+                nextRecorder.Record(
+                    loop: 51,
+                    phase: "Velocity",
+                    data: new MotorRealtimeData { ActualVelocity = 51 },
+                    elapsedTimeS: 51);
+                nextRecorder.Close();
+            }
+
+            using var wb = new XLWorkbook(path);
+            var ws = wb.Worksheet(1);
+            Assert.Equal(52, ws.LastRowUsed()!.RowNumber()); // header + 51 rows
+            Assert.Equal("51", ws.Cell(52, 1).GetString());
+            Assert.False(File.Exists(path + ".journal.csv"));
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".journal.csv");
         }
     }
 

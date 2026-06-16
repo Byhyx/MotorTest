@@ -154,6 +154,9 @@
                                                         <TabItem Header="耐久测试">
                                                             <views:TestSequenceView DataContext="{Binding TestSequence}"/>
                                                         </TabItem>
+                                                        <TabItem Header="堵转测试">
+                                                            <views:StallTestView DataContext="{Binding StallTest}"/>
+                                                        </TabItem>
                                                         <TabItem Header="数据采集">
                                                             <views:TrendChartView DataContext="{Binding TrendChart}"/>
                                                         </TabItem>
@@ -191,7 +194,7 @@
             </StatusBar.ItemsPanel>
             <StatusBarItem DockPanel.Dock="Right" Padding="12,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="软件版本 v1.0.6" Foreground="#A8B8CC" Margin="0,0,16,0"/>
+                    <TextBlock Text="软件版本 v1.0.7" Foreground="#A8B8CC" Margin="0,0,16,0"/>
                     <TextBlock Text="{Binding SelectedWorkspace.MotorControl.FirmwareVersion, Mode=OneWay}"
                                Foreground="#A8B8CC"/>
                 </StackPanel>

@@ -275,9 +275,12 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         if (nodeId == 0) return false;
         _nodeId = nodeId;
         ReleaseWriteLease();
-        if (_motor is not null)
-            _motor.StateChanged -= OnMotorStateChangedFromDevice;
         DisposeEngine();
+        if (_motor is not null)
+        {
+            _motor.StateChanged -= OnMotorStateChangedFromDevice;
+            (_motor as IDisposable)?.Dispose();
+        }
         _motor = _factory.Create(nodeId);
         ActiveNodeId = $"节点 0x{nodeId:X2}";
 
@@ -959,10 +962,13 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        DisposeEngine();
         if (_motor is not null)
+        {
             _motor.StateChanged -= OnMotorStateChangedFromDevice;
+            (_motor as IDisposable)?.Dispose();
+        }
         _modbusVm.SetTestRunning(false);
         ReleaseWriteLease();
-        DisposeEngine();
     }
 }

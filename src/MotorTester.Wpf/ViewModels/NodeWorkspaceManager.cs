@@ -34,6 +34,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     private readonly ILogger<NodeWorkspaceManager> _logger;
 
     private readonly object _syncRoot = new();
+    private bool _suppressSdoMonitorForOnlineNodes;
+    private bool _syncingSdoMonitorSuppressOption;
 
     public ObservableCollection<NodeWorkspaceViewModel> Workspaces { get; } = [];
 
@@ -89,6 +91,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
 
             var workspace = Create(nodeId);
             Workspaces.Add(workspace);
+            ApplySdoMonitorMask(workspace);
             if (nodeId > 0 && _settings.Current.Protocol.AutoConfigureTpdo)
                 _ = ConfigurePdoAsync(workspace);
             return workspace;
@@ -167,7 +170,10 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
     public void SetNodeOnlineStatus(byte nodeId, bool isOnline)
     {
         if (TryGet(nodeId, out var workspace))
+        {
             workspace.IsOnline = isOnline;
+            ApplySdoMonitorMask(workspace);
+        }
     }
 
     public async Task StopNodeAsync(byte nodeId)
@@ -259,17 +265,65 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _broker,
             _timings);
 
+        var stallTest = new StallTestViewModel(
+            _factory,
+            _dispatcher,
+            _broker,
+            _modbus,
+            modbusVm,
+            _settings);
+
         motorControl.SetNodeId(nodeId);
         parameter.SetNodeId(nodeId);
         trend.SetNodeId(nodeId);
         testSequence.SetNodeId(nodeId);
+        stallTest.SetNodeId(nodeId);
 
-        return new NodeWorkspaceViewModel(
+        var workspace = new NodeWorkspaceViewModel(
             nodeId,
             motorControl,
             parameter,
             trend,
             testSequence,
+            stallTest,
             modbusVm);
+        workspace.SdoMonitorSuppressRequested += OnSdoMonitorSuppressRequested;
+        return workspace;
+    }
+
+    private void OnSdoMonitorSuppressRequested(NodeWorkspaceViewModel workspace, bool suppress)
+    {
+        lock (_syncRoot)
+        {
+            if (_syncingSdoMonitorSuppressOption)
+                return;
+
+            _suppressSdoMonitorForOnlineNodes = suppress;
+            try
+            {
+                _syncingSdoMonitorSuppressOption = true;
+                foreach (var item in Workspaces)
+                {
+                    if (!ReferenceEquals(item, workspace) &&
+                        item.TrendChart.SuppressSdoMonitorDuringRecording != suppress)
+                    {
+                        item.TrendChart.SuppressSdoMonitorDuringRecording = suppress;
+                    }
+                }
+            }
+            finally
+            {
+                _syncingSdoMonitorSuppressOption = false;
+            }
+
+            foreach (var item in Workspaces)
+                ApplySdoMonitorMask(item);
+        }
+    }
+
+    private void ApplySdoMonitorMask(NodeWorkspaceViewModel workspace)
+    {
+        bool shouldEnableSdoMonitor = !_suppressSdoMonitorForOnlineNodes || !workspace.IsOnline;
+        workspace.MotorControl.SetSdoRealtimeMonitorEnabled(shouldEnableSdoMonitor);
     }
 }

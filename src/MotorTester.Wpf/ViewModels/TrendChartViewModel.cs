@@ -166,8 +166,13 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
 
         SaveMileage();
 
-        if (_motor is not null) _motor.DataUpdated -= OnDataUpdated;
         _sampler?.Dispose();
+        _sampler = null;
+        if (_motor is not null)
+        {
+            _motor.DataUpdated -= OnDataUpdated;
+            (_motor as IDisposable)?.Dispose();
+        }
 
         _motor = _factory.Create(nodeId);
         _sampler = new TrendSampler(_motor, SampleIntervalMs);
@@ -342,7 +347,12 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     {
         StopChartTimer();
         SaveMileage();
-        if (_motor is not null) _motor.DataUpdated -= OnDataUpdated;
         _sampler?.Dispose();
+        _sampler = null;
+        if (_motor is not null)
+        {
+            _motor.DataUpdated -= OnDataUpdated;
+            (_motor as IDisposable)?.Dispose();
+        }
     }
 }

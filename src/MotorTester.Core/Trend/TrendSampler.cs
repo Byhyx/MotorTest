@@ -45,6 +45,7 @@ public sealed class TrendSampler : IDisposable
     public void StartRecording()
     {
         if (IsRecording) return;
+        ClearPendingFrames();
         IsRecording = true;
         StartTimer();
     }
@@ -54,12 +55,22 @@ public sealed class TrendSampler : IDisposable
         if (!IsRecording) return;
         IsRecording = false;
         _cts.Cancel();
+        ClearPendingFrames();
     }
 
     private void OnDataUpdated(MotorRealtimeData data)
     {
+        if (!IsRecording)
+            return;
+
         lock (_pendingLock)
             _pendingFrames.Enqueue(data);
+    }
+
+    private void ClearPendingFrames()
+    {
+        lock (_pendingLock)
+            _pendingFrames.Clear();
     }
 
     private void StartTimer()
@@ -108,6 +119,7 @@ public sealed class TrendSampler : IDisposable
         catch (OperationCanceledException)
         {
         }
+        ClearPendingFrames();
     }
 
     public void Dispose()

@@ -22,6 +22,7 @@ public sealed class MotorController : IMotorController, IDisposable
     private const int EnableStepDelayMs = 50;       // 使能状态机步骤延迟
     private const int HomingPollingMs = 20;         // 回零轮询间隔
     private const int SdoRetryDelayMs = 500;        // SDO 重试间隔
+    private const int StatusRefreshTimeoutMs = 500; // 控制字写入后的状态刷新上限
     private static readonly SdoRequestOptions SdoControlOptions =
         new(Priority: SdoPriority.High, Owner: "MotorController.Control");
     private static readonly SdoRequestOptions SdoConfigOptions =
@@ -282,7 +283,10 @@ public sealed class MotorController : IMotorController, IDisposable
         await Task.Delay(EnableStepDelayMs, ct);
         if (!await WriteControlWord(0x0007, ct)) return false;
         await Task.Delay(EnableStepDelayMs, ct);
-        return await WriteControlWord(0x000F, ct);
+        var enabled = await WriteControlWord(0x000F, ct);
+        if (enabled)
+            _ = RefreshStatusWordAsync(CancellationToken.None);
+        return enabled;
     }
 
     public async Task<bool> DisableAsync(CancellationToken ct = default)
@@ -436,16 +440,24 @@ public sealed class MotorController : IMotorController, IDisposable
     private async Task<bool> WriteControlWord(ushort cw, CancellationToken ct)
     {
         var r = await _sdo.WriteAsync(_nodeId, Cia402ObjectDictionary.ControlWord, BitConverter.GetBytes(cw), SdoControlOptions, ct);
-        if (r.Success) await RefreshStatusWordAsync(ct);
         return r.Success;
     }
 
     private async Task RefreshStatusWordAsync(CancellationToken ct)
     {
-        var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.StatusWord, SdoControlOptions, ct);
-        if (!r.Success || r.Data is null || r.Data.Length < 2) return;
-        ushort sw = BitConverter.ToUInt16(r.Data, 0);
-        UpdateState(sw);
+        using var refreshCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        refreshCts.CancelAfter(StatusRefreshTimeoutMs);
+
+        try
+        {
+            var r = await _sdo.ReadAsync(_nodeId, Cia402ObjectDictionary.StatusWord, SdoControlOptions, refreshCts.Token);
+            if (!r.Success || r.Data is null || r.Data.Length < 2) return;
+            ushort sw = BitConverter.ToUInt16(r.Data, 0);
+            UpdateState(sw);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+        }
     }
 
     private void UpdateState(ushort sw)

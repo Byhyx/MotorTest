@@ -261,7 +261,6 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         if (_motor is not null)
         {
             _motor.StateChanged -= OnStateChanged;
-            _motor.DataUpdated  -= OnDataUpdated;
             (_motor as IDisposable)?.Dispose();
         }
         if (_sdoMonitor is not null)
@@ -274,7 +273,6 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
         _motor = _factory.Create(nodeId);
         _motor.StateChanged += OnStateChanged;
-        _motor.DataUpdated  += OnDataUpdated;
         _sdoMonitor = new SdoRealtimeMonitor(nodeId, _sdoSnapshotStore, _sdoTelemetry);
         _sdoMonitor.DataUpdated += OnMonitorDataUpdated;
         ApplySdoRealtimeMonitorState(logMessage: false);
@@ -778,16 +776,6 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         TryStartFirmwareVersionRead(state, force: false);
     }
 
-    private void OnDataUpdated(MotorRealtimeData data)
-    {
-        _controlData = data;
-
-        // SDO 监控运行时，界面仅采用 SDO 快照刷新。
-        // 避免控制字写入阶段 TPDO 的状态字单帧回调把界面字段瞬时刷成 0。
-        if (_sdoMonitor is null || !_sdoMonitor.IsRunning)
-            UpdateRealtimeDisplay(data);
-    }
-
     private void OnMonitorDataUpdated(MotorRealtimeData data)
     {
         _controlData = data;
@@ -1050,9 +1038,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         if (_motor is not null)
         {
             _motor.StateChanged -= OnStateChanged;
-            _motor.DataUpdated  -= OnDataUpdated;
             (_motor as IDisposable)?.Dispose();
         }
     }
 }
-

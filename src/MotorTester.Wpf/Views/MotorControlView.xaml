@@ -272,7 +272,7 @@
                                 </StackPanel>
                                 <UniformGrid Rows="1" Columns="2">
                                     <Button Content="写入参数" Command="{Binding SetTorqueParamsCommand}" Style="{StaticResource BtnSecondary}" Margin="0,0,4,0"/>
-                                    <Button Content="发送转矩" Command="{Binding SetTorqueCommand}" Style="{StaticResource BtnPrimary}"/>
+                                    <Button Content="发送转矩" Command="{Binding SetTorqueCommand}" Style="{StaticResource BtnSecondary}"/>
                                 </UniformGrid>
                             </StackPanel>
                         </GroupBox>

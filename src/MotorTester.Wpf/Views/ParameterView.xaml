@@ -15,7 +15,7 @@
                 CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
             <StackPanel Orientation="Horizontal">
                 <Button Content="读取全部参数" Command="{Binding ReadAllCommand}"
-                        Style="{StaticResource BtnPrimary}"
+                        Style="{StaticResource BtnSecondary}"
                         Width="100" Margin="0,0,6,0"
                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
                 <Button Content="取消" Command="{Binding CancelReadCommand}"
@@ -40,7 +40,7 @@
                         Width="98" Margin="0,0,6,0"
                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
                 <Button Content="PDO配置" Click="PdoConfig_Click"
-                        Style="{StaticResource BtnPrimary}"
+                        Style="{StaticResource BtnSecondary}"
                         Width="80" Margin="0,0,6,0"
                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
             </StackPanel>

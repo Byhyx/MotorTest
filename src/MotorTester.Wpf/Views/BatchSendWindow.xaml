@@ -54,7 +54,7 @@
                 <TextBox Grid.Row="3" Grid.Column="4" Grid.ColumnSpan="4" Text="{Binding NameInput, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"/>
 
                 <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="8" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="立即发送" Command="{Binding SendNowCommand}" Style="{StaticResource BtnPrimary}" Width="90" Margin="0,0,6,0"
+                    <Button Content="立即发送" Command="{Binding SendNowCommand}" Style="{StaticResource BtnSecondary}" Width="90" Margin="0,0,6,0"
                             IsEnabled="{Binding IsSending, Converter={StaticResource InverseBoolConverter}}"/>
                     <Button Content="添加到发送列表" Command="{Binding AddToListCommand}" Style="{StaticResource BtnSecondary}" Width="120" Margin="0,0,6,0"
                             IsEnabled="{Binding IsSending, Converter={StaticResource InverseBoolConverter}}"/>
@@ -115,7 +115,7 @@
 
                     <Button Grid.Column="0" Content="删除数据" Command="{Binding DeleteSelectedCommand}" Style="{StaticResource BtnDanger}" Width="80"
                             IsEnabled="{Binding IsSending, Converter={StaticResource InverseBoolConverter}}"/>
-                    <Button Grid.Column="2" Content="发送" Command="{Binding SendListCommand}" Style="{StaticResource BtnPrimary}" Width="70"
+                    <Button Grid.Column="2" Content="发送" Command="{Binding SendListCommand}" Style="{StaticResource BtnSecondary}" Width="70"
                             IsEnabled="{Binding IsSending, Converter={StaticResource InverseBoolConverter}}"/>
                     <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="发送次数" Style="{StaticResource FieldLabel}" Margin="0,0,4,0"/>

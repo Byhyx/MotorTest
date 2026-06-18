@@ -129,7 +129,7 @@
                                                     <Button Grid.Row="1" Content="加入此通道" Margin="0,6,0,6"
                                                             Command="{Binding DataContext.AddMappingToChannelCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
-                                                            Style="{StaticResource BtnPrimary}" Width="100" HorizontalAlignment="Left"/>
+                                                            Style="{StaticResource BtnSecondary}" Width="100" HorizontalAlignment="Left"/>
 
                                                     <ListBox Grid.Row="2" ItemsSource="{Binding Mappings}" Height="80">
                                                         <ListBox.ItemTemplate>
@@ -188,7 +188,7 @@
                                                     <Button Grid.Row="1" Content="加入此通道" Margin="0,6,0,6"
                                                             Command="{Binding DataContext.AddMappingToChannelCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
-                                                            Style="{StaticResource BtnPrimary}" Width="100" HorizontalAlignment="Left"/>
+                                                            Style="{StaticResource BtnSecondary}" Width="100" HorizontalAlignment="Left"/>
 
                                                     <ListBox Grid.Row="2" ItemsSource="{Binding Mappings}" Height="80">
                                                         <ListBox.ItemTemplate>
@@ -230,7 +230,7 @@
                     <Button Content="保存FLASH" Command="{Binding SaveFlashCommand}"
                             Style="{StaticResource BtnWarning}" Width="90" Margin="0,0,6,0"/>
                     <Button Content="应用配置" Command="{Binding ApplyConfigCommand}"
-                            Style="{StaticResource BtnPrimary}" Width="90" Margin="0,0,6,0"/>
+                            Style="{StaticResource BtnSecondary}" Width="90" Margin="0,0,6,0"/>
                     <Button Content="关闭" Click="Close_Click"
                             Style="{StaticResource BtnSecondary}" Width="70"/>
                 </StackPanel>

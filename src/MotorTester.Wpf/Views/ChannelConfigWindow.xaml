@@ -5,7 +5,7 @@
         ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
         Background="{StaticResource BgPage}">
     <Border Background="{StaticResource BgCard}" Margin="12" Padding="12,10"
-            BorderBrush="{StaticResource BorderLight}" BorderThickness="1" CornerRadius="3">
+            BorderBrush="{StaticResource BorderDefault}" BorderThickness="1" CornerRadius="3">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -164,7 +164,7 @@
 
             <!-- 关闭按钮 -->
             <Button Grid.Row="3" Content="关闭" Click="Close_Click"
-                    Style="{StaticResource BtnGhost}" Width="70" Padding="12,5"
+                    Style="{StaticResource BtnSecondary}" Width="70" Padding="12,5"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
         </Grid>
     </Border>

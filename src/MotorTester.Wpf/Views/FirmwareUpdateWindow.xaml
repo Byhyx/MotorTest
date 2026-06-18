@@ -48,7 +48,7 @@
             <Button Content="读取版本" Command="{Binding ReadVersionCommand}"
                     Style="{StaticResource BtnSecondary}" Width="100" Margin="0,0,12,0"/>
             <Button Content="开始升级" Command="{Binding UpdateCommand}"
-                    Style="{StaticResource BtnPrimary}" Width="100"/>
+                    Style="{StaticResource BtnSecondary}" Width="100"/>
         </StackPanel>
     </Grid>
 </Window>

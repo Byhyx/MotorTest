@@ -18,7 +18,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBox Grid.Column="0" Text="{Binding NewPosition, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,4,0"/>
-                <Button Grid.Column="1" Content="添加" Command="{Binding AddCommand}" Style="{StaticResource BtnPrimary}" Width="60"/>
+                <Button Grid.Column="1" Content="添加" Command="{Binding AddCommand}" Style="{StaticResource BtnSecondary}" Width="60"/>
             </Grid>
         </GroupBox>
 

@@ -138,7 +138,7 @@
                             <WrapPanel Grid.Row="11" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,4">
                                 <Button Content="写入目标扭矩"
                                         Command="{Binding WriteDynamometerTorqueByTargetCommand}"
-                                        Style="{StaticResource BtnPrimary}"
+                                        Style="{StaticResource BtnSecondary}"
                                         Margin="0,0,6,6"/>
                                 <Button Content="自动校准量程表"
                                         Command="{Binding CalibrateDynamometerRangeTableCommand}"

@@ -2,56 +2,56 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ═══════════════════════════════════════════════
-         COLOR TOKENS - Medical Industrial 配色方案
+         COLOR TOKENS
     ═══════════════════════════════════════════════ -->
     <!-- Backgrounds -->
-    <SolidColorBrush x:Key="BgPage"       Color="#F8F9FA"/>
+    <SolidColorBrush x:Key="BgPage"       Color="#F4F5F7"/>
     <SolidColorBrush x:Key="BgCard"       Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="BgHeader"     Color="#E8F0FE"/>
-    <SolidColorBrush x:Key="BgInput"      Color="#F1F3F4"/>
+    <SolidColorBrush x:Key="BgHeader"     Color="#CCE5FF"/>
+    <SolidColorBrush x:Key="BgInput"      Color="#F0F1F3"/>
     <SolidColorBrush x:Key="BgInputDisabled" Color="#E8EAED"/>
-    <SolidColorBrush x:Key="BgHover"      Color="#F1F3F4"/>
+    <SolidColorBrush x:Key="BgHover"      Color="#EBEDF0"/>
     <SolidColorBrush x:Key="BgSelected"   Color="#E8F0FE"/>
-    <SolidColorBrush x:Key="BgStatusBar"  Color="#202124"/>
-    <SolidColorBrush x:Key="BgTopBar"     Color="#F8F9FA"/>
+    <SolidColorBrush x:Key="BgStatusBar"  Color="#2C3038"/>
+    <SolidColorBrush x:Key="BgTopBar"     Color="#F0F1F3"/>
 
     <!-- Borders -->
-    <SolidColorBrush x:Key="BorderDefault"  Color="#DADCE0"/>
-    <SolidColorBrush x:Key="BorderFocus"    Color="#0066CC"/>
-    <SolidColorBrush x:Key="BorderLight"    Color="#E8EAED"/>
+    <SolidColorBrush x:Key="BorderDefault"  Color="#D1D5DB"/>
+    <SolidColorBrush x:Key="BorderFocus"    Color="#1A73E8"/>
+    <SolidColorBrush x:Key="BorderLight"    Color="#E5E7EB"/>
 
     <!-- Text -->
-    <SolidColorBrush x:Key="TextPrimary"    Color="#202124"/>
-    <SolidColorBrush x:Key="TextSecondary"  Color="#5F6368"/>
-    <SolidColorBrush x:Key="TextDisabled"   Color="#9AA0A6"/>
+    <SolidColorBrush x:Key="TextPrimary"    Color="#1F2328"/>
+    <SolidColorBrush x:Key="TextSecondary"  Color="#6B7280"/>
+    <SolidColorBrush x:Key="TextDisabled"   Color="#9CA3AF"/>
     <SolidColorBrush x:Key="TextOnDark"     Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="TextMono"       Color="#202124"/>
+    <SolidColorBrush x:Key="TextMono"       Color="#1F2328"/>
 
-    <!-- Brand / Accent - Medical Blue -->
-    <SolidColorBrush x:Key="AccentBlue"     Color="#0066CC"/>
-    <SolidColorBrush x:Key="AccentBlueDark" Color="#004A99"/>
+    <!-- Accent -->
+    <SolidColorBrush x:Key="AccentBlue"     Color="#1A73E8"/>
+    <SolidColorBrush x:Key="AccentBlueDark" Color="#1557B0"/>
     <SolidColorBrush x:Key="AccentBlueLight" Color="#E8F0FE"/>
 
-    <!-- Semantic - Medical Palette -->
-    <SolidColorBrush x:Key="ColorSuccess"   Color="#2E7D32"/>
-    <SolidColorBrush x:Key="ColorSuccessBg" Color="#E8F5E9"/>
-    <SolidColorBrush x:Key="ColorDanger"    Color="#C62828"/>
-    <SolidColorBrush x:Key="ColorDangerBg"  Color="#FFEBEE"/>
-    <SolidColorBrush x:Key="ColorWarning"   Color="#F9A825"/>
-    <SolidColorBrush x:Key="ColorWarningBg" Color="#FFF9E6"/>
-    <SolidColorBrush x:Key="ColorInfo"      Color="#0277BD"/>
-    <SolidColorBrush x:Key="ColorInfoBg"    Color="#E3F2FD"/>
+    <!-- Semantic -->
+    <SolidColorBrush x:Key="ColorSuccess"   Color="#16A34A"/>
+    <SolidColorBrush x:Key="ColorSuccessBg" Color="#F0FDF4"/>
+    <SolidColorBrush x:Key="ColorDanger"    Color="#DC2626"/>
+    <SolidColorBrush x:Key="ColorDangerBg"  Color="#FEF2F2"/>
+    <SolidColorBrush x:Key="ColorWarning"   Color="#EA580C"/>
+    <SolidColorBrush x:Key="ColorWarningBg" Color="#FFF7ED"/>
+    <SolidColorBrush x:Key="ColorInfo"      Color="#1A73E8"/>
+    <SolidColorBrush x:Key="ColorInfoBg"    Color="#E8F0FE"/>
 
-    <!-- Data value colors - Professional Gradient -->
-    <SolidColorBrush x:Key="ValueBlue"      Color="#0066CC"/>
-    <SolidColorBrush x:Key="ValueGreen"     Color="#2E7D32"/>
-    <SolidColorBrush x:Key="ValuePurple"    Color="#6A1B9A"/>
-    <SolidColorBrush x:Key="ValueOrange"    Color="#F9A825"/>
-    <SolidColorBrush x:Key="ValueRed"       Color="#C62828"/>
+    <!-- Data readout colors (muted) -->
+    <SolidColorBrush x:Key="ValueBlue"      Color="#1A73E8"/>
+    <SolidColorBrush x:Key="ValueGreen"     Color="#16A34A"/>
+    <SolidColorBrush x:Key="ValuePurple"    Color="#7C3AED"/>
+    <SolidColorBrush x:Key="ValueOrange"    Color="#EA580C"/>
+    <SolidColorBrush x:Key="ValueRed"       Color="#DC2626"/>
 
-    <!-- Tab accent strip colors -->
-    <SolidColorBrush x:Key="TabAccent0"     Color="#0066CC"/>
-    <SolidColorBrush x:Key="TabAccent1"     Color="#0066CC"/>
+    <!-- Tab accent -->
+    <SolidColorBrush x:Key="TabAccent0"     Color="#1A73E8"/>
+    <SolidColorBrush x:Key="TabAccent1"     Color="#1A73E8"/>
 
     <!-- ═══════════════════════════════════════════════
          TYPOGRAPHY
@@ -131,7 +131,7 @@
     </Style>
 
     <!-- ═══════════════════════════════════════════════
-         BUTTON BASE
+         BUTTON SYSTEM  (3 levels + ghost)
     ═══════════════════════════════════════════════ -->
     <Style x:Key="BtnBase" TargetType="Button">
         <Setter Property="FontFamily"      Value="{StaticResource FontUI}"/>
@@ -154,13 +154,13 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="bd" Property="Opacity" Value="0.85"/>
+                            <Setter TargetName="bd" Property="Opacity" Value="0.88"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="bd" Property="Opacity" Value="0.7"/>
+                            <Setter TargetName="bd" Property="Opacity" Value="0.72"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="bd" Property="Opacity" Value="0.4"/>
+                            <Setter TargetName="bd" Property="Opacity" Value="0.38"/>
                             <Setter Property="Cursor" Value="Arrow"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -169,51 +169,39 @@
         </Setter>
     </Style>
 
-    <!-- Primary button: 医疗蓝 -->
+    <!-- Primary: 主色填充 + 白字 -->
     <Style x:Key="BtnPrimary" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="#CCFFFF"/>
-        <Setter Property="BorderBrush" Value="#CCFFFF"/>
-        <Setter Property="Foreground"  Value="#202124"/>
+        <Setter Property="Background"  Value="{StaticResource AccentBlue}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBlue}"/>
+        <Setter Property="Foreground"  Value="#FFFFFF"/>
         <Setter Property="FontWeight"  Value="SemiBold"/>
     </Style>
 
-    <!-- Secondary button: 器械灰 -->
+    <!-- Default: 透明底 + 主色描边 + 主色字 -->
     <Style x:Key="BtnSecondary" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="#CCFFFF"/>
-        <Setter Property="BorderBrush" Value="#CCFFFF"/>
-        <Setter Property="Foreground"  Value="#202124"/>
+        <Setter Property="Background"  Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBlue}"/>
+        <Setter Property="Foreground"  Value="{StaticResource AccentBlue}"/>
     </Style>
 
-    <!-- Success button: 手术绿 -->
-    <Style x:Key="BtnSuccess" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="#CCFFFF"/>
-        <Setter Property="BorderBrush" Value="#CCFFFF"/>
-        <Setter Property="Foreground"  Value="#202124"/>
-        <Setter Property="FontWeight"  Value="SemiBold"/>
-    </Style>
-
-    <!-- Danger button: 警示红 -->
+    <!-- Danger: 同款透明底，仅边框/文字变红 -->
     <Style x:Key="BtnDanger" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="#CCFFFF"/>
-        <Setter Property="BorderBrush" Value="#CCFFFF"/>
-        <Setter Property="Foreground"  Value="#202124"/>
+        <Setter Property="Background"  Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ColorDanger}"/>
+        <Setter Property="Foreground"  Value="{StaticResource ColorDanger}"/>
         <Setter Property="FontWeight"  Value="SemiBold"/>
     </Style>
 
-    <!-- Warning button: 化验黄 -->
-    <Style x:Key="BtnWarning" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="#CCFFFF"/>
-        <Setter Property="BorderBrush" Value="#CCFFFF"/>
-        <Setter Property="Foreground"  Value="#202124"/>
-        <Setter Property="FontWeight"  Value="SemiBold"/>
-    </Style>
-
-    <!-- Ghost button: 透明医疗蓝 -->
+    <!-- Ghost: 透明无边框 + 灰字 -->
     <Style x:Key="BtnGhost" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-        <Setter Property="Background"  Value="#CCFFFF"/>
-        <Setter Property="BorderBrush" Value="#CCFFFF"/>
-        <Setter Property="Foreground"  Value="#202124"/>
+        <Setter Property="Background"  Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Foreground"  Value="{StaticResource TextSecondary}"/>
     </Style>
+
+    <!-- 兼容别名：原来用 BtnSuccess / BtnWarning 的地方自动映射到 BtnSecondary -->
+    <Style x:Key="BtnSuccess" TargetType="Button" BasedOn="{StaticResource BtnSecondary}"/>
+    <Style x:Key="BtnWarning" TargetType="Button" BasedOn="{StaticResource BtnSecondary}"/>
 
     <!-- Default Button override -->
     <Style TargetType="Button" BasedOn="{StaticResource BtnGhost}"/>
@@ -284,7 +272,7 @@
                     <DockPanel>
                         <!-- Tab strip -->
                         <Border DockPanel.Dock="Top"
-                                Background="{StaticResource BgTopBar}"
+                                Background="{StaticResource BgHeader}"
                                 BorderBrush="{StaticResource BorderLight}"
                                 BorderThickness="0,0,0,1">
                             <TabPanel IsItemsHost="True" Margin="4,0,0,0"/>
@@ -417,7 +405,7 @@
         <Setter Property="BorderBrush"             Value="{StaticResource BorderLight}"/>
         <Setter Property="BorderThickness"         Value="1"/>
         <Setter Property="RowBackground"           Value="{StaticResource BgCard}"/>
-        <Setter Property="AlternatingRowBackground" Value="#F7F9FC"/>
+        <Setter Property="AlternatingRowBackground" Value="#F8F9FB"/>
         <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource BorderLight}"/>
         <Setter Property="VerticalGridLinesBrush"   Value="Transparent"/>
         <Setter Property="RowHeight"               Value="24"/>
@@ -476,14 +464,14 @@
     ═══════════════════════════════════════════════ -->
     <Style TargetType="StatusBar">
         <Setter Property="Background" Value="{StaticResource BgStatusBar}"/>
-        <Setter Property="Foreground" Value="#A8B8CC"/>
+        <Setter Property="Foreground" Value="#ADB5C4"/>
         <Setter Property="FontFamily" Value="{StaticResource FontUI}"/>
         <Setter Property="FontSize"   Value="{StaticResource FontSizeSmall}"/>
         <Setter Property="Height"     Value="24"/>
     </Style>
 
     <Style TargetType="StatusBarItem">
-        <Setter Property="Foreground" Value="#A8B8CC"/>
+        <Setter Property="Foreground" Value="#ADB5C4"/>
         <Setter Property="FontFamily" Value="{StaticResource FontUI}"/>
         <Setter Property="FontSize"   Value="{StaticResource FontSizeSmall}"/>
         <Setter Property="Padding"    Value="8,0"/>
@@ -493,7 +481,7 @@
          SEPARATOR (StatusBar)
     ═══════════════════════════════════════════════ -->
     <Style TargetType="Separator">
-        <Setter Property="Background" Value="#3A4A5E"/>
+        <Setter Property="Background" Value="#404854"/>
         <Setter Property="Width"      Value="1"/>
         <Setter Property="Margin"     Value="2,4"/>
     </Style>
@@ -607,6 +595,37 @@
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius"    Value="3"/>
         <Setter Property="Padding"         Value="10,6"/>
+    </Style>
+
+    <!-- ═══════════════════════════════════════════════
+         MENU / MENUITEM
+    ═══════════════════════════════════════════════ -->
+    <Style TargetType="Menu">
+        <Setter Property="FontFamily" Value="{StaticResource FontUI}"/>
+        <Setter Property="FontSize"   Value="13"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <Style TargetType="MenuItem">
+        <Setter Property="FontFamily" Value="{StaticResource FontUI}"/>
+        <Setter Property="FontSize"   Value="13"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+        <Setter Property="Padding"    Value="10,5"/>
+    </Style>
+
+    <!-- 子菜单 Separator -->
+    <Style TargetType="{x:Type Separator}" x:Key="MenuSeparator">
+        <Setter Property="Height"   Value="1"/>
+        <Setter Property="Margin"   Value="6,3"/>
+        <Setter Property="Background" Value="{StaticResource BorderLight}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Background="{TemplateBinding Background}" Height="{TemplateBinding Height}"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
 </ResourceDictionary>

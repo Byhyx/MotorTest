@@ -71,7 +71,7 @@
                             <Button Content="去使能" Command="{Binding DisableAllCommand}" Style="{StaticResource BtnWarning}" Margin="0,0,0,4"/>
                             <Button Content="清除报错" Command="{Binding FaultResetAllCommand}" Style="{StaticResource BtnSecondary}" Margin="0,0,4,0"/>
                             <Button Content="清空映射" Command="{Binding ClearAxisMappingCommand}" Style="{StaticResource BtnSecondary}" Margin="0,0,4,0"/>
-                            <Button Content="自动映射" Command="{Binding AutoMapAxisCommand}" Style="{StaticResource BtnPrimary}"/>
+                            <Button Content="自动映射" Command="{Binding AutoMapAxisCommand}" Style="{StaticResource BtnSecondary}"/>
                         </UniformGrid>
                     </Grid>
                 </StackPanel>
@@ -94,7 +94,7 @@
                             <TextBox Text="{Binding JogVelocity}" Width="60"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Button Content="正转" Style="{StaticResource BtnPrimary}" Width="55" Margin="0,0,4,0"
+                            <Button Content="正转" Style="{StaticResource BtnSecondary}" Width="55" Margin="0,0,4,0"
                                     PreviewMouseDown="JogForward_MouseDown" PreviewMouseUp="Jog_MouseUp"/>
                             <Button Content="反转" Style="{StaticResource BtnSecondary}" Width="55"
                                     PreviewMouseDown="JogReverse_MouseDown" PreviewMouseUp="Jog_MouseUp"/>
@@ -138,7 +138,7 @@
                         </StackPanel>
                     </Grid>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="记录位置" Command="{Binding RecordPositionCommand}" Style="{StaticResource BtnPrimary}" Width="85" Margin="0,0,4,0"/>
+                        <Button Content="记录位置" Command="{Binding RecordPositionCommand}" Style="{StaticResource BtnSecondary}" Width="85" Margin="0,0,4,0"/>
                         <Button Content="清空" Command="{Binding ClearPositionsCommand}" Style="{StaticResource BtnSecondary}" Width="60" Margin="0,0,4,0"/>
                         <Button Content="启动" Command="{Binding StartPositionSequenceCommand}" Style="{StaticResource BtnSuccess}" Width="60" Margin="0,0,4,0"/>
                         <Button Content="停止" Command="{Binding StopPositionSequenceCommand}" Style="{StaticResource BtnDanger}" Width="60"/>

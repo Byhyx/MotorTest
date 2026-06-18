@@ -134,11 +134,11 @@ public class MotorControlSettings
 
 public class StallTestSettings
 {
-    public int RunSpeed { get; set; } = 100;
-    public int StartDelayMs { get; set; } = 1000;
+    public int StallTorque { get; set; } = 50;
+    public int MaxSpeed { get; set; } = 1000;
+    public int TorqueTimeoutMs { get; set; } = 5000;
     public int CycleCount { get; set; } = 1;
     public int AlarmResetMaxCount { get; set; } = 3;
-    public int AlarmDetectTimeoutMs { get; set; } = 10000;
 }
 
 public class AppSettings

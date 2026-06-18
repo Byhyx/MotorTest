@@ -20,17 +20,17 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 菜单栏 + 节点切换 -->
-        <Border Grid.Row="0" Background="{StaticResource BgCard}"
+        <!-- 顶部栏 -->
+        <Border Grid.Row="0" Background="{StaticResource BgTopBar}"
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="0,0,0,1"
-                Padding="0,0,0,0">
-            <DockPanel TextElement.FontSize="{StaticResource FontSizeLarge}">
+                Padding="8,2">
+            <DockPanel>
+                <!-- 右侧：节点切换 -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
-                            VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock Text="节点切换" Style="{StaticResource FieldLabel}"
-                               Margin="0,0,8,0" VerticalAlignment="Center"/>
-                    <ComboBox Width="120"
-                              VerticalAlignment="Center"
+                            VerticalAlignment="Center" Margin="0,0,4,0">
+                    <TextBlock Text="节点" Foreground="{StaticResource TextSecondary}"
+                               FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <ComboBox Width="130" VerticalAlignment="Center"
                               ItemsSource="{Binding NodeOptions}"
                               SelectedItem="{Binding SelectedNodeOption, Mode=TwoWay}">
                         <ComboBox.ItemTemplate>
@@ -40,58 +40,30 @@
                         </ComboBox.ItemTemplate>
                     </ComboBox>
                 </StackPanel>
+
+                <!-- 左侧：菜单 -->
                 <Menu Background="Transparent" BorderThickness="0" Padding="0" Margin="0"
                       VerticalAlignment="Center">
-                    <MenuItem Header="连接(_C)">
+                    <MenuItem Header="连接">
                         <MenuItem Header="通信设置" Command="{Binding Connection.OpenCommunicationSettingsCommand}"/>
                         <MenuItem Header="波特率侦测" Click="DetectCanBaudRate_Click"/>
                     </MenuItem>
-                    <MenuItem Header="配置(_F)">
+                    <MenuItem Header="配置">
                         <MenuItem Header="导入配置" Command="{Binding Connection.ImportConfigCommand}"/>
                         <MenuItem Header="导出配置" Command="{Binding Connection.ExportConfigCommand}"/>
                         <Separator/>
                         <MenuItem Header="软件参数" Click="OpenSoftwareParams_Click"/>
                     </MenuItem>
-                    <MenuItem Header="视图(_V)">
-                        <MenuItem Header="控制区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeControl}">
-                            <MenuItem.Style>
-                                <Style TargetType="MenuItem">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.NodeControl}">
-                                            <Setter Property="IsChecked" Value="True"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </MenuItem.Style>
-                        </MenuItem>
-                        <MenuItem Header="工作区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeWorkspace}">
-                            <MenuItem.Style>
-                                <Style TargetType="MenuItem">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.NodeWorkspace}">
-                                            <Setter Property="IsChecked" Value="True"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </MenuItem.Style>
-                        </MenuItem>
-                        <MenuItem Header="节点联动" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.MultiNodeLinkage}">
-                            <MenuItem.Style>
-                                <Style TargetType="MenuItem">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.MultiNodeLinkage}">
-                                            <Setter Property="IsChecked" Value="True"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </MenuItem.Style>
-                        </MenuItem>
+                    <MenuItem Header="视图">
+                        <MenuItem Header="控制区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeControl}"/>
+                        <MenuItem Header="工作区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeWorkspace}"/>
+                        <MenuItem Header="节点联动" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.MultiNodeLinkage}"/>
                     </MenuItem>
-                    <MenuItem Header="工具(_T)">
+                    <MenuItem Header="工具">
                         <MenuItem Header="固件升级" Command="{Binding Connection.OpenFirmwareUpdateCommand}"/>
                         <MenuItem Header="{Binding CheckStationButtonText}" Command="{Binding ToggleCheckStationCommand}"/>
                     </MenuItem>
-                    <MenuItem Header="帮助(_H)">
+                    <MenuItem Header="帮助">
                         <MenuItem Header="使用说明" Click="OpenUserManual_Click"/>
                     </MenuItem>
                 </Menu>
@@ -194,43 +166,43 @@
             </StatusBar.ItemsPanel>
             <StatusBarItem DockPanel.Dock="Right" Padding="12,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="软件版本 v1.0.7" Foreground="#A8B8CC" Margin="0,0,16,0"/>
+                    <TextBlock Text="软件版本 v1.0.8" Foreground="#ADB5C4" Margin="0,0,16,0"/>
                     <TextBlock Text="{Binding SelectedWorkspace.MotorControl.FirmwareVersion, Mode=OneWay}"
-                               Foreground="#A8B8CC"/>
+                               Foreground="#ADB5C4"/>
                 </StackPanel>
             </StatusBarItem>
             <StatusBarItem Padding="12,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="CAN: " Foreground="#6B8CAE"/>
-                    <TextBlock Text="{Binding Connection.StatusText}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
-                    <TextBlock Text="Modbus: " Foreground="#6B8CAE"/>
-                    <TextBlock Text="{Binding Connection.ModbusStatusText}" Foreground="#A8B8CC"/>
+                    <TextBlock Text="CAN: " Foreground="#8B95A5"/>
+                    <TextBlock Text="{Binding Connection.StatusText}" Foreground="#ADB5C4" Margin="0,0,10,0"/>
+                    <TextBlock Text="Modbus: " Foreground="#8B95A5"/>
+                    <TextBlock Text="{Binding Connection.ModbusStatusText}" Foreground="#ADB5C4"/>
                 </StackPanel>
             </StatusBarItem>
             <Separator/>
             <StatusBarItem Padding="8,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Rx " Foreground="#6B8CAE"/>
-                    <TextBlock Text="{Binding RawFrameMonitor.RxCount, Mode=OneWay}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
-                    <TextBlock Text="Tx " Foreground="#6B8CAE"/>
-                    <TextBlock Text="{Binding RawFrameMonitor.TxCount, Mode=OneWay}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
-                    <TextBlock Text="Err " Foreground="#6B8CAE"/>
-                    <TextBlock Text="{Binding RawFrameMonitor.TxErrorCount, Mode=OneWay}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
-                    <TextBlock Text="Drop " Foreground="#6B8CAE"/>
+                    <TextBlock Text="Rx " Foreground="#8B95A5"/>
+                    <TextBlock Text="{Binding RawFrameMonitor.RxCount, Mode=OneWay}" Foreground="#ADB5C4" Margin="0,0,10,0"/>
+                    <TextBlock Text="Tx " Foreground="#8B95A5"/>
+                    <TextBlock Text="{Binding RawFrameMonitor.TxCount, Mode=OneWay}" Foreground="#ADB5C4" Margin="0,0,10,0"/>
+                    <TextBlock Text="Err " Foreground="#8B95A5"/>
+                    <TextBlock Text="{Binding RawFrameMonitor.TxErrorCount, Mode=OneWay}" Foreground="#ADB5C4" Margin="0,0,10,0"/>
+                    <TextBlock Text="Drop " Foreground="#8B95A5"/>
                     <TextBlock Text="{Binding RawFrameMonitor.RxDrop, Mode=OneWay}"
                                Foreground="{Binding RawFrameMonitor.RxDrop, Converter={StaticResource DropCountToColorConverter}}" Margin="0,0,10,0"/>
-                    <TextBlock Text="负载 " Foreground="#6B8CAE"/>
-                    <TextBlock Text="{Binding RawFrameMonitor.BusLoad, StringFormat={}{0:F1}%}" Foreground="#A8B8CC"/>
+                    <TextBlock Text="负载 " Foreground="#8B95A5"/>
+                    <TextBlock Text="{Binding RawFrameMonitor.BusLoad, StringFormat={}{0:F1}%}" Foreground="#ADB5C4"/>
                 </StackPanel>
             </StatusBarItem>
             <Separator Visibility="{Binding Connection.IsModbusConnected, Converter={StaticResource BoolToVisibilityConverter}}"/>
             <StatusBarItem Padding="8,0"
                            Visibility="{Binding Connection.IsModbusConnected, Converter={StaticResource BoolToVisibilityConverter}}">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Modbus Rx " Foreground="#6B8CAE"/>
-                    <TextBlock Text="{Binding Connection.ModbusRxCount, Mode=OneWay}" Foreground="#A8B8CC" Margin="0,0,10,0"/>
-                    <TextBlock Text="Tx " Foreground="#6B8CAE"/>
-                    <TextBlock Text="{Binding Connection.ModbusTxCount, Mode=OneWay}" Foreground="#A8B8CC"/>
+                    <TextBlock Text="Modbus Rx " Foreground="#8B95A5"/>
+                    <TextBlock Text="{Binding Connection.ModbusRxCount, Mode=OneWay}" Foreground="#ADB5C4" Margin="0,0,10,0"/>
+                    <TextBlock Text="Tx " Foreground="#8B95A5"/>
+                    <TextBlock Text="{Binding Connection.ModbusTxCount, Mode=OneWay}" Foreground="#ADB5C4"/>
                 </StackPanel>
             </StatusBarItem>
         </StatusBar>

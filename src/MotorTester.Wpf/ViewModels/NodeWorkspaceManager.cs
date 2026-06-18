@@ -269,9 +269,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _factory,
             _dispatcher,
             _broker,
-            _modbus,
-            modbusVm,
-            _settings);
+            _settings,
+            _sdoSnapshotStore);
 
         motorControl.SetNodeId(nodeId);
         parameter.SetNodeId(nodeId);

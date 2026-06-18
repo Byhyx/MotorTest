@@ -85,40 +85,40 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <!-- 运行速度 -->
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="运行速度" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
+                            <!-- 堵转扭矩值 -->
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="堵转扭矩值" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
                             <TextBox Grid.Row="0" Grid.Column="1"
-                                     Text="{Binding RunSpeed, UpdateSourceTrigger=PropertyChanged}"
+                                     Text="{Binding StallTorque, UpdateSourceTrigger=PropertyChanged}"
                                      Width="80" Margin="6,4,4,4"/>
-                            <TextBlock Grid.Row="0" Grid.Column="2" Text="rpm" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="%" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
 
-                            <!-- 启动延时 -->
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="启动延时" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
+                            <!-- 最高速度 -->
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="最高速度" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
                             <TextBox Grid.Row="1" Grid.Column="1"
-                                     Text="{Binding StartDelayMs, UpdateSourceTrigger=PropertyChanged}"
+                                     Text="{Binding MaxSpeed, UpdateSourceTrigger=PropertyChanged}"
                                      Width="80" Margin="6,4,4,4"/>
-                            <TextBlock Grid.Row="1" Grid.Column="2" Text="ms" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="rpm" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
+
+                            <!-- 扭矩超时时间 -->
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="扭矩超时" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
+                            <TextBox Grid.Row="2" Grid.Column="1"
+                                     Text="{Binding TorqueTimeoutMs, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="80" Margin="6,4,4,4"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="ms" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
 
                             <!-- 循环次数 -->
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="循环次数" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
-                            <TextBox Grid.Row="2" Grid.Column="1"
-                                     Text="{Binding CycleCount, UpdateSourceTrigger=PropertyChanged}"
-                                     Width="80" Margin="6,4,4,4"/>
-                            <TextBlock Grid.Row="2" Grid.Column="2" Text="次" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
-
-                            <!-- 复位报警次数 -->
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="复位报警次数" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="循环次数" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
                             <TextBox Grid.Row="3" Grid.Column="1"
-                                     Text="{Binding AlarmResetMaxCount, UpdateSourceTrigger=PropertyChanged}"
+                                     Text="{Binding CycleCount, UpdateSourceTrigger=PropertyChanged}"
                                      Width="80" Margin="6,4,4,4"/>
                             <TextBlock Grid.Row="3" Grid.Column="2" Text="次" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
 
-                            <!-- 报警码检测超时 -->
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="检测超时" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
+                            <!-- 复位报警次数 -->
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="复位报警次数" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
                             <TextBox Grid.Row="4" Grid.Column="1"
-                                     Text="{Binding AlarmDetectTimeoutMs, UpdateSourceTrigger=PropertyChanged}"
+                                     Text="{Binding AlarmResetMaxCount, UpdateSourceTrigger=PropertyChanged}"
                                      Width="80" Margin="6,4,4,4"/>
-                            <TextBlock Grid.Row="4" Grid.Column="2" Text="ms" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="4" Grid.Column="2" Text="次" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
                         </Grid>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">

@@ -274,11 +274,11 @@ public partial class SoftwareParamsViewModel : ObservableObject
         "TpdoMapping.PdoChannels" => "TPDO 通道配置列表（通过 PDO 配置界面管理）",
 
         // StallTest
-        "StallTest.RunSpeed" => "堵转测试运行速度，单位 rpm（转/分钟）",
-        "StallTest.StartDelayMs" => "电机上使能并下发速度后，等待启动延时再触发继电器模拟堵转，单位 ms（毫秒）",
-        "StallTest.CycleCount" => "堵转测试循环次数，每次循环包含：运行→堵转→报警检测→恢复",
-        "StallTest.AlarmResetMaxCount" => "堵转恢复后若报警码未清零，复位报警并重试的最大次数",
-        "StallTest.AlarmDetectTimeoutMs" => "触发继电器后等待报警码出现的超时时间，单位 ms（毫秒），超时未检测到报警码则跳过本轮",
+        "StallTest.StallTorque" => "堵转目标扭矩百分比（%），与电机最大电流相关，需大于电机空载扭矩",
+        "StallTest.MaxSpeed" => "扭矩模式最高速度限制，单位 rpm（转/分钟）",
+        "StallTest.TorqueTimeoutMs" => "扭矩超时时间，扭矩值达到目标后开始计时，超时未收到报警码则判定堵转失败，单位 ms（毫秒）",
+        "StallTest.CycleCount" => "堵转测试循环次数，每次收到报警码、复位成功算一个循环",
+        "StallTest.AlarmResetMaxCount" => "报警复位最大重试次数，收到报警码后复位并检测清零，超过该次数未清零则中止测试",
 
         _ => ""
     };

@@ -2,7 +2,6 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
-using MotorTester.Core.Peripherals;
 using MotorTester.Core.Protocols;
 using MotorTester.Core.Settings;
 using MotorTester.Wpf.Concurrency;
@@ -14,25 +13,22 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
     private readonly IMotorControllerFactory _factory;
     private readonly IUiDispatcher _dispatcher;
     private readonly INodeCommandBroker _broker;
-    private readonly IModbusClient _modbus;
-    private readonly ModbusViewModel _modbusVm;
     private readonly ISettingsService _settings;
-    private readonly RelayModuleExecutor _relayExecutor = new();
+    private readonly ISdoSnapshotStore _sdoSnapshotStore;
 
     private IMotorController? _motor;
     private byte _nodeId;
     private IDisposable? _testLease;
     private CancellationTokenSource? _cts;
     private bool _manualStopRequested;
-    private uint _latestAlarmCode;
     private bool _suppressSettingsSave;
 
     // ── 参数 ───────────────────────────────────────────
-    [ObservableProperty] private int _runSpeed = 100;
-    [ObservableProperty] private int _startDelayMs = 1000;
+    [ObservableProperty] private int _stallTorque = 50;
+    [ObservableProperty] private int _maxSpeed = 1000;
+    [ObservableProperty] private int _torqueTimeoutMs = 5000;
     [ObservableProperty] private int _cycleCount = 1;
     [ObservableProperty] private int _alarmResetMaxCount = 3;
-    [ObservableProperty] private int _alarmDetectTimeoutMs = 10000;
 
     // ── 状态 ───────────────────────────────────────────
     [ObservableProperty] private bool _isRunning;
@@ -49,16 +45,14 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
         IMotorControllerFactory factory,
         IUiDispatcher dispatcher,
         INodeCommandBroker broker,
-        IModbusClient modbus,
-        ModbusViewModel modbusVm,
-        ISettingsService settings)
+        ISettingsService settings,
+        ISdoSnapshotStore sdoSnapshotStore)
     {
         _factory = factory;
         _dispatcher = dispatcher;
         _broker = broker;
-        _modbus = modbus;
-        _modbusVm = modbusVm;
         _settings = settings;
+        _sdoSnapshotStore = sdoSnapshotStore;
 
         LoadSettings();
     }
@@ -67,11 +61,11 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
     {
         _suppressSettingsSave = true;
         var s = _settings.Current.StallTest;
-        RunSpeed = s.RunSpeed;
-        StartDelayMs = s.StartDelayMs;
+        StallTorque = s.StallTorque;
+        MaxSpeed = s.MaxSpeed;
+        TorqueTimeoutMs = s.TorqueTimeoutMs;
         CycleCount = s.CycleCount;
         AlarmResetMaxCount = s.AlarmResetMaxCount;
-        AlarmDetectTimeoutMs = s.AlarmDetectTimeoutMs;
         _suppressSettingsSave = false;
     }
 
@@ -79,19 +73,19 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
     {
         if (_suppressSettingsSave) return;
         var s = _settings.Current.StallTest;
-        s.RunSpeed = RunSpeed;
-        s.StartDelayMs = StartDelayMs;
+        s.StallTorque = StallTorque;
+        s.MaxSpeed = MaxSpeed;
+        s.TorqueTimeoutMs = TorqueTimeoutMs;
         s.CycleCount = CycleCount;
         s.AlarmResetMaxCount = AlarmResetMaxCount;
-        s.AlarmDetectTimeoutMs = AlarmDetectTimeoutMs;
         _ = _settings.SaveAsync();
     }
 
-    partial void OnRunSpeedChanged(int value) => SaveSettings();
-    partial void OnStartDelayMsChanged(int value) => SaveSettings();
+    partial void OnStallTorqueChanged(int value) => SaveSettings();
+    partial void OnMaxSpeedChanged(int value) => SaveSettings();
+    partial void OnTorqueTimeoutMsChanged(int value) => SaveSettings();
     partial void OnCycleCountChanged(int value) => SaveSettings();
     partial void OnAlarmResetMaxCountChanged(int value) => SaveSettings();
-    partial void OnAlarmDetectTimeoutMsChanged(int value) => SaveSettings();
 
     public void SetNodeId(byte nodeId)
     {
@@ -165,7 +159,6 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
 
     private async Task RunStallTestAsync(CancellationToken ct)
     {
-        var relayConfig = _modbusVm.BuildRelayModuleConfig();
         Exception? lastError = null;
 
         try
@@ -182,14 +175,19 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
                 });
                 AppendRunLog($"===== 第 {cycle}/{CycleCount} 次循环开始 =====");
 
-                // 1. 切换速度模式 + 上使能 + 设置速度
-                AppendRunLog("切换速度模式...");
-                if (!await _motor!.SetModeAsync(Cia402Mode.ProfileVelocity, ct))
+                // 1. 切换扭矩模式
+                AppendRunLog("切换扭矩模式...");
+                if (!await _motor!.SetModeAsync(Cia402Mode.ProfileTorque, ct))
                 {
-                    AppendRunLog("切换速度模式失败，测试中止。");
-                    throw new InvalidOperationException("切换速度模式失败");
+                    AppendRunLog("切换扭矩模式失败，测试中止。");
+                    throw new InvalidOperationException("切换扭矩模式失败");
                 }
 
+                // 2. 设置最高速度限制
+                AppendRunLog($"设置最高速度限制：{MaxSpeed} rpm");
+                await _motor.SetTorqueMaxSpeedAsync(MaxSpeed, ct);
+
+                // 3. 上使能
                 AppendRunLog("电机上使能...");
                 if (!await _motor.EnableAsync(ct))
                 {
@@ -197,79 +195,73 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
                     throw new InvalidOperationException("电机上使能失败");
                 }
 
-                // 使能后延时 100ms 再下发速度，确保驱动就绪
                 await Task.Delay(100, ct);
 
-                AppendRunLog($"下发运行速度：{RunSpeed} rpm");
-                await _motor.SetVelocityAsync(RunSpeed, ct);
+                // 4. 下发目标扭矩值（设定单位 0.1%，需将 UI % 值 ×10 转换）
+                var torque01Pct = StallTorque * 10;
+                AppendRunLog($"下发目标扭矩值：{StallTorque}%（{torque01Pct} 单位）");
+                await _motor.SetTorqueAsync(torque01Pct, ct);
 
-                // 2. 等待启动延时
-                AppendRunLog($"等待启动延时 {StartDelayMs} ms...");
-                await Task.Delay(StartDelayMs, ct);
-
-                // 订阅报警码
-                _latestAlarmCode = 0;
-                _motor.DataUpdated += OnMotorDataUpdated;
+                // 5. 等待报警码或扭矩超时（通过快照存储读取反馈数据）
+                AppendRunLog("等待报警码或扭矩超时...");
+                var alarmTriggered = await WaitForAlarmOrTorqueTimeoutAsync(ct);
 
                 try
                 {
-                    // 3. 触发继电器打开
-                    AppendRunLog("触发继电器打开（模拟堵转）...");
-                    await _relayExecutor.WriteOnAsync(_modbus, relayConfig, ModbusPriority.High, ct);
-
-                    // 4. 等待检测报警码
-                    AppendRunLog("等待检测报警码...");
-                    await DetectAlarmCodeAsync(ct);
-
-                    // 5. 触发继电器关闭
-                    AppendRunLog("触发继电器关闭...");
-                    await _relayExecutor.WriteOffAsync(_modbus, relayConfig, ModbusPriority.High, ct);
-
-                    // 6. 重新上使能 + 检测报警码是否清零
-                    AppendRunLog("重新上使能...");
-                    await _motor.FaultResetAsync(ct);
-                    await _motor.EnableAsync(ct);
-
-                    if (await WaitForAlarmCodeClearAsync(ct))
+                    if (!alarmTriggered)
                     {
-                        AppendRunLog($"报警码已清零，第 {cycle} 次循环通过。");
+                        var msg = $"堵转测试失败！\n\n第 {cycle} 次循环：扭矩已到达目标值 {StallTorque}%，" +
+                                  $"但在 {TorqueTimeoutMs}ms 内未收到报警码。\n" +
+                                  "请检查机构是否存在问题（如堵转机构未锁紧、电机空载等）。";
+                        AppendRunLog(msg);
+                        _dispatcher.Invoke(() =>
+                            MessageBox.Show(msg, "扭矩异常", MessageBoxButton.OK, MessageBoxImage.Error));
+                        throw new InvalidOperationException("扭矩超时未触发报警码");
                     }
-                    else
+
+                    // 6. 收到报警码 → 停止使能 → 复位报警 → 检测清除
+                    AppendRunLog("停止使能...");
+                    await _motor.DisableAsync(CancellationToken.None);
+
+                    AppendRunLog($"开始复位报警（最多 {AlarmResetMaxCount} 次）...");
+                    bool alarmCleared = false;
+                    for (int retry = 1; retry <= AlarmResetMaxCount; retry++)
                     {
-                        // 7. 报警码未清零，循环复位重试
-                        AppendRunLog($"报警码未清零，开始复位重试（最多 {AlarmResetMaxCount} 次）...");
-                        bool recovered = false;
-                        for (int retry = 1; retry <= AlarmResetMaxCount; retry++)
-                        {
-                            if (ct.IsCancellationRequested) break;
-                            AppendRunLog($"  复位重试 {retry}/{AlarmResetMaxCount}...");
-                            await _motor.FaultResetAsync(ct);
-                            await Task.Delay(500, ct);
-                            await _motor.EnableAsync(ct);
+                        if (ct.IsCancellationRequested) break;
+                        AppendRunLog($"  复位报警 {retry}/{AlarmResetMaxCount}...");
+                        await _motor.FaultResetAsync(ct);
+                        await Task.Delay(200, ct);
+                        await _motor.EnableAsync(ct);
+                        await Task.Delay(200, ct);
 
-                            if (await WaitForAlarmCodeClearAsync(ct))
-                            {
-                                AppendRunLog($"  第 {retry} 次复位成功，报警码已清零。");
-                                recovered = true;
-                                break;
-                            }
+                        // 检测报警码是否清零
+                        alarmCleared = await CheckAlarmClearedAsync(ct);
+                        if (alarmCleared)
+                        {
+                            AppendRunLog($"  第 {retry} 次复位成功，报警码已清零。");
+                            break;
                         }
 
-                        if (!recovered)
-                        {
-                            var msg = $"堵转测试失败！\n\n第 {cycle} 次循环后报警码异常，" +
-                                      $"已复位 {AlarmResetMaxCount} 次仍无法清零。\n" +
-                                      $"当前报警码：0x{_latestAlarmCode:X8}";
-                            AppendRunLog(msg);
-                            _dispatcher.Invoke(() =>
-                                MessageBox.Show(msg, "堵转测试失败", MessageBoxButton.OK, MessageBoxImage.Error));
-                            throw new InvalidOperationException("报警码无法清零");
-                        }
+                        if (retry < AlarmResetMaxCount)
+                            await _motor.DisableAsync(CancellationToken.None);
+                    }
+
+                    if (!alarmCleared)
+                    {
+                        var msg = $"堵转测试失败！\n\n第 {cycle} 次循环：收到报警码后复位 {AlarmResetMaxCount} 次仍无法清零。" +
+                                  "\n请检查电机状态。";
+                        AppendRunLog(msg);
+                        _dispatcher.Invoke(() =>
+                            MessageBox.Show(msg, "复位报警失败", MessageBoxButton.OK, MessageBoxImage.Error));
+                        throw new InvalidOperationException("复位报警失败");
                     }
                 }
                 finally
                 {
-                    _motor.DataUpdated -= OnMotorDataUpdated;
+                    // 确保停止使能
+                    AppendRunLog("停止使能（清理）...");
+                    try { await _motor.DisableAsync(CancellationToken.None); }
+                    catch { }
                 }
 
                 AppendRunLog($"===== 第 {cycle} 次循环完成 =====");
@@ -294,7 +286,12 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            _motor!.DataUpdated -= OnMotorDataUpdated;
+            if (_motor is not null)
+            {
+                AppendRunLog("停止使能（清理）...");
+                try { await _motor.DisableAsync(CancellationToken.None); }
+                catch { }
+            }
             _dispatcher.Invoke(() =>
             {
                 IsRunning = false;
@@ -307,43 +304,80 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void OnMotorDataUpdated(MotorRealtimeData data)
+    /// <summary>等待报警码或扭矩超时，满足任一即停止。返回 true=报警触发，false=扭矩超时。外部取消时抛出</summary>
+    private async Task<bool> WaitForAlarmOrTorqueTimeoutAsync(CancellationToken ct)
     {
-        _latestAlarmCode = data.AlarmCode;
-    }
+        bool torqueReached = false;
+        DateTime? torqueReachTime = null;
+        DateTime lastLogTime = DateTime.MinValue;
+        var logIntervalMs = 1000;
 
-    private async Task DetectAlarmCodeAsync(CancellationToken ct)
-    {
-        var timeout = TimeSpan.FromMilliseconds(AlarmDetectTimeoutMs);
-        var deadline = DateTime.UtcNow + timeout;
+        // 先等一小段时间让 TPDO 开始推送数据
+        await Task.Delay(500, ct);
 
-        while (DateTime.UtcNow < deadline)
+        while (true)
         {
-            if (ct.IsCancellationRequested) return;
-            if (_latestAlarmCode != 0)
+            ct.ThrowIfCancellationRequested();
+
+            // 从快照存储读取最新数据（共享数据源，与实时监控使用同一份数据）
+            _sdoSnapshotStore.TryGetLatest(_nodeId, out var snapshot);
+            var torque = snapshot.MotorData.ActualTorque;
+            var alarm = snapshot.MotorData.AlarmCode;
+
+            // 定期打印扭矩反馈值（每秒一次）
+            var now = DateTime.UtcNow;
+            if ((now - lastLogTime).TotalMilliseconds >= logIntervalMs)
             {
-                AppendRunLog($"检测到报警码：0x{_latestAlarmCode:X8}");
-                return;
+                AppendRunLog($"扭矩反馈：{torque}% | 目标：{StallTorque}% | 已达：{torqueReached} | 报警：0x{alarm:X8}");
+                lastLogTime = now;
             }
+
+            // 检查报警码
+            if (alarm != 0)
+            {
+                var desc = AlarmDecoder.GetDescription(alarm);
+                var alarmText = string.IsNullOrEmpty(desc)
+                    ? $"0x{alarm:X8}"
+                    : $"0x{alarm:X8}（{desc}）";
+                AppendRunLog($"检测到报警码：{alarmText}，本轮结束。");
+                return true;
+            }
+
+            // 检查扭矩是否到达目标
+            if (!torqueReached && torque >= StallTorque)
+            {
+                torqueReached = true;
+                torqueReachTime = DateTime.UtcNow;
+                AppendRunLog($"扭矩已达到目标值 {StallTorque}%，开始扭矩超时计时（{TorqueTimeoutMs}ms）。");
+            }
+
+            // 扭矩到达后检查超时
+            if (torqueReached && torqueReachTime.HasValue)
+            {
+                var elapsed = (DateTime.UtcNow - torqueReachTime.Value).TotalMilliseconds;
+                if (elapsed >= TorqueTimeoutMs)
+                {
+                    AppendRunLog($"扭矩超时（{TorqueTimeoutMs}ms），当前扭矩：{torque}%，未收到报警码。");
+                    return false;
+                }
+            }
+
             await Task.Delay(100, ct);
         }
-
-        AppendRunLog($"报警码检测超时（{timeout.TotalSeconds}秒），未检测到报警码。");
     }
 
-    private async Task<bool> WaitForAlarmCodeClearAsync(CancellationToken ct)
+    /// <summary>检测报警码是否已清零，超时 3 秒</summary>
+    private async Task<bool> CheckAlarmClearedAsync(CancellationToken ct)
     {
-        var timeout = TimeSpan.FromSeconds(5);
-        var deadline = DateTime.UtcNow + timeout;
-
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
         while (DateTime.UtcNow < deadline)
         {
             if (ct.IsCancellationRequested) return false;
-            if (_latestAlarmCode == 0)
+            _sdoSnapshotStore.TryGetLatest(_nodeId, out var snapshot);
+            if (snapshot.MotorData.AlarmCode == 0)
                 return true;
             await Task.Delay(100, ct);
         }
-
         return false;
     }
 
@@ -389,8 +423,6 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
         _cts?.Cancel();
         _cts?.Dispose();
         _cts = null;
-        if (_motor is not null)
-            _motor.DataUpdated -= OnMotorDataUpdated;
         _motor = null;
     }
 

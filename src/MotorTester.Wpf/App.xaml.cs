@@ -90,6 +90,7 @@ public partial class App : Application
         sc.AddSingleton<CanOpenDiagViewModel>();
         sc.AddSingleton<INodeWorkspaceManager, NodeWorkspaceManager>();
         sc.AddSingleton<MultiNodeLinkageViewModel>();
+        sc.AddSingleton<TestMonitorViewModel>();
         sc.AddSingleton<MainViewModel>();
         sc.AddTransient<MainWindow>();
 

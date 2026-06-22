@@ -58,6 +58,8 @@
                         <MenuItem Header="控制区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeControl}"/>
                         <MenuItem Header="工作区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeWorkspace}"/>
                         <MenuItem Header="节点联动" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.MultiNodeLinkage}"/>
+                        <Separator/>
+                        <MenuItem Header="测试监控" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.TestMonitor}"/>
                     </MenuItem>
                     <MenuItem Header="工具">
                         <MenuItem Header="固件升级" Command="{Binding Connection.OpenFirmwareUpdateCommand}"/>
@@ -150,6 +152,13 @@
                             <Setter Property="Content">
                                 <Setter.Value>
                                     <views:MultiNodeLinkageView DataContext="{Binding DataContext.MultiNodeLinkage, RelativeSource={RelativeSource AncestorType=ContentControl}}"/>
+                                </Setter.Value>
+                            </Setter>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.TestMonitor}">
+                            <Setter Property="Content">
+                                <Setter.Value>
+                                    <views:TestMonitorView/>
                                 </Setter.Value>
                             </Setter>
                         </DataTrigger>

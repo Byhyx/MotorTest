@@ -210,6 +210,11 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
                 {
                     if (!alarmTriggered)
                     {
+                        // 先停止使能，再弹框提示
+                        AppendRunLog("停止使能（扭矩超时）...");
+                        try { await _motor.DisableAsync(CancellationToken.None); }
+                        catch { }
+
                         var msg = $"堵转测试失败！\n\n第 {cycle} 次循环：扭矩已到达目标值 {StallTorque}%，" +
                                   $"但在 {TorqueTimeoutMs}ms 内未收到报警码。\n" +
                                   "请检查机构是否存在问题（如堵转机构未锁紧、电机空载等）。";
@@ -248,6 +253,11 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
 
                     if (!alarmCleared)
                     {
+                        // 先停止使能，再弹框提示
+                        AppendRunLog("停止使能（复位失败）...");
+                        try { await _motor.DisableAsync(CancellationToken.None); }
+                        catch { }
+
                         var msg = $"堵转测试失败！\n\n第 {cycle} 次循环：收到报警码后复位 {AlarmResetMaxCount} 次仍无法清零。" +
                                   "\n请检查电机状态。";
                         AppendRunLog(msg);
@@ -258,8 +268,7 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
                 }
                 finally
                 {
-                    // 确保停止使能
-                    AppendRunLog("停止使能（清理）...");
+                    // 安全兜底：确保停止使能
                     try { await _motor.DisableAsync(CancellationToken.None); }
                     catch { }
                 }

@@ -11,7 +11,8 @@ public enum ViewType
 {
     NodeControl,
     NodeWorkspace,
-    MultiNodeLinkage
+    MultiNodeLinkage,
+    TestMonitor
 }
 
 public partial class NodeSelectOption : ObservableObject
@@ -46,6 +47,7 @@ public partial class MainViewModel : ObservableObject
     public RawFrameMonitorViewModel RawFrameMonitor { get; }
     public CanOpenDiagViewModel CanOpenDiag { get; }
     public MultiNodeLinkageViewModel MultiNodeLinkage { get; }
+    public TestMonitorViewModel TestMonitor { get; }
 
     public ObservableCollection<NodeWorkspaceViewModel> Workspaces => _workspaceManager.Workspaces;
     public ObservableCollection<NodeSelectOption> NodeOptions { get; } = [];
@@ -62,13 +64,15 @@ public partial class MainViewModel : ObservableObject
         RawFrameMonitorViewModel rawFrameMonitor,
         CanOpenDiagViewModel canOpenDiag,
         INodeWorkspaceManager workspaceManager,
-        MultiNodeLinkageViewModel multiNodeLinkage)
+        MultiNodeLinkageViewModel multiNodeLinkage,
+        TestMonitorViewModel testMonitor)
     {
         Connection = connection;
         RawFrameMonitor = rawFrameMonitor;
         CanOpenDiag = canOpenDiag;
         _workspaceManager = workspaceManager;
         MultiNodeLinkage = multiNodeLinkage;
+        TestMonitor = testMonitor;
 
         CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
         CanOpenDiag.NodeDiscovered += OnNodeDiscovered;

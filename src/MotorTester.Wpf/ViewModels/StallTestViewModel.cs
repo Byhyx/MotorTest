@@ -343,13 +343,14 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
             // 从快照存储读取最新数据（共享数据源，与实时监控使用同一份数据）
             _sdoSnapshotStore.TryGetLatest(_nodeId, out var snapshot);
             var torque = snapshot.MotorData.ActualTorque;
+            var current = snapshot.MotorData.ActualCurrent / 10.0; // ×0.1A → A
             var alarm = snapshot.MotorData.AlarmCode;
 
-            // 定期打印扭矩反馈值（每秒一次）
+            // 定期打印扭矩/电流反馈值（每秒一次）
             var now = DateTime.UtcNow;
             if ((now - lastLogTime).TotalMilliseconds >= logIntervalMs)
             {
-                AppendRunLog($"扭矩反馈：{torque}% | 目标：{StallTorque}% | 已达：{torqueReached} | 报警：0x{alarm:X8}");
+                AppendRunLog($"扭矩反馈：{torque}% | 电流：{current:F1}A | 目标：{StallTorque}% | 已达：{torqueReached} | 报警：0x{alarm:X8}");
                 lastLogTime = now;
             }
 

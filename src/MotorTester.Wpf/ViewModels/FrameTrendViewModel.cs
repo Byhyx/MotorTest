@@ -21,14 +21,19 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     private readonly LineSeries[] _series = new LineSeries[4];
     private readonly ChannelConfig[] _configs = new ChannelConfig[4];
     private readonly DateTime[] _lastSampleTimes = new DateTime[4];
-    private readonly DispatcherTimer _flushTimer;
+    private readonly object _statsLock = new();
+    private CancellationTokenSource _flushCts = new();
+    private Task _flushTask = Task.CompletedTask;
+    private bool _flushRunning;
+    private readonly SemaphoreSlim _flushGate = new(1, 1);
     private readonly object _pendingPointsLock = new();
     private readonly Queue<PendingPoint> _pendingPoints = new();
     private readonly object _samplingLock = new();
     private readonly object _sessionSamplesLock = new();
     private readonly List<TrendSample> _sessionSamples = new();
+    private const int ChartSamplesCapacity = 40000; // MaxPoints(max=10000) * 4
     private readonly object _chartSamplesLock = new();
-    private readonly List<TrendSample> _chartSamples = new();
+    private TrendSampleRingBuffer _chartSamples = new(ChartSamplesCapacity);
     private readonly FrameReplayPlayer _replayPlayer;
     private bool _settingAxis;
     private int _sampleCount;
@@ -99,6 +104,26 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         }
     }
     [ObservableProperty] private bool _robustAutoFit = true;
+    [ObservableProperty] private bool _smoothDisplay = true;
+
+    partial void OnSmoothDisplayChanged(bool value)
+    {
+        if (value)
+        {
+            // 开启平滑：对现有数据降采样 + EMA
+            FlushPendingPoints();
+            for (int ch = 0; ch < 4; ch++)
+            {
+                var backing = (List<DataPoint>)_series[ch].Points;
+                if (backing.Count > DecimationTargetWidth)
+                {
+                    DecimateDataPoints(backing, DecimationTargetWidth);
+                    ApplyEmaDataPoints(backing, 0.2);
+                }
+            }
+        }
+        PlotModel.InvalidatePlot(true);
+    }
 
     // 通道统计
     [ObservableProperty] private string _ch1Stats = "";
@@ -162,6 +187,38 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         double Scale,
         double Offset);
 
+    private sealed class TrendSampleRingBuffer
+    {
+        private readonly TrendSample[] _buf;
+        private int _head;
+        private int _count;
+
+        public TrendSampleRingBuffer(int capacity) => _buf = new TrendSample[capacity];
+        public int Count => _count;
+
+        public void Add(TrendSample sample)
+        {
+            _buf[_head] = sample;
+            _head = (_head + 1) % _buf.Length;
+            if (_count < _buf.Length) _count++;
+        }
+
+        public List<TrendSample> ToList()
+        {
+            var result = new List<TrendSample>(_count);
+            int start = (_head - _count + _buf.Length) % _buf.Length;
+            for (int i = 0; i < _count; i++)
+                result.Add(_buf[(start + i) % _buf.Length]);
+            return result;
+        }
+
+        public void Clear()
+        {
+            _head = 0;
+            _count = 0;
+        }
+    }
+
     public FrameTrendViewModel(ICanBus canBus)
     {
         _canBus = canBus;
@@ -184,12 +241,6 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             }
         };
         foreach (var s in _series) PlotModel.Series.Add(s);
-
-        _flushTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromMilliseconds(100)
-        };
-        _flushTimer.Tick += (_, _) => FlushPendingPoints();
 
         // 监听 X 轴变化：用户缩放/平移时取消自动滚动
         PlotModel.Axes[0].AxisChanged += (_, args) =>
@@ -375,7 +426,7 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
             ((LinearAxis)PlotModel.Axes[2]).Reset();
             PlotModel.InvalidatePlot(true);
             _canBus.FrameReceived += OnFrameReceived;
-            _flushTimer.Start();
+            StartFlushLoop();
             IsRunning = true;
             StatusText = "监控中";
 
@@ -392,10 +443,10 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void Stop()
+    private async Task Stop()
     {
         _canBus.FrameReceived -= OnFrameReceived;
-        _flushTimer.Stop();
+        await StopFlushLoopAsync();
         FlushPendingPoints();
 
         if (HasReplayData)
@@ -736,8 +787,6 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
     {
         lock (_chartSamplesLock)
         {
-            if (_chartSamples.Count >= MaxPoints * 4)
-                _chartSamples.RemoveRange(0, 1);
             _chartSamples.Add(new TrendSample(
                 sampleIndex,
                 point.Timestamp,
@@ -798,34 +847,214 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void StartFlushLoop()
+    {
+        if (_flushRunning) return;
+        _flushRunning = true;
+        _flushCts = new CancellationTokenSource();
+        _flushTask = RunFlushLoopAsync(_flushCts.Token);
+    }
+
+    private async Task StopFlushLoopAsync()
+    {
+        if (!_flushRunning) return;
+        _flushCts.Cancel();
+        try { await _flushTask.ConfigureAwait(false); }
+        catch (OperationCanceledException) { }
+        _flushRunning = false;
+    }
+
+    private async Task RunFlushLoopAsync(CancellationToken ct)
+    {
+        // 后台线程定时器，替代原来的 DispatcherTimer
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                await _flushGate.WaitAsync(ct).ConfigureAwait(false);
+                // 1. 后台线程：排空 pending 队列 + 构建 DataPoint + 统计
+                int maxSample;
+                string[] statTexts;
+                List<DataPoint>[] chPts;
+                try
+                {
+                    lock (_pendingPointsLock)
+                    {
+                        if (_pendingPoints.Count == 0) { _flushGate.Release(); continue; }
+                        _flushBatch.Clear();
+                        _flushBatch.AddRange(_pendingPoints);
+                        _pendingPoints.Clear();
+                    }
+
+                    for (int i = 0; i < 4; i++) _chPointLists[i].Clear();
+
+                    maxSample = _sampleCount;
+                    foreach (var point in _flushBatch)
+                    {
+                        _chPointLists[point.ChannelIndex].Add(new DataPoint(maxSample, point.Value));
+                        AppendChartSample(point, maxSample);
+                        maxSample++;
+                    }
+                    _sampleCount = maxSample;
+
+                    statTexts = new string[4];
+                    var anyData = false;
+                    for (int ch = 0; ch < 4; ch++)
+                    {
+                        var pts = _chPointLists[ch];
+                        if (pts.Count == 0) continue;
+                        anyData = true;
+                        lock (_statsLock)
+                        {
+                            IncrementalStatsAdd(ch, pts);
+                            statTexts[ch] = FormatChannelStat(ch);
+                        }
+                    }
+
+                    if (!anyData) { _flushGate.Release(); continue; }
+
+                    chPts = new List<DataPoint>[4];
+                    for (int i = 0; i < 4; i++)
+                        chPts[i] = _chPointLists[i].ToList();
+                }
+                finally
+                {
+                    _flushGate.Release();
+                }
+
+                // 2. UI 线程：更新 series + 降采样/EMA + 刷新图表（门控已释放，不阻塞 UI）
+                var sampleCountSnapshot = maxSample;
+                var chPtsCapture = chPts;
+                var statTextsCapture = statTexts;
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    for (int ch = 0; ch < 4; ch++)
+                    {
+                        var pts = chPtsCapture[ch];
+                        if (pts.Count == 0) continue;
+
+                        var series = _series[ch];
+                        int totalAfter = series.Points.Count + pts.Count;
+
+                        if (totalAfter > MaxPoints)
+                        {
+                            int removeCount = totalAfter - MaxPoints;
+                            if (removeCount >= series.Points.Count)
+                            {
+                                series.Points.Clear();
+                                lock (_statsLock) UpdateIncrementalStatsClear(ch);
+                            }
+                            else
+                            {
+                                lock (_statsLock)
+                                {
+                                    for (int i = 0; i < removeCount; i++)
+                                        UpdateIncrementalStatsRemove(ch, ((List<DataPoint>)series.Points)[i].Y);
+                                }
+                                ((List<DataPoint>)series.Points).RemoveRange(0, removeCount);
+                            }
+                        }
+
+                        series.Points.AddRange(pts);
+
+                        if (SmoothDisplay && series.Points.Count > DecimationTargetWidth)
+                        {
+                            DecimateDataPoints((List<DataPoint>)series.Points, DecimationTargetWidth);
+                            ApplyEmaDataPoints((List<DataPoint>)series.Points, 0.2);
+                        }
+
+                        SetChannelStat(ch, statTextsCapture[ch]);
+                    }
+
+                    if (AutoScroll && PlotModel.Axes[0] is LinearAxis xAxis)
+                    {
+                        _settingAxis = true;
+                        xAxis.Zoom(Math.Max(0, sampleCountSnapshot - MaxPoints), sampleCountSnapshot);
+                        _settingAxis = false;
+                    }
+
+                    if ((DateTime.UtcNow - _lastInvalidateUtc).TotalMilliseconds >= 33)
+                    {
+                        PlotModel.InvalidatePlot(false);
+                        _lastInvalidateUtc = DateTime.UtcNow;
+                    }
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private const int DecimationTargetWidth = 1000;
+
+    private static void DecimateDataPoints(List<DataPoint> source, int targetWidth)
+    {
+        int count = source.Count;
+        if (count <= targetWidth) return;
+
+        int step = count / targetWidth;
+        var decimated = new List<DataPoint>(targetWidth);
+
+        for (int col = 0; col < targetWidth; col++)
+        {
+            int start = col * step;
+            int end = col < targetWidth - 1 ? start + step : count;
+            if (start >= count) break;
+            // 取桶内最后一个点
+            decimated.Add(source[end - 1]);
+        }
+
+        source.Clear();
+        source.AddRange(decimated);
+    }
+
+    private static void ApplyEmaDataPoints(List<DataPoint> points, double alpha)
+    {
+        if (points.Count < 2) return;
+        double ema = points[0].Y;
+        for (int i = 1; i < points.Count; i++)
+        {
+            ema = alpha * points[i].Y + (1.0 - alpha) * ema;
+            points[i] = new DataPoint(points[i].X, ema);
+        }
+    }
+
     private void FlushPendingPoints()
     {
-        lock (_pendingPointsLock)
+        _flushGate.Wait();
+        try
         {
-            if (_pendingPoints.Count == 0) return;
-            _flushBatch.Clear();
-            _flushBatch.AddRange(_pendingPoints);
-            _pendingPoints.Clear();
+            lock (_pendingPointsLock)
+            {
+                if (_pendingPoints.Count == 0) return;
+                _flushBatch.Clear();
+                _flushBatch.AddRange(_pendingPoints);
+                _pendingPoints.Clear();
+            }
+
+            // 从 PendingPoints 构建每个通道的新增数据点
+            for (int i = 0; i < 4; i++) _chPointLists[i].Clear();
+            var chPoints = _chPointLists;
+
+            int maxSample = _sampleCount;
+            foreach (var point in _flushBatch)
+            {
+                chPoints[point.ChannelIndex].Add(new DataPoint(maxSample, point.Value));
+                AppendChartSample(point, maxSample);
+                maxSample++;
+            }
+            _sampleCount = maxSample;
+        }
+        finally
+        {
+            _flushGate.Release();
         }
 
-        // 从 PendingPoints 构建每个通道的新增数据点
-        for (int i = 0; i < 4; i++) _chPointLists[i].Clear();
-        var chPoints = _chPointLists;
-
-        int maxSample = _sampleCount;
-        foreach (var point in _flushBatch)
-        {
-            chPoints[point.ChannelIndex].Add(new DataPoint(maxSample, point.Value));
-            AppendChartSample(point, maxSample);
-            maxSample++;
-        }
-        _sampleCount = maxSample;
-
-        // 批量操作：切掉超出部分，再 AddRange（RemoveRange 内部用 Array.Copy，比手写全量重建快 10-37x）
+        // 以下操作在 UI 线程（本方法调用者保证），无需门控
         bool anyData = false;
         for (int ch = 0; ch < 4; ch++)
         {
-            var pts = chPoints[ch];
+            var pts = _chPointLists[ch];
             if (pts.Count == 0) continue;
             anyData = true;
 
@@ -843,14 +1072,21 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
                 else
                 {
                     for (int i = 0; i < removeCount; i++)
-                        UpdateIncrementalStatsRemove(ch, series.Points[i].Y);
+                        UpdateIncrementalStatsRemove(ch, ((List<DataPoint>)series.Points)[i].Y);
                     ((List<DataPoint>)series.Points).RemoveRange(0, removeCount);
                 }
             }
 
             series.Points.AddRange(pts);
-            IncrementalStatsAdd(ch, pts);
+            lock (_statsLock) { IncrementalStatsAdd(ch, pts); }
             SetChannelStat(ch, FormatChannelStat(ch));
+
+            // 平滑模式：追加完新点后，对全量数据降采样 + EMA
+            if (SmoothDisplay && series.Points.Count > DecimationTargetWidth)
+            {
+                DecimateDataPoints((List<DataPoint>)series.Points, DecimationTargetWidth);
+                ApplyEmaDataPoints((List<DataPoint>)series.Points, 0.2);
+            }
         }
 
         if (AutoScroll && PlotModel.Axes[0] is LinearAxis xAxis)
@@ -924,7 +1160,10 @@ public partial class FrameTrendViewModel : ObservableObject, IDisposable
         _replayPlayer.Stop();
         _replayPlayer.ProgressChanged -= OnReplayProgressChanged;
         _canBus.FrameReceived -= OnFrameReceived;
-        _flushTimer.Stop();
+        _flushCts.Cancel();
+        try { _flushTask.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
+        _flushCts.Dispose();
         FlushPendingPoints();
     }
 

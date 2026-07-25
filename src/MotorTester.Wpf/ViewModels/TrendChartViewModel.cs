@@ -68,6 +68,7 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _cursorRulerEnabled;
     [ObservableProperty] private string _cursorRulerText = "";
     [ObservableProperty] private string _renderPerfText = "FPS 0.0 | Render 0.0ms | Drop 0";
+    [ObservableProperty] private bool _smoothDisplay = true;
 
     public int ChartMaxPoints { get; }
     public int ChartStatIntervalMs { get; }
@@ -102,6 +103,7 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
         ChartAutoFitIntervalMs = Math.Clamp(ui.ChartAutoFitIntervalMs, 100, 2000);
         ChartMaxPoints = Math.Clamp(ui.ChartMaxPoints, 300, 5000);
         ChartPointDensity = double.IsFinite(ui.ChartPointDensity) ? Math.Clamp(ui.ChartPointDensity, 0.5, 3.0) : 1.3;
+        _smoothDisplay = ui.ChartSmoothDisplay;
 
         var saved = mileageRepo.Load();
         if (saved.TryGetValue(1, out var km))
@@ -135,6 +137,13 @@ public partial class TrendChartViewModel : ObservableObject, IDisposable
     {
         CursorRulerEnabledChanged?.Invoke(value);
         if (!value) CursorRulerText = "";
+    }
+
+    partial void OnSmoothDisplayChanged(bool value)
+    {
+        _settings.Current.Ui.ChartSmoothDisplay = value;
+        _ = _settings.SaveAsync();
+        ChartRefreshRequested?.Invoke();
     }
 
     public void SetUiActive(bool isActive)

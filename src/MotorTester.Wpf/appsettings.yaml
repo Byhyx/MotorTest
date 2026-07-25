@@ -158,108 +158,6 @@ Mileage:
   EncoderResolution: 32768
 
 # ============================================
-# 耐久测试默认参数
-# 进入"节点工作区 > 耐久测试"页面时，这些参数会加载到 UI 中
-# ============================================
-TestSequence:
-  # 测试模式：Velocity=速度模式, Position=位置模式, Torque=力矩模式
-  Mode: Velocity
-
-  # ---- 速度模式参数 ----
-  # 目标转速（rpm）
-  VelocityRpm: 100
-  # 正转持续时间（秒），支持小数点后两位
-  ForwardSeconds: 2.0
-  # 反转持续时间（秒），支持小数点后两位
-  ReverseSeconds: 2.0
-  # 换向停顿时间（毫秒）
-  VelStopMs: 500
-  # 运动方式：Bidirectional=正反转, SingleDirection=单方向
-  VelocityMotionMode: Bidirectional
-  # 速度模式加速时间（毫秒）
-  VelocityAccelMs: 200
-  # 速度模式减速时间（毫秒）
-  VelocityDecelMs: 200
-
-  # ---- 位置模式参数 ----
-  # 位置 A（count）
-  PositionA: 10000
-  # 位置 B（count）
-  PositionB: -10000
-  # 到位窗口（count），|实际-目标| ≤ 此值判定到位
-  PositionWindow: 50
-  # 轮廓速度（rpm）
-  ProfileVelocity: 500
-  # 位置模式加速时间（毫秒）
-  AccelMs: 200
-  # 位置模式减速时间（毫秒）
-  DecelMs: 200
-
-  # ---- 力矩模式参数 ----
-  # 目标力矩（×0.1% 额定转矩）
-  TargetTorque: 500
-  # 力矩模式最大速度限制（rpm）
-  TorqueMaxSpeed: 1000
-  # 力矩斜坡时间（毫秒）
-  TorqueRampMs: 200
-
-  # ---- 公共参数 ----
-  # 停止等待时间（秒），电机在换向/循环间停顿时长
-  StopTimeS: 3
-  # 运行时长（小时），输入 0 表示无限运行直到手动停止
-  RunDurationHours: 1.0
-  # 负载序列循环次数（0=无限循环）
-  LoadSequenceCycles: 1
-
-  # ---- 阈值保护参数 ----
-  # 电流阈值（A），超过此值触发报警并停止测试
-  CurrentThreshold: 10.0
-  # 转矩阈值（% 额定转矩），超过此值触发报警
-  TorqueThreshold: 80.0
-  # 线圈温度阈值（℃），超过此值触发报警
-  CoilTemperatureThreshold: 70.0
-  # 模块温度阈值（℃），超过此值触发报警
-  ModuleTemperatureThreshold: 70.0
-  # 母线电压最小阈值（V），低于此值触发报警
-  VoltageMinThreshold: 20.0
-  # 母线电压最大阈值（V），超过此值触发报警
-  VoltageMaxThreshold: 60.0
-
-  # ---- 数据记录参数 ----
-  # 数据采集间隔（秒），定时采样写入 CSV 的间隔
-  CollectionTimeS: 1
-  # 数据记录文件路径（空字符串表示不记录），点击"记录测试数据到 CSV"勾选框时选择
-  RecordFilePath: ""
-  # 定时记录字段列表（空=记录全部默认字段），可选值见 RecordFields 命名
-  RecordFields: []
-  # 步骤末上下电记录字段列表（空=不进行上下电记录）
-  PowerCycleRecordFields: []
-  # 上下电后恢复重试次数（≥1）
-  PowerRecoverRetryCount: 3
-
-  # ---- Modbus 外设联动 ----
-  # 是否启用 Modbus 联动（须配合"外设设置"页面配置）
-  ModbusEnabled: false
-  # Modbus 默认从站 ID
-  ModbusSlaveId: 1
-  # 是否启用测功机负载
-  DynamometerEnabled: false
-  # 是否启用扭矩传感器
-  SensorEnabled: false
-  # 测功机从站 ID
-  DynamometerSlaveId: 2
-  # 扭矩传感器从站 ID
-  SensorSlaveId: 1
-  # 测功机扭矩设定寄存器地址（十六进制）
-  DynamometerTorqueRegister: 0x1E00
-  # 扭矩传感器读取起始寄存器地址（十六进制）
-  SensorStartRegister: 0x0000
-  # 扭矩传感器读取寄存器数量
-  SensorRegisterCount: 6
-
-# ============================================
-# 外设配置
-# ============================================
 Peripheral:
   # ---- 继电器模块 ----
   RelayModule:
@@ -309,6 +207,8 @@ Ui:
   ChartAutoFitIntervalMs: 100
   # 图表点密度系数
   ChartPointDensity: 1.3
+  # 曲线平滑显示（降采样+EMA）
+  ChartSmoothDisplay: true
 
 # ============================================
 # 电机控制默认参数（节点工作区 > 电机控制 页面）
@@ -410,3 +310,5 @@ StallTest:
   CycleCount: 1
   # 报警复位最大重试次数，收到报警码后复位并检测清零，超过该次数未清零则中止测试
   AlarmResetMaxCount: 3
+  # 循环间隔时间，上一次循环结束后等待的间隔时间，单位 ms（毫秒）
+  CycleIntervalMs: 1000

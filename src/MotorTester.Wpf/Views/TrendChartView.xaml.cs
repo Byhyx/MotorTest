@@ -32,6 +32,8 @@ public partial class TrendChartView : UserControl
 
     private TrendPoint[] _snapBuf = Array.Empty<TrendPoint>();
     private DataPoint[] _dpBuf = Array.Empty<DataPoint>();
+    private readonly Dictionary<TrendChannel, DateTime> _lastRenderedTime = new();
+    private readonly List<DataPoint> _newPointsReuse = new(256);
 
     private bool _renderPending;
     private bool _renderScheduled;
@@ -47,6 +49,8 @@ public partial class TrendChartView : UserControl
     private const double AxisShrinkAlpha = 0.18;
     private const double AxisCenterAlpha = 0.35;
     private const double AxisCenterDeadbandRatio = 0.01;
+    private const double EmaAlpha = 0.2;
+    private const int MinDecimationWidth = 200;
     private static readonly OxyColor[] Palette =
     [
         OxyColors.SteelBlue, OxyColors.OrangeRed, OxyColors.SeaGreen,
@@ -269,6 +273,54 @@ public partial class TrendChartView : UserControl
             _dpBuf = new DataPoint[size];
     }
 
+    private static void DecimateToWidth(TrendPoint[] data, int count, int targetWidth, List<DataPoint> dest, out double min, out double max)
+    {
+        dest.Clear();
+        if (count <= targetWidth)
+        {
+            min = double.MaxValue; max = double.MinValue;
+            for (int i = 0; i < count; i++)
+            {
+                dest.Add(new DataPoint(DateTimeAxis.ToDouble(data[i].Time), data[i].Value));
+                if (data[i].Value < min) min = data[i].Value;
+                if (data[i].Value > max) max = data[i].Value;
+            }
+            return;
+        }
+
+        int step = count / targetWidth;
+        min = double.MaxValue; max = double.MinValue;
+
+        for (int col = 0; col < targetWidth; col++)
+        {
+            int start = col * step;
+            int end = col < targetWidth - 1 ? start + step : count;
+            if (start >= count) break;
+
+            // 取桶内最后一个点（最接近当前时刻），同时记录桶内 min/max 用于统计
+            var last = data[end - 1];
+            dest.Add(new DataPoint(DateTimeAxis.ToDouble(last.Time), last.Value));
+
+            for (int i = start; i < end; i++)
+            {
+                double v = data[i].Value;
+                if (v < min) min = v;
+                if (v > max) max = v;
+            }
+        }
+    }
+
+    private static void ApplyEma(List<DataPoint> points, double alpha)
+    {
+        if (points.Count < 2) return;
+        double ema = points[0].Y;
+        for (int i = 1; i < points.Count; i++)
+        {
+            ema = alpha * points[i].Y + (1.0 - alpha) * ema;
+            points[i] = new DataPoint(points[i].X, ema);
+        }
+    }
+
     private void RefreshChart()
     {
         if (_renderPending)
@@ -289,6 +341,8 @@ public partial class TrendChartView : UserControl
         {
             bool needAxisReset = AutoFitBtn.IsChecked == true;
             bool updateStats = (DateTime.UtcNow - _lastStatUpdateUtc).TotalMilliseconds >= Vm.ChartStatIntervalMs;
+            bool smooth = Vm.SmoothDisplay;
+            int decimateTarget = Math.Max(MinDecimationWidth, (int)PlotView.ActualWidth);
 
             double leftMin = double.MaxValue;
             double leftMax = double.MinValue;
@@ -310,6 +364,7 @@ public partial class TrendChartView : UserControl
                     if (series.Points.Count > 0)
                     {
                         series.Points.Clear();
+                        _lastRenderedTime.Remove(ch);
                         _anyDataChanged = true;
                     }
                     if (!string.IsNullOrEmpty(item.StatText))
@@ -326,6 +381,7 @@ public partial class TrendChartView : UserControl
                     if (series.Points.Count > 0)
                     {
                         series.Points.Clear();
+                        _lastRenderedTime.Remove(ch);
                         _anyDataChanged = true;
                     }
                     if (updateStats && !string.IsNullOrEmpty(item.StatText))
@@ -333,62 +389,114 @@ public partial class TrendChartView : UserControl
                     continue;
                 }
 
-                int displayCount = Math.Min(maxPoints, bufferCount);
-                if (displayCount <= 0) continue;
+                // 增量更新：只取上次渲染之后新增的点
+                bool hasLastTime = _lastRenderedTime.TryGetValue(ch, out DateTime lastTime);
+                EnsurePointBuffers(bufferCount);
+                int newCount = hasLastTime
+                    ? Vm.Buffer.GetNewerSnapshotInto(ch, lastTime, _snapBuf)
+                    : 0;
 
-                EnsurePointBuffers(displayCount);
-                int filled = Vm.Buffer.GetRecentSnapshotInto(ch, displayCount, _snapBuf);
-                if (filled == 0) continue;
-
-                // 检查数据是否真变化（比较最新一点的 X/Y，避免在满缓冲下全量比对）
-                bool dataChanged = series.Points.Count != filled;
-                if (!dataChanged)
+                // 首次渲染、无新数据、或平滑模式 → 全量重建
+                if (!hasLastTime || newCount == 0 || series.Points.Count == 0 || smooth)
                 {
-                    int last = filled - 1;
-                    double newX = DateTimeAxis.ToDouble(_snapBuf[last].Time);
-                    double newY = _snapBuf[last].Value;
-                    var lastPt = series.Points[last];
-                    dataChanged = Math.Abs(lastPt.X - newX) > 1e-10
-                                  || Math.Abs(lastPt.Y - newY) > 1e-10;
-                }
+                    int displayCount = Math.Min(maxPoints, bufferCount);
+                    int filled = Vm.Buffer.GetRecentSnapshotInto(ch, displayCount, _snapBuf);
+                    if (filled == 0) continue;
 
-                if (!dataChanged)
-                {
-                    if ((updateStats || needAxisReset) && TryGetSeriesRange(series, out double currentMin, out double currentMax))
+                    // 无变化快速路径（仅非平滑模式，平滑模式需要重新降采样）
+                    if (!smooth && series.Points.Count == filled && newCount == 0)
                     {
-                        if (updateStats)
-                            UpdateStatText(item, ch, currentMin, currentMax);
-
-                        IncludeAxisRange(item, currentMin, currentMax, ref leftMin, ref leftMax, ref rightMin, ref rightMax);
+                        int last = filled - 1;
+                        double newX = DateTimeAxis.ToDouble(_snapBuf[last].Time);
+                        double newY = _snapBuf[last].Value;
+                        var lastPt = series.Points[last];
+                        if (Math.Abs(lastPt.X - newX) < 1e-10 && Math.Abs(lastPt.Y - newY) < 1e-10)
+                        {
+                            if ((updateStats || needAxisReset) && TryGetSeriesRange(series, out double cMin, out double cMax))
+                            {
+                                if (updateStats) UpdateStatText(item, ch, cMin, cMax);
+                                IncludeAxisRange(item, cMin, cMax, ref leftMin, ref leftMax, ref rightMin, ref rightMax);
+                            }
+                            continue;
+                        }
                     }
+
+                    // 降采样 + EMA（平滑模式），或保留原始数据
+                    _newPointsReuse.Clear();
+                    if (smooth)
+                    {
+                        DecimateToWidth(_snapBuf, filled, decimateTarget, _newPointsReuse, out double sMin, out double sMax);
+                        ApplyEma(_newPointsReuse, EmaAlpha);
+                        renderedPoints += _newPointsReuse.Count;
+                        series.Points.Clear();
+                        series.Points.AddRange(_newPointsReuse);
+
+                        if (filled > 0)
+                            _lastRenderedTime[ch] = _snapBuf[filled - 1].Time;
+
+                        if (updateStats) UpdateStatText(item, ch, sMin, sMax);
+                        IncludeAxisRange(item, sMin, sMax, ref leftMin, ref leftMax, ref rightMin, ref rightMax);
+                    }
+                    else
+                    {
+                        double sMin = double.MaxValue, sMax = double.MinValue;
+                        for (int i = 0; i < filled; i++)
+                        {
+                            var dp = new DataPoint(DateTimeAxis.ToDouble(_snapBuf[i].Time), _snapBuf[i].Value);
+                            _newPointsReuse.Add(dp);
+                            renderedPoints++;
+                            double v = _snapBuf[i].Value;
+                            if (v < sMin) sMin = v;
+                            if (v > sMax) sMax = v;
+                        }
+                        series.Points.Clear();
+                        series.Points.AddRange(_newPointsReuse);
+
+                        if (filled > 0)
+                            _lastRenderedTime[ch] = _snapBuf[filled - 1].Time;
+
+                        if (updateStats) UpdateStatText(item, ch, sMin, sMax);
+                        IncludeAxisRange(item, sMin, sMax, ref leftMin, ref leftMax, ref rightMin, ref rightMax);
+                    }
+                    _anyDataChanged = true;
                     continue;
                 }
 
-                // 重建 series（始终完整替换，简单正确，避免 RemoveRange O(n) 移位）
-                double sMin = double.MaxValue;
-                double sMax = double.MinValue;
+                // 增量更新：新数据追加到 series 尾部，切掉超出部分
+                int totalAfter = series.Points.Count + newCount;
+                int removeCount = totalAfter > maxPoints ? totalAfter - maxPoints : 0;
 
-                var newPoints = new List<DataPoint>(filled);
-                for (int i = 0; i < filled; i++)
+                if (removeCount >= series.Points.Count)
                 {
-                    var dp = new DataPoint(DateTimeAxis.ToDouble(_snapBuf[i].Time), _snapBuf[i].Value);
-                    newPoints.Add(dp);
-                    renderedPoints++;
-
-                    double v = _snapBuf[i].Value;
-                    if (v < sMin) sMin = v;
-                    if (v > sMax) sMax = v;
+                    series.Points.Clear();
+                }
+                else if (removeCount > 0)
+                {
+                    ((List<DataPoint>)series.Points).RemoveRange(0, removeCount);
                 }
 
-                series.Points.Clear();
-                series.Points.AddRange(newPoints);
+                double isMin = double.MaxValue, isMax = double.MinValue;
+                _newPointsReuse.Clear();
+                for (int i = 0; i < newCount; i++)
+                {
+                    var dp = new DataPoint(DateTimeAxis.ToDouble(_snapBuf[i].Time), _snapBuf[i].Value);
+                    _newPointsReuse.Add(dp);
+                    renderedPoints++;
+                    double v = _snapBuf[i].Value;
+                    if (v < isMin) isMin = v;
+                    if (v > isMax) isMax = v;
+                }
+                series.Points.AddRange(_newPointsReuse);
+
+                _lastRenderedTime[ch] = _snapBuf[newCount - 1].Time;
 
                 if (updateStats)
                 {
-                    UpdateStatText(item, ch, sMin, sMax);
+                    if (TryGetSeriesRange(series, out double fsMin, out double fsMax))
+                        UpdateStatText(item, ch, fsMin, fsMax);
                 }
-
-                IncludeAxisRange(item, sMin, sMax, ref leftMin, ref leftMax, ref rightMin, ref rightMax);
+                if (isMin <= isMax)
+                    IncludeAxisRange(item, isMin, isMax, ref leftMin, ref leftMax, ref rightMin, ref rightMax);
 
                 _anyDataChanged = true;
             }

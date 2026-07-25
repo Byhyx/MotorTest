@@ -107,6 +107,7 @@ public class UiSettings
     public int ChartStatIntervalMs { get; set; } = 250;
     public int ChartAutoFitIntervalMs { get; set; } = 100;
     public double ChartPointDensity { get; set; } = 1.3;
+    public bool ChartSmoothDisplay { get; set; } = true;
 }
 
 public class MotorControlSettings
@@ -139,6 +140,7 @@ public class StallTestSettings
     public int TorqueTimeoutMs { get; set; } = 5000;
     public int CycleCount { get; set; } = 1;
     public int AlarmResetMaxCount { get; set; } = 3;
+    public int CycleIntervalMs { get; set; } = 1000;
 }
 
 public class AppSettings

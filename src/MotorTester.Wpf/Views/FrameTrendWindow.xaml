@@ -45,6 +45,9 @@
                     <MenuItem Header="抗尖峰自适应(P1~P99)"
                               IsCheckable="True"
                               IsChecked="{Binding RobustAutoFit}"/>
+                    <MenuItem Header="平滑显示"
+                              IsCheckable="True"
+                              IsChecked="{Binding SmoothDisplay}"/>
                 </MenuItem>
             </Menu>
         </Border>

@@ -47,6 +47,8 @@
                         ToolTip="每次连接新设备后执行一次，配置 4 路 TPDO 实时数据映射"/>
                 <Button Content="清空" Command="{Binding ClearBufferCommand}"
                         Style="{StaticResource BtnWarning}" Width="56"/>
+                <CheckBox Content="平滑" IsChecked="{Binding SmoothDisplay}"
+                          VerticalAlignment="Center" Margin="12,0,0,0"/>
             </WrapPanel>
         </Border>
 

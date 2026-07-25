@@ -83,6 +83,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <!-- 堵转扭矩值 -->
@@ -113,12 +114,19 @@
                                      Width="80" Margin="6,4,4,4"/>
                             <TextBlock Grid.Row="3" Grid.Column="2" Text="次" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
 
-                            <!-- 复位报警次数 -->
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="复位报警次数" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
+                            <!-- 循环间隔 -->
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="循环间隔" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
                             <TextBox Grid.Row="4" Grid.Column="1"
+                                     Text="{Binding CycleIntervalMs, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="80" Margin="6,4,4,4"/>
+                            <TextBlock Grid.Row="4" Grid.Column="2" Text="ms" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
+
+                            <!-- 复位报警次数 -->
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="复位报警次数" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,4"/>
+                            <TextBox Grid.Row="5" Grid.Column="1"
                                      Text="{Binding AlarmResetMaxCount, UpdateSourceTrigger=PropertyChanged}"
                                      Width="80" Margin="6,4,4,4"/>
-                            <TextBlock Grid.Row="4" Grid.Column="2" Text="次" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="5" Grid.Column="2" Text="次" Style="{StaticResource UnitSuffix}" VerticalAlignment="Center"/>
                         </Grid>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">

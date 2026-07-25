@@ -33,13 +33,45 @@ internal sealed class RingBuffer
         if (take <= 0) return 0;
 
         int start = (_head + _count - take + _buf.Length) % _buf.Length;
-        int firstLen = Math.Min(take, _buf.Length - start);
-
-        Array.Copy(_buf, start, dest, 0, firstLen);
-        if (firstLen < take)
-            Array.Copy(_buf, 0, dest, firstLen, take - firstLen);
-
+        CopyFrom(start, take, dest, 0);
         return take;
+    }
+
+    /// <summary>Copy points with Time &gt; since (exclusive), chronologically into dest. Returns count copied.</summary>
+    public int CopyNewerThan(DateTime since, TrendPoint[] dest)
+    {
+        if (_count == 0) return 0;
+
+        int oldestIdx = (_head - _count + _buf.Length) % _buf.Length;
+        int firstIdx = -1;
+        for (int i = 0; i < _count; i++)
+        {
+            int idx = (oldestIdx + i) % _buf.Length;
+            if (_buf[idx].Time > since)
+            {
+                firstIdx = idx;
+                break;
+            }
+        }
+
+        if (firstIdx < 0) return 0;
+
+        int remaining = _count;
+        // Skip points up to firstIdx from oldest
+        int skipped = (firstIdx - oldestIdx + _buf.Length) % _buf.Length;
+        int count = remaining - skipped;
+        if (count <= 0) return 0;
+
+        CopyFrom(firstIdx, count, dest, 0);
+        return count;
+    }
+
+    private void CopyFrom(int start, int count, TrendPoint[] dest, int destOffset)
+    {
+        int firstLen = Math.Min(count, _buf.Length - start);
+        Array.Copy(_buf, start, dest, destOffset, firstLen);
+        if (firstLen < count)
+            Array.Copy(_buf, 0, dest, destOffset + firstLen, count - firstLen);
     }
 
     public void Clear()
@@ -83,6 +115,12 @@ public sealed class TrendDataBuffer
     {
         lock (_lock)
             return _data[channel].CopyRecentInto(dest, count);
+    }
+
+    public int GetNewerSnapshotInto(TrendChannel channel, DateTime since, TrendPoint[] dest)
+    {
+        lock (_lock)
+            return _data[channel].CopyNewerThan(since, dest);
     }
 
     public int Count(TrendChannel channel)

@@ -279,6 +279,7 @@ public partial class SoftwareParamsViewModel : ObservableObject
         "StallTest.TorqueTimeoutMs" => "扭矩超时时间，扭矩值达到目标后开始计时，超时未收到报警码则判定堵转失败，单位 ms（毫秒）",
         "StallTest.CycleCount" => "堵转测试循环次数，每次收到报警码、复位成功算一个循环",
         "StallTest.AlarmResetMaxCount" => "报警复位最大重试次数，收到报警码后复位并检测清零，超过该次数未清零则中止测试",
+        "StallTest.CycleIntervalMs" => "堵转测试循环间隔时间，上一次循环结束后等待的间隔时间，单位 ms（毫秒）",
 
         _ => ""
     };

@@ -29,6 +29,7 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _torqueTimeoutMs = 5000;
     [ObservableProperty] private int _cycleCount = 1;
     [ObservableProperty] private int _alarmResetMaxCount = 3;
+    [ObservableProperty] private int _cycleIntervalMs = 1000;
 
     // ── 状态 ───────────────────────────────────────────
     [ObservableProperty] private bool _isRunning;
@@ -66,6 +67,7 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
         TorqueTimeoutMs = s.TorqueTimeoutMs;
         CycleCount = s.CycleCount;
         AlarmResetMaxCount = s.AlarmResetMaxCount;
+        CycleIntervalMs = s.CycleIntervalMs;
         _suppressSettingsSave = false;
     }
 
@@ -78,6 +80,7 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
         s.TorqueTimeoutMs = TorqueTimeoutMs;
         s.CycleCount = CycleCount;
         s.AlarmResetMaxCount = AlarmResetMaxCount;
+        s.CycleIntervalMs = CycleIntervalMs;
         _ = _settings.SaveAsync();
     }
 
@@ -86,6 +89,7 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
     partial void OnTorqueTimeoutMsChanged(int value) => SaveSettings();
     partial void OnCycleCountChanged(int value) => SaveSettings();
     partial void OnAlarmResetMaxCountChanged(int value) => SaveSettings();
+    partial void OnCycleIntervalMsChanged(int value) => SaveSettings();
 
     public void SetNodeId(byte nodeId)
     {
@@ -274,6 +278,14 @@ public partial class StallTestViewModel : ObservableObject, IDisposable
                 }
 
                 AppendRunLog($"===== 第 {cycle} 次循环完成 =====");
+
+                // 循环间隔：当前循环完成后等待指定间隔时间，再进入下一循环
+                if (cycle < CycleCount && CycleIntervalMs > 0)
+                {
+                    AppendRunLog($"等待循环间隔 {CycleIntervalMs}ms...");
+                    try { await Task.Delay(CycleIntervalMs, ct); }
+                    catch (OperationCanceledException) { break; }
+                }
             }
 
             if (!_manualStopRequested && !ct.IsCancellationRequested)

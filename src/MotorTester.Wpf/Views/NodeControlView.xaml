@@ -208,7 +208,8 @@
                                                Foreground="{Binding AlarmCodeText, Converter={StaticResource AlarmColorConverter}}"/>
                                     <TextBlock Text="{Binding AlarmCodeDesc}"
                                                FontSize="12" Foreground="{StaticResource TextSecondary}"
-                                               TextWrapping="Wrap">
+                                               TextWrapping="Wrap" MaxHeight="34"
+                                               ToolTip="{Binding AlarmCodeDesc}">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Visibility" Value="Visible"/>

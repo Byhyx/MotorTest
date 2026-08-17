@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
@@ -99,6 +101,7 @@ public partial class ParameterViewModel : ObservableObject
     private CancellationTokenSource? _cts;
 
     public ObservableCollection<ParameterItem> Items { get; } = [];
+    public ICollectionView FilteredItems { get; }
 
     public ParameterViewModel(
         ParameterService service,
@@ -119,6 +122,22 @@ public partial class ParameterViewModel : ObservableObject
         _sdo        = sdo;
         _nmt        = nmt;
         LoadDefinitions(ParameterRegistry.Current);
+        FilteredItems = CollectionViewSource.GetDefaultView(Items);
+        FilteredItems.Filter = FilterParameter;
+    }
+
+    private bool FilterParameter(object obj)
+    {
+        if (string.IsNullOrWhiteSpace(FilterText))
+            return true;
+        if (obj is not ParameterItem item)
+            return false;
+        return item.Name.Contains(FilterText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    partial void OnFilterTextChanged(string value)
+    {
+        FilteredItems.Refresh();
     }
 
     private void LoadDefinitions(IReadOnlyList<ParameterDefinition> defs)

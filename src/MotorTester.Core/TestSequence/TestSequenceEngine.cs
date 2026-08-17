@@ -41,7 +41,7 @@ public sealed class TestSequenceEngine : IDisposable
     private readonly ITorqueTelemetryCache? _torqueTelemetryCache;
     private readonly Func<IDisposable>? _enterModbusWritePriorityScope;
     private readonly ProtocolTimings  _timings;
-    private readonly TimeSpan _sensorTelemetryCacheMaxAge;
+
     private readonly RequestIntervalGate _dynamometerWriteGate = new(TimeSpan.FromMilliseconds(100));
     private readonly RelayModuleExecutor _relayExecutor = new();
     private readonly TestDataRecorder _recorder = new();
@@ -108,7 +108,7 @@ public sealed class TestSequenceEngine : IDisposable
     {
         _motor = motor;
         _timings = timings;
-        _sensorTelemetryCacheMaxAge = TimeSpan.FromMilliseconds(Math.Clamp(_timings.ModbusTelemetryCacheMaxAgeMs, 500, 10000));
+
         _sdoSnapshotStore = sdoSnapshotStore;
         _sdoTelemetryService = sdoTelemetryService;
         _modbus = modbus;
@@ -159,7 +159,7 @@ public sealed class TestSequenceEngine : IDisposable
         if (!string.IsNullOrWhiteSpace(config.RecordFilePath))
         {
             _recorder.Open(config.RecordFilePath, config.Mode, effectiveRecordFields, null,
-                config.ModbusEnabled, config.ModbusEnabled && config.SensorEnabled);
+                config.DynamometerEnabled && config.LoadSteps.Count > 0);
             _recorder.SetUserTorque(config.UserSetTorqueNm);
         }
 
@@ -1237,8 +1237,7 @@ public sealed class TestSequenceEngine : IDisposable
         if (config.SensorEnabled)
         {
             if (_torqueTelemetryCache is not null
-                && _torqueTelemetryCache.TryGetLatest(config.SensorSlaveId, out var cachedReading, out var sampledAtUtc)
-                && DateTime.UtcNow - sampledAtUtc <= _sensorTelemetryCacheMaxAge)
+                && _torqueTelemetryCache.TryGetLatest(config.SensorSlaveId, out var cachedReading, out var ts))
             {
                 _latestSensorTelemetry = cachedReading;
             }

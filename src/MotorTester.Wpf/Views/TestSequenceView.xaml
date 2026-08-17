@@ -335,8 +335,7 @@
                                           CanUserAddRows="False"
                                           HeadersVisibility="Column"
                                           IsReadOnly="False"
-                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
-                                          Height="220">
+                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}">
                                     <DataGrid.Columns>
                                         <DataGridCheckBoxColumn Header="记录"
                                                                 Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -440,6 +439,9 @@
                                 </Grid>
                             </StackPanel>
                         </ScrollViewer>
+                        </TabItem>
+                        <TabItem Header="外设设置">
+                            <views:ModbusView DataContext="{Binding ModbusVm}"/>
                         </TabItem>
                     </TabControl>
                 </Grid>

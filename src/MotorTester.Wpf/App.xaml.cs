@@ -91,6 +91,7 @@ public partial class App : Application
         sc.AddSingleton<INodeWorkspaceManager, NodeWorkspaceManager>();
         sc.AddSingleton<MultiNodeLinkageViewModel>();
         sc.AddSingleton<TestMonitorViewModel>();
+        sc.AddSingleton<ModbusFrameMonitorViewModel>();
         sc.AddSingleton<MainViewModel>();
         sc.AddTransient<MainWindow>();
 

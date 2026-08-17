@@ -24,8 +24,8 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     private readonly IModbusClient _modbus;
     private readonly ITorqueSensorReader _torqueSensorReader;
-    private readonly ISettingsService _settings;
     private readonly IUiDispatcher _dispatcher;
+    private NodeModbusStore? _store;
     private readonly RequestIntervalGate _dynamometerRequestGate = new(TimeSpan.FromMilliseconds(DynamometerMinIntervalMs));
     private readonly RelayModuleExecutor _relayExecutor = new();
     private readonly Queue<string> _operationLogLines = new();
@@ -92,21 +92,24 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
     public ModbusViewModel(
         IModbusClient modbus,
         ITorqueSensorReader torqueSensorReader,
-        ISettingsService settings,
         IUiDispatcher dispatcher,
         TorqueSensorRealtimeMonitor sensorMonitor)
     {
         _modbus = modbus;
         _torqueSensorReader = torqueSensorReader;
-        _settings = settings;
         _dispatcher = dispatcher;
         SensorMonitor = sensorMonitor;
 
-        ReloadFromSettings();
         _modbus.StatusChanged += OnStatusChanged;
         ApplyConnectionStatus(_modbus.Status);
         RefreshCommandStates();
         UpdatePeripheralAvailability();
+    }
+
+    public void SetNodeId(byte nodeId, PeripheralSettings fallback)
+    {
+        _store = new NodeModbusStore(nodeId, fallback);
+        ReloadFromSettings();
     }
 
     public void ReloadFromSettings()
@@ -471,23 +474,56 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
     public IDisposable EnterWritePriorityScope()
         => TorqueSensorRealtimeMonitor.PauseAllPolling();
 
+    private NodeModbusSettings BuildSettings()
+    {
+        return new NodeModbusSettings
+        {
+            ModbusEnabled = IsModbusEnabled,
+            DynamometerEnabled = IsDynamometerEnabled,
+            SensorEnabled = IsTorqueSensorEnabled,
+            RelayEnabled = IsRelayEnabled,
+            DynamometerSlaveId = DynamometerSlaveId == 0 ? (byte)2 : DynamometerSlaveId,
+            SensorSlaveId = SensorSlaveId == 0 ? (byte)1 : SensorSlaveId,
+            DynamometerTorqueRegister = DynamometerTorqueRegister == 0
+                ? TorqueSensorRegisterParser.DefaultTorqueSetRegister
+                : DynamometerTorqueRegister,
+            SensorStartRegister = SensorStartRegister,
+            SensorRegisterCount = SensorRegisterCount,
+            RelaySlaveId = RelaySlaveId == 0 ? (byte)1 : RelaySlaveId,
+            RelayStartRegister = RelayStartRegister,
+            RelayQuantity = RelayQuantity == 0 ? (ushort)1 : RelayQuantity,
+            RelayOffValue = RelayOffValue,
+            RelayOnValue = RelayOnValue,
+            RelayOffDelayMs = Math.Max(0, RelayOffDelayMs),
+            DynamometerMaxStep = Math.Clamp(DynamometerMaxStep, 1, 255),
+            DynamometerRangeMaxNm = DynamometerRangeMaxNm > 0 ? DynamometerRangeMaxNm : 50,
+            CalibrationSettleDelayMs = Math.Max(CalibrationSettleDelayMinMs, CalibrationSettleDelayMs),
+            DynamometerTargetTorqueNm = Math.Max(0, DynamometerTargetTorqueNm),
+            DynamometerRangeTablePath = DynamometerRangeTablePath ?? string.Empty,
+            LoadSequencePath = LoadSequencePath ?? string.Empty,
+        };
+    }
+
+    private void Save()
+    {
+        if (_store is null) return;
+        _store.Save(BuildSettings());
+    }
+
     private void LoadExternalSettings()
     {
+        if (_store is null) return;
         _suppressExternalSettingsSave = true;
         try
         {
-            var cfg = _settings.Current.Peripheral;
+            var cfg = _store.Load();
             IsDynamometerEnabled = cfg.DynamometerEnabled;
             IsTorqueSensorEnabled = cfg.SensorEnabled;
-            DynamometerSlaveId = cfg.DynamometerSlaveId == 0
-                ? cfg.ModbusSlaveId == 0 ? (byte)2 : cfg.ModbusSlaveId
-                : cfg.DynamometerSlaveId;
+            DynamometerSlaveId = cfg.DynamometerSlaveId == 0 ? (byte)2 : cfg.DynamometerSlaveId;
             SensorSlaveId = cfg.SensorSlaveId == 0 ? (byte)1 : cfg.SensorSlaveId;
             DynamometerTorqueRegister = cfg.DynamometerTorqueRegister == 0
                 ? TorqueSensorRegisterParser.DefaultTorqueSetRegister
                 : cfg.DynamometerTorqueRegister;
-            // IsModbusEnabled 在 ReloadFromSettings 里统一按三类外设开关求值，
-            // 避免加载阶段触发联动回写覆盖配置。
         }
         finally
         {
@@ -497,37 +533,24 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     private void SaveExternalSettings()
     {
-        if (_suppressExternalSettingsSave)
-            return;
-
-        var cfg = _settings.Current.Peripheral;
-        cfg.ModbusEnabled = IsModbusEnabled;
-        cfg.ModbusSlaveId = DynamometerSlaveId == 0 ? (byte)2 : DynamometerSlaveId;
-        cfg.DynamometerEnabled = IsDynamometerEnabled;
-        cfg.SensorEnabled = IsTorqueSensorEnabled;
-        cfg.DynamometerSlaveId = DynamometerSlaveId == 0 ? (byte)2 : DynamometerSlaveId;
-        cfg.SensorSlaveId = SensorSlaveId == 0 ? (byte)1 : SensorSlaveId;
-        cfg.DynamometerTorqueRegister = DynamometerTorqueRegister == 0
-            ? TorqueSensorRegisterParser.DefaultTorqueSetRegister
-            : DynamometerTorqueRegister;
-        cfg.SensorStartRegister = SensorStartRegister;
-        cfg.SensorRegisterCount = SensorRegisterCount;
-        _ = _settings.SaveAsync();
+        if (_suppressExternalSettingsSave) return;
+        Save();
     }
 
     private void LoadRelaySettings()
     {
+        if (_store is null) return;
         _suppressRelaySettingsSave = true;
         try
         {
-            var relay = _settings.Current.Peripheral.RelayModule;
-            IsRelayEnabled = relay.Enabled;
-            RelaySlaveId = relay.SlaveId == 0 ? (byte)1 : relay.SlaveId;
-            RelayStartRegister = relay.StartRegister;
-            RelayQuantity = relay.Quantity == 0 ? (ushort)1 : relay.Quantity;
-            RelayOffValue = relay.OffValue;
-            RelayOnValue = relay.OnValue;
-            RelayOffDelayMs = Math.Max(0, relay.OffDelayMs);
+            var cfg = _store.Load();
+            IsRelayEnabled = cfg.RelayEnabled;
+            RelaySlaveId = cfg.RelaySlaveId == 0 ? (byte)1 : cfg.RelaySlaveId;
+            RelayStartRegister = cfg.RelayStartRegister;
+            RelayQuantity = cfg.RelayQuantity == 0 ? (ushort)1 : cfg.RelayQuantity;
+            RelayOffValue = cfg.RelayOffValue;
+            RelayOnValue = cfg.RelayOnValue;
+            RelayOffDelayMs = Math.Max(0, cfg.RelayOffDelayMs);
         }
         finally
         {
@@ -537,31 +560,22 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     private void SaveRelaySettings()
     {
-        if (_suppressRelaySettingsSave)
-            return;
-
-        var relay = _settings.Current.Peripheral.RelayModule;
-        relay.Enabled = IsRelayEnabled;
-        relay.SlaveId = RelaySlaveId == 0 ? (byte)1 : RelaySlaveId;
-        relay.StartRegister = RelayStartRegister;
-        relay.Quantity = RelayQuantity == 0 ? (ushort)1 : RelayQuantity;
-        relay.OffValue = RelayOffValue;
-        relay.OnValue = RelayOnValue;
-        relay.OffDelayMs = Math.Max(0, RelayOffDelayMs);
-        _ = _settings.SaveAsync();
+        if (_suppressRelaySettingsSave) return;
+        Save();
     }
 
     private void LoadDynamometerSettings()
     {
+        if (_store is null) return;
         _suppressDynamometerSettingsSave = true;
         try
         {
-            var cfg = _settings.Current.Peripheral.Dynamometer;
-            DynamometerMaxStep = Math.Clamp(cfg.MaxStep, 1, 255);
-            DynamometerRangeMaxNm = cfg.RangeMaxNm > 0 ? cfg.RangeMaxNm : 50;
+            var cfg = _store.Load();
+            DynamometerMaxStep = Math.Clamp(cfg.DynamometerMaxStep, 1, 255);
+            DynamometerRangeMaxNm = cfg.DynamometerRangeMaxNm > 0 ? cfg.DynamometerRangeMaxNm : 50;
             CalibrationSettleDelayMs = Math.Max(CalibrationSettleDelayMinMs, cfg.CalibrationSettleDelayMs);
-            DynamometerTargetTorqueNm = Math.Max(0, cfg.TargetTorqueNm);
-            DynamometerRangeTablePath = cfg.RangeTablePath ?? string.Empty;
+            DynamometerTargetTorqueNm = Math.Max(0, cfg.DynamometerTargetTorqueNm);
+            DynamometerRangeTablePath = cfg.DynamometerRangeTablePath ?? string.Empty;
 
             _dynamometerTorqueTable = null;
             if (!string.IsNullOrWhiteSpace(DynamometerRangeTablePath) && File.Exists(DynamometerRangeTablePath))
@@ -583,6 +597,21 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             {
                 DynamometerRangeTableStatus = "未加载量程表";
             }
+
+            // 同时加载负载序列文件路径和步数
+            if (!string.IsNullOrWhiteSpace(cfg.LoadSequencePath) && File.Exists(cfg.LoadSequencePath))
+            {
+                try
+                {
+                    var steps = LoadSequenceParser.ParseCsv(cfg.LoadSequencePath);
+                    SetLoadSteps(steps, $"已加载 {steps.Count} 个负载步骤");
+                    LoadSequencePath = cfg.LoadSequencePath;
+                }
+                catch
+                {
+                    LoadSequenceStatus = "负载序列加载失败";
+                }
+            }
         }
         finally
         {
@@ -595,16 +624,8 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     private void SaveDynamometerSettings()
     {
-        if (_suppressDynamometerSettingsSave)
-            return;
-
-        var cfg = _settings.Current.Peripheral.Dynamometer;
-        cfg.MaxStep = Math.Clamp(DynamometerMaxStep, 1, 255);
-        cfg.RangeMaxNm = DynamometerRangeMaxNm > 0 ? DynamometerRangeMaxNm : 50;
-        cfg.CalibrationSettleDelayMs = Math.Max(CalibrationSettleDelayMinMs, CalibrationSettleDelayMs);
-        cfg.TargetTorqueNm = Math.Max(0, DynamometerTargetTorqueNm);
-        cfg.RangeTablePath = DynamometerRangeTablePath ?? string.Empty;
-        _ = _settings.SaveAsync();
+        if (_suppressDynamometerSettingsSave) return;
+        Save();
     }
 
     private void ApplyDynamometerRangeTable(DynamometerTorqueTable table, string path)

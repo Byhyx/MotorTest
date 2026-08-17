@@ -48,6 +48,7 @@ public partial class MainViewModel : ObservableObject
     public CanOpenDiagViewModel CanOpenDiag { get; }
     public MultiNodeLinkageViewModel MultiNodeLinkage { get; }
     public TestMonitorViewModel TestMonitor { get; }
+    public ModbusFrameMonitorViewModel ModbusFrameMonitor { get; }
 
     public ObservableCollection<NodeWorkspaceViewModel> Workspaces => _workspaceManager.Workspaces;
     public ObservableCollection<NodeSelectOption> NodeOptions { get; } = [];
@@ -65,7 +66,8 @@ public partial class MainViewModel : ObservableObject
         CanOpenDiagViewModel canOpenDiag,
         INodeWorkspaceManager workspaceManager,
         MultiNodeLinkageViewModel multiNodeLinkage,
-        TestMonitorViewModel testMonitor)
+        TestMonitorViewModel testMonitor,
+        ModbusFrameMonitorViewModel modbusFrameMonitor)
     {
         Connection = connection;
         RawFrameMonitor = rawFrameMonitor;
@@ -73,6 +75,7 @@ public partial class MainViewModel : ObservableObject
         _workspaceManager = workspaceManager;
         MultiNodeLinkage = multiNodeLinkage;
         TestMonitor = testMonitor;
+        ModbusFrameMonitor = modbusFrameMonitor;
 
         CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
         CanOpenDiag.NodeDiscovered += OnNodeDiscovered;

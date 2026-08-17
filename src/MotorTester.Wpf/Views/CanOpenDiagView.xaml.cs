@@ -16,6 +16,7 @@ public partial class CanOpenDiagView : UserControl
     private readonly DispatcherTimer _refreshTimer;
     private BatchSendWindow? _batchSendWindow;
     private DateTime _lastRawFrameAutoScrollAtUtc = DateTime.MinValue;
+    private DateTime _lastModbusFrameAutoScrollAtUtc = DateTime.MinValue;
 
     public CanOpenDiagView()
     {
@@ -24,17 +25,34 @@ public partial class CanOpenDiagView : UserControl
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         _refreshTimer.Tick += (_, _) =>
         {
-            if (DataContext is MainViewModel { RawFrameMonitor: var vm })
+            if (DataContext is MainViewModel mvm)
             {
-                vm.Flush();
+                mvm.RawFrameMonitor.Flush();
+                mvm.ModbusFrameMonitor.Flush();
 
-                if (!vm.AutoScroll || vm.Frames.Count == 0) return;
+                // CANopen auto-scroll
+                var canVm = mvm.RawFrameMonitor;
+                if (canVm.AutoScroll && canVm.Frames.Count > 0)
+                {
+                    var nowUtc = DateTime.UtcNow;
+                    if ((nowUtc - _lastRawFrameAutoScrollAtUtc).TotalMilliseconds >= 180)
+                    {
+                        RawFrameDataGrid.ScrollIntoView(canVm.Frames[^1]);
+                        _lastRawFrameAutoScrollAtUtc = nowUtc;
+                    }
+                }
 
-                var nowUtc = DateTime.UtcNow;
-                if ((nowUtc - _lastRawFrameAutoScrollAtUtc).TotalMilliseconds < 180) return;
-
-                RawFrameDataGrid.ScrollIntoView(vm.Frames[^1]);
-                _lastRawFrameAutoScrollAtUtc = nowUtc;
+                // Modbus auto-scroll
+                var modbusVm = mvm.ModbusFrameMonitor;
+                if (modbusVm.AutoScroll && modbusVm.Frames.Count > 0)
+                {
+                    var nowUtc2 = DateTime.UtcNow;
+                    if ((nowUtc2 - _lastModbusFrameAutoScrollAtUtc).TotalMilliseconds >= 180)
+                    {
+                        ModbusFrameDataGrid.ScrollIntoView(modbusVm.Frames[^1]);
+                        _lastModbusFrameAutoScrollAtUtc = nowUtc2;
+                    }
+                }
             }
         };
         _refreshTimer.Start();

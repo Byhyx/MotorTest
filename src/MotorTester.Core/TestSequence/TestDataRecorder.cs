@@ -34,6 +34,9 @@ public sealed class TestDataRecorder : IDisposable
         "UserPosition",
         "InternalEncoder",
         "SetTorque",
+        "SensorTorque",
+        "SensorSpeed",
+        "SensorPower",
     ];
 
     public static readonly IReadOnlyDictionary<string, string> FieldDisplayNames =
@@ -52,6 +55,9 @@ public sealed class TestDataRecorder : IDisposable
             ["UserPosition"] = "用户位置(cnt)",
             ["InternalEncoder"] = "内部编码器(cnt)",
             ["SetTorque"] = "设定扭矩(Nm)",
+            ["SensorTorque"] = "传感器扭矩(Nm)",
+            ["SensorSpeed"] = "传感器转速(rpm)",
+            ["SensorPower"] = "传感器功率(W)",
         };
 
     private string? _filePath;
@@ -65,10 +71,9 @@ public sealed class TestDataRecorder : IDisposable
     private int _persistedRowCount;
     private int _modbusColumnCount;
     private bool _includeLinkageTorqueColumns;
-    private bool _includeSensorColumns;
-    private bool _includeSensorTorqueColumn;
     private List<string> _recordFields = [];
     private double? _userSetTorque;
+    private TorqueSensorReading? _latestSensorTelemetry;
 
     public bool IsOpen => _filePath is not null;
 
@@ -77,8 +82,7 @@ public sealed class TestDataRecorder : IDisposable
         TestMode mode = TestMode.Velocity,
         IReadOnlyList<string>? recordFields = null,
         IReadOnlyList<ushort>? modbusRegisters = null,
-        bool includeLinkageTorqueColumns = false,
-        bool includeSensorColumns = false)
+        bool includeLinkageTorqueColumns = false)
     {
         Close();
 
@@ -91,11 +95,9 @@ public sealed class TestDataRecorder : IDisposable
 
         _modbusColumnCount = modbusRegisters?.Count ?? 0;
         _includeLinkageTorqueColumns = includeLinkageTorqueColumns;
-        _includeSensorColumns = includeSensorColumns;
-        _includeSensorTorqueColumn = _includeSensorColumns && !_includeLinkageTorqueColumns;
 
         _headerColumns = BuildHeaderColumns(_recordFields, modbusRegisters,
-            includeLinkageTorqueColumns, includeSensorColumns);
+            includeLinkageTorqueColumns);
 
         var dir = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrWhiteSpace(dir))
@@ -193,11 +195,10 @@ public sealed class TestDataRecorder : IDisposable
             _elapsedTimeS.ToString("F1", CultureInfo.InvariantCulture),
             loop.ToString(CultureInfo.InvariantCulture),
             phase,
-            loadStep.ToString(CultureInfo.InvariantCulture),
-            SanitizeText(loadDesc),
             SanitizeText(recordMode),
-            SanitizeText(recordTag),
         };
+
+        _latestSensorTelemetry = sensorTelemetry;
 
         rowColumns.AddRange(_recordFields.Select(f =>
             enabledFields is null || enabledFields.Contains(f)
@@ -221,27 +222,7 @@ public sealed class TestDataRecorder : IDisposable
 
         if (_includeLinkageTorqueColumns)
         {
-            var sensorTorque = sensorTorqueValue ?? sensorTelemetry?.Torque;
             rowColumns.Add(FormatOptionalDouble(sequenceTorqueSetting));
-            rowColumns.Add(FormatOptionalDouble(sensorTorque));
-        }
-
-        if (_includeSensorColumns)
-        {
-            if (sensorTelemetry is null)
-            {
-                if (_includeSensorTorqueColumn)
-                    rowColumns.Add(string.Empty);
-                rowColumns.Add(string.Empty);
-                rowColumns.Add(string.Empty);
-            }
-            else
-            {
-                if (_includeSensorTorqueColumn)
-                    rowColumns.Add(sensorTelemetry.Value.Torque.ToString("F3", CultureInfo.InvariantCulture));
-                rowColumns.Add(sensorTelemetry.Value.Speed.ToString("F3", CultureInfo.InvariantCulture));
-                rowColumns.Add(sensorTelemetry.Value.Power.ToString("F3", CultureInfo.InvariantCulture));
-            }
         }
 
         rowColumns.Add(SanitizeText(remark));
@@ -277,15 +258,12 @@ public sealed class TestDataRecorder : IDisposable
     public static List<string> BuildHeaderColumns(
         IReadOnlyList<string> recordFields,
         IReadOnlyList<ushort>? modbusRegisters = null,
-        bool includeLinkageTorqueColumns = false,
-        bool includeSensorColumns = false)
+        bool includeLinkageTorqueColumns = false)
     {
-        var includeSensorTorqueColumn = includeSensorColumns && !includeLinkageTorqueColumns;
-
         var header = new List<string>
         {
             "序号", "系统时间", "已运行时间", "循环", "阶段",
-            "负载步骤", "负载描述", "记录方式", "记录标签"
+            "记录方式"
         };
 
         header.AddRange(recordFields.Select(f =>
@@ -298,15 +276,6 @@ public sealed class TestDataRecorder : IDisposable
         if (includeLinkageTorqueColumns)
         {
             header.Add("测试序列设置扭矩值");
-            header.Add("扭矩传感器扭矩值");
-        }
-
-        if (includeSensorColumns)
-        {
-            if (includeSensorTorqueColumn)
-                header.Add("SensorTorque");
-            header.Add("扭矩传感器速度值");
-            header.Add("扭矩传感器功率值");
         }
 
         header.Add("备注");
@@ -492,6 +461,9 @@ public sealed class TestDataRecorder : IDisposable
         "UserPosition" => data.UserPosition.ToString(CultureInfo.InvariantCulture),
         "InternalEncoder" => data.InternalEncoder.ToString(CultureInfo.InvariantCulture),
         "SetTorque" => _userSetTorque?.ToString("F3", CultureInfo.InvariantCulture) ?? string.Empty,
+        "SensorTorque" => _latestSensorTelemetry?.Torque.ToString("F3", CultureInfo.InvariantCulture) ?? string.Empty,
+        "SensorSpeed" => _latestSensorTelemetry?.Speed.ToString("F3", CultureInfo.InvariantCulture) ?? string.Empty,
+        "SensorPower" => _latestSensorTelemetry?.Power.ToString("F3", CultureInfo.InvariantCulture) ?? string.Empty,
         _ => string.Empty
     };
 

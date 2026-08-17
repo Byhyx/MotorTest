@@ -16,6 +16,7 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
     private const string StatusPaused = "已暂停";
     private const string StatusReading = "读取中";
     private const string StatusFailed = "读取失败";
+    private const string StatusCached = "缓存数据";
     private static readonly object GlobalPauseLock = new();
     private static int _globalPauseRefCount;
     private static event Action? GlobalPauseChanged;
@@ -183,16 +184,20 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
                     _telemetryCache.Update(SlaveId, reading, DateTime.UtcNow);
                     _dispatcher.Invoke(() =>
                     {
-                        Torque = reading.Torque;
-                        Speed = reading.Speed;
-                        Power = reading.Power;
-                        HasValue = true;
-                        StatusText = StatusReading;
+                        if (_telemetryCache.TryGetLatest(SlaveId, out var cached, out _))
+                        {
+                            Torque = cached.Torque;
+                            Speed = cached.Speed;
+                            Power = cached.Power;
+                            HasValue = true;
+                            StatusText = StatusReading;
+                        }
                     });
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    // 读取超时，跳过本次
+                    // 读取超时，尝试从缓存读取最后一次有效数据
+                    _dispatcher.Invoke(() => TryShowCached());
                 }
                 catch (OperationCanceledException)
                 {
@@ -200,17 +205,29 @@ public partial class TorqueSensorRealtimeMonitor : ObservableObject, IDisposable
                 }
                 catch (Exception)
                 {
-                    _dispatcher.Invoke(() =>
-                    {
-                        HasValue = false;
-                        StatusText = StatusFailed;
-                    });
+                    _dispatcher.Invoke(() => TryShowCached());
                 }
             }
         }
         catch (OperationCanceledException)
         {
             // Ignore cancellation by design.
+        }
+    }
+
+    private void TryShowCached()
+    {
+        if (_telemetryCache.TryGetLatest(SlaveId, out var cached, out _))
+        {
+            Torque = cached.Torque;
+            Speed = cached.Speed;
+            Power = cached.Power;
+            HasValue = true;
+            StatusText = StatusCached;
+        }
+        else
+        {
+            StatusText = StatusFailed;
         }
     }
 

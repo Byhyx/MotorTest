@@ -8,6 +8,7 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
     public string Header => $"节点 0x{NodeId:X2}";
 
     [ObservableProperty] private bool _isOnline = true;
+    [ObservableProperty] private int _selectedTabIndex;
 
     public MotorControlViewModel MotorControl { get; }
     public ParameterViewModel Parameter { get; }

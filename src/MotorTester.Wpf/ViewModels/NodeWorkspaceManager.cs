@@ -249,7 +249,8 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
         var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
 
-        var modbusVm = new ModbusViewModel(_modbus, _torqueSensorReader, _settings, _dispatcher, torqueSensorMonitor);
+        var modbusVm = new ModbusViewModel(_modbus, _torqueSensorReader, _dispatcher, torqueSensorMonitor);
+        modbusVm.SetNodeId(nodeId, _settings.Current.Peripheral);
         var testSequence = new TestSequenceViewModel(
             _factory,
             _settings,

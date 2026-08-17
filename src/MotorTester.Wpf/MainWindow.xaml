@@ -121,7 +121,7 @@
                                             </ContentControl.Style>
                                             <ContentControl.ContentTemplate>
                                                 <DataTemplate>
-                                                    <TabControl>
+                                                    <TabControl SelectedIndex="{Binding SelectedTabIndex}">
                                                         <TabItem Header="电机控制">
                                                             <views:MotorControlView DataContext="{Binding MotorControl}"/>
                                                         </TabItem>
@@ -136,9 +136,6 @@
                                                         </TabItem>
                                                         <TabItem Header="参数管理">
                                                             <views:ParameterView DataContext="{Binding Parameter}"/>
-                                                        </TabItem>
-                                                        <TabItem Header="外设设置">
-                                                            <views:ModbusView DataContext="{Binding Modbus}"/>
                                                         </TabItem>
                                                     </TabControl>
                                                 </DataTemplate>
@@ -175,7 +172,7 @@
             </StatusBar.ItemsPanel>
             <StatusBarItem DockPanel.Dock="Right" Padding="12,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="软件版本 v1.0.8" Foreground="#ADB5C4" Margin="0,0,16,0"/>
+                    <TextBlock Text="软件版本 v1.0.11" Foreground="#ADB5C4" Margin="0,0,16,0"/>
                     <TextBlock Text="{Binding SelectedWorkspace.MotorControl.FirmwareVersion, Mode=OneWay}"
                                Foreground="#ADB5C4"/>
                 </StackPanel>

@@ -43,12 +43,15 @@
                         Style="{StaticResource BtnSecondary}"
                         Width="80" Margin="0,0,6,0"
                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
+                    <TextBlock Text="搜索" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="16,0,4,0"/>
+                    <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
+                             Width="160" ToolTip="按名称搜索参数"/>
             </StackPanel>
         </Border>
 
         <DataGrid Grid.Row="1"
                   x:Name="ParamGrid"
-                  ItemsSource="{Binding Items}"
+                  ItemsSource="{Binding FilteredItems}"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   CanUserDeleteRows="False"

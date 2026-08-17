@@ -21,6 +21,8 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
     public ModbusTrafficStats TrafficStats => new(_modbusRxCount, _modbusTxCount);
     public event Action<ModbusConnectionStatus>? StatusChanged;
     public event Action<ModbusTrafficStats>? TrafficStatsChanged;
+    public event Action<ModbusRawFrame>? FrameSent;
+    public event Action<ModbusRawFrame>? FrameReceived;
 
     public ModbusRtuClient(ProtocolTimings timings)
     {
@@ -180,6 +182,7 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
             _port!.DiscardInBuffer();
             _port.Write(data, 0, data.Length);
             OnTxFrameSent();
+            FrameSent?.Invoke(new ModbusRawFrame(data[0], data));
         }
     }
 
@@ -246,6 +249,7 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
         _port!.DiscardInBuffer();
         _port.Write(request, 0, request.Length);
         OnTxFrameSent();
+        FrameSent?.Invoke(new ModbusRawFrame(request[0], request));
 
         var buffer = new byte[expectedLen];
         int received = 0;
@@ -264,6 +268,7 @@ public sealed class ModbusRtuClient : IModbusClient, IDisposable
 
         ValidateCrc(buffer, expectedLen);
         OnRxFrameReceived();
+        FrameReceived?.Invoke(new ModbusRawFrame(buffer[0], buffer));
         return buffer;
     }
 

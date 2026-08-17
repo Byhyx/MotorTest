@@ -6,6 +6,8 @@ public enum ModbusPriority { Normal = 0, High = 1 }
 
 public readonly record struct ModbusTrafficStats(long RxCount, long TxCount);
 
+public readonly record struct ModbusRawFrame(byte SlaveId, byte[] Data);
+
 public interface IModbusClient
 {
     ModbusConnectionStatus Status { get; }
@@ -13,6 +15,8 @@ public interface IModbusClient
     ModbusTrafficStats TrafficStats { get; }
     event Action<ModbusConnectionStatus>? StatusChanged;
     event Action<ModbusTrafficStats>? TrafficStatsChanged;
+    event Action<ModbusRawFrame>? FrameSent;
+    event Action<ModbusRawFrame>? FrameReceived;
 
     void Connect(ModbusConfig config);
     void Disconnect();

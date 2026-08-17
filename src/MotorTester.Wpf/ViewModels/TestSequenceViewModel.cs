@@ -669,8 +669,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             .ToList();
 
         return string.Join(",", TestDataRecorder.BuildHeaderColumns(fields, null,
-            _modbusVm.IsModbusEnabled,
-            _modbusVm.IsModbusEnabled && _modbusVm.IsTorqueSensorEnabled));
+            _modbusVm.IsModbusEnabled && _modbusVm.IsDynamometerEnabled && _modbusVm.LoadSteps.Count > 0));
     }
 
     private static bool IsInfiniteDuration(double phaseTotalS)

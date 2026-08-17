@@ -300,8 +300,7 @@ public class TestDataRecorderTests
                 path,
                 TestMode.Velocity,
                 ["ActualVelocity"],
-                includeLinkageTorqueColumns: true,
-                includeSensorColumns: true);
+                includeLinkageTorqueColumns: true);
 
             recorder.Record(
                 loop: 1,

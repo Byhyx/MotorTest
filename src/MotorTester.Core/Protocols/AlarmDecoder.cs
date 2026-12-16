@@ -36,7 +36,9 @@ public static class AlarmDecoder
     {
         if (code == 0) return "无";
         var index = ExtractAlarmIndex(code);
-        return index.ToString();
+        return _map.ContainsKey(index)
+            ? index.ToString(CultureInfo.InvariantCulture)
+            : $"0x{index:X}";
     }
 
     public static string GetDescription(uint code)

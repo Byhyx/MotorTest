@@ -154,7 +154,8 @@ public partial class CanOpenDiagView : UserControl
         }
 
         var canBus = ((App)App.Current).Services.GetRequiredService<MotorTester.Core.Abstractions.ICanBus>();
-        var vm = new BatchSendViewModel(canBus);
+        var trafficGate = ((App)App.Current).Services.GetRequiredService<MotorTester.Core.Abstractions.ICanTrafficGate>();
+        var vm = new BatchSendViewModel(canBus, trafficGate);
         _batchSendWindow = new BatchSendWindow(vm) { Owner = System.Windows.Window.GetWindow(this) };
         _batchSendWindow.Closed += (_, _) => _batchSendWindow = null;
         _batchSendWindow.Show();

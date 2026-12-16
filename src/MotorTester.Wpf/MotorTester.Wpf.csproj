@@ -39,6 +39,9 @@
     <Content Include="AlarmCode.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="parameters.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="pdo_mappable_objects.csv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="MotorParams\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

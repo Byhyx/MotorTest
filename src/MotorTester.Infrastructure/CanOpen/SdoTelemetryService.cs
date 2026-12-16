@@ -16,6 +16,7 @@ public sealed class SdoTelemetryService : ISdoTelemetryService, ISdoSnapshotStor
 
     private readonly ISdoClient _sdo;
     private readonly ILogger<SdoTelemetryService> _logger;
+    private readonly ICanTrafficGate? _trafficGate;
     private readonly int _fastIntervalMs;
     private readonly int _slowIntervalMs;
     private readonly int _staleAfterMs;
@@ -30,10 +31,12 @@ public sealed class SdoTelemetryService : ISdoTelemetryService, ISdoSnapshotStor
     public SdoTelemetryService(
         ISdoClient sdo,
         ISettingsService settings,
-        ILogger<SdoTelemetryService> logger)
+        ILogger<SdoTelemetryService> logger,
+        ICanTrafficGate? trafficGate = null)
     {
         _sdo = sdo;
         _logger = logger;
+        _trafficGate = trafficGate;
 
         var cfg = settings.Current.SdoTelemetry;
         _fastIntervalMs = Math.Clamp(cfg.FastIntervalMs, 20, 5000);
@@ -116,6 +119,9 @@ public sealed class SdoTelemetryService : ISdoTelemetryService, ISdoSnapshotStor
     {
         for (int i = 0; i < addresses.Count; i++)
         {
+            while (_trafficGate?.IsPaused == true)
+                await Task.Delay(50, ct).ConfigureAwait(false);
+
             var address = addresses[i];
             var result = await _sdo.ReadAsync(nodeId, address, options, ct).ConfigureAwait(false);
             if (!result.Success || result.Data is null || result.Data.Length == 0)

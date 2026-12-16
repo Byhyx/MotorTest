@@ -20,6 +20,7 @@ public sealed class SdoClient : ISdoClient
     private readonly int _sameNodeGapMs;
     private readonly int _writeBurstBeforeRead;
     private readonly ILogger<SdoClient>? _logger;
+    private readonly ICanTrafficGate? _trafficGate;
 
     private readonly SemaphoreSlim _globalConcurrency;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
@@ -31,7 +32,7 @@ public sealed class SdoClient : ISdoClient
     private const byte CmdInitiateUpload = 0x40;
 
     public SdoClient(ICanBus bus, ICanOpenRouter router, int timeoutMs = 5000)
-        : this(bus, router, logger: null, timeoutMs, maxConcurrentTransactions: 2, interFrameGapMs: 1, sameNodeGapMs: 10, writeBurstBeforeRead: 5, true)
+        : this(bus, router, logger: null, timeoutMs, maxConcurrentTransactions: 2, interFrameGapMs: 1, sameNodeGapMs: 10, writeBurstBeforeRead: 5, true, trafficGate: null)
     {
     }
 
@@ -43,8 +44,9 @@ public sealed class SdoClient : ISdoClient
         int maxConcurrentTransactions = 2,
         int interFrameGapMs = 1,
         int sameNodeGapMs = 10,
-        int writeBurstBeforeRead = 5)
-        : this(bus, router, (ILogger<SdoClient>?)logger, timeoutMs, maxConcurrentTransactions, interFrameGapMs, sameNodeGapMs, writeBurstBeforeRead, true)
+        int writeBurstBeforeRead = 5,
+        ICanTrafficGate? trafficGate = null)
+        : this(bus, router, (ILogger<SdoClient>?)logger, timeoutMs, maxConcurrentTransactions, interFrameGapMs, sameNodeGapMs, writeBurstBeforeRead, true, trafficGate)
     {
     }
 
@@ -57,7 +59,8 @@ public sealed class SdoClient : ISdoClient
         int interFrameGapMs,
         int sameNodeGapMs,
         int writeBurstBeforeRead,
-        bool _)
+        bool _,
+        ICanTrafficGate? trafficGate)
     {
         _bus = bus;
         _router = router;
@@ -66,6 +69,7 @@ public sealed class SdoClient : ISdoClient
         _sameNodeGapMs = Math.Clamp(sameNodeGapMs, 0, 1000);
         _writeBurstBeforeRead = Math.Clamp(writeBurstBeforeRead, 1, 1000);
         _logger = logger;
+        _trafficGate = trafficGate;
         _globalConcurrency = new SemaphoreSlim(Math.Clamp(maxConcurrentTransactions, 1, 32), Math.Clamp(maxConcurrentTransactions, 1, 32));
     }
 
@@ -73,7 +77,7 @@ public sealed class SdoClient : ISdoClient
         => ReadAsync(nodeId, address, SdoRequestOptions.Default, ct);
 
     public Task<SdoResult> ReadAsync(byte nodeId, OdAddress address, SdoRequestOptions options, CancellationToken ct = default)
-        => EnqueueAsync(nodeId, options, isWrite: false, token => ExecuteReadAsync(nodeId, address, token), ct);
+        => EnqueueAsync(nodeId, options, isWrite: false, token => ExecuteReadAsync(nodeId, address, options, token), ct);
 
     public Task<SdoResult> WriteAsync(byte nodeId, OdAddress address, byte[] data, CancellationToken ct = default)
         => WriteAsync(nodeId, address, data, SdoRequestOptions.Default, ct);
@@ -83,7 +87,7 @@ public sealed class SdoClient : ISdoClient
         if (data.Length > 4)
             throw new ArgumentException("Expedited SDO supports up to 4 bytes.", nameof(data));
 
-        return EnqueueAsync(nodeId, options, isWrite: true, token => ExecuteWriteAsync(nodeId, address, data, token), ct);
+        return EnqueueAsync(nodeId, options, isWrite: true, token => ExecuteWriteAsync(nodeId, address, data, options, token), ct);
     }
 
     private Task<SdoResult> EnqueueAsync(
@@ -151,6 +155,12 @@ public sealed class SdoClient : ISdoClient
 
             request.DisposeCancellationRegistration();
 
+            if (_trafficGate?.IsPaused == true && !IsFirmwarePriority(request.Options))
+            {
+                request.TrySetResult(SdoResult.Fail(SdoAbortCode.ResourceNotAvailable));
+                continue;
+            }
+
             if (request.Options.MaxQueueDelayMs > 0 &&
                 (DateTime.UtcNow - request.EnqueueUtc).TotalMilliseconds > request.Options.MaxQueueDelayMs)
             {
@@ -166,6 +176,10 @@ public sealed class SdoClient : ISdoClient
             catch (OperationCanceledException) when (request.CancellationToken.IsCancellationRequested)
             {
                 request.TrySetCanceled(request.CancellationToken);
+            }
+            catch (TrafficPausedException)
+            {
+                request.TrySetResult(SdoResult.Fail(SdoAbortCode.ResourceNotAvailable));
             }
             catch (Exception ex)
             {
@@ -236,7 +250,7 @@ public sealed class SdoClient : ISdoClient
         return left.Sequence < right.Sequence;
     }
 
-    private async Task<SdoResult> ExecuteReadAsync(byte nodeId, OdAddress address, CancellationToken ct)
+    private async Task<SdoResult> ExecuteReadAsync(byte nodeId, OdAddress address, SdoRequestOptions options, CancellationToken ct)
     {
         await _globalConcurrency.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -245,7 +259,7 @@ public sealed class SdoClient : ISdoClient
             uint responseCobId = 0x580u + nodeId;
 
             using var sub = _router.Subscribe(responseCobId, frame => HandleReadResponse(frame, tcs));
-            await SendWithPacingAsync(nodeId, BuildReadRequest(nodeId, address), ct).ConfigureAwait(false);
+            await SendWithPacingAsync(nodeId, BuildReadRequest(nodeId, address), options, ct).ConfigureAwait(false);
             return await WaitResponseAsync(nodeId, address, tcs, ct).ConfigureAwait(false);
         }
         finally
@@ -254,7 +268,7 @@ public sealed class SdoClient : ISdoClient
         }
     }
 
-    private async Task<SdoResult> ExecuteWriteAsync(byte nodeId, OdAddress address, byte[] data, CancellationToken ct)
+    private async Task<SdoResult> ExecuteWriteAsync(byte nodeId, OdAddress address, byte[] data, SdoRequestOptions options, CancellationToken ct)
     {
         await _globalConcurrency.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -263,7 +277,7 @@ public sealed class SdoClient : ISdoClient
             uint responseCobId = 0x580u + nodeId;
 
             using var sub = _router.Subscribe(responseCobId, frame => HandleWriteResponse(frame, tcs));
-            await SendWithPacingAsync(nodeId, BuildWriteRequest(nodeId, address, data), ct).ConfigureAwait(false);
+            await SendWithPacingAsync(nodeId, BuildWriteRequest(nodeId, address, data), options, ct).ConfigureAwait(false);
             return await WaitResponseAsync(nodeId, address, tcs, ct).ConfigureAwait(false);
         }
         finally
@@ -294,7 +308,7 @@ public sealed class SdoClient : ISdoClient
         }
     }
 
-    private async Task SendWithPacingAsync(byte nodeId, CanFrame frame, CancellationToken ct)
+    private async Task SendWithPacingAsync(byte nodeId, CanFrame frame, SdoRequestOptions options, CancellationToken ct)
     {
         await _sendGate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -319,6 +333,9 @@ public sealed class SdoClient : ISdoClient
                     await Task.Delay(delay, ct).ConfigureAwait(false);
             }
 
+            if (_trafficGate?.IsPaused == true && !IsFirmwarePriority(options))
+                throw new TrafficPausedException();
+
             _bus.Send(frame);
 
             if (_interFrameGapMs > 0)
@@ -330,6 +347,14 @@ public sealed class SdoClient : ISdoClient
         {
             _sendGate.Release();
         }
+    }
+
+    private static bool IsFirmwarePriority(SdoRequestOptions options)
+        => options.Owner is not null
+           && options.Owner.StartsWith("Firmware.", StringComparison.Ordinal);
+
+    private sealed class TrafficPausedException : Exception
+    {
     }
 
     private static CanFrame BuildReadRequest(byte nodeId, OdAddress addr)

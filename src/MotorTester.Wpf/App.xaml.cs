@@ -42,6 +42,7 @@ public partial class App : Application
             return settings.Current.ProtocolTimings;
         });
         sc.AddSingleton<ICanBus, ZlgCanBus>();
+        sc.AddSingleton<ICanTrafficGate, CanTrafficGate>();
         sc.AddSingleton<IModbusClient, ModbusRtuClient>();
         sc.AddSingleton<ITorqueSensorReader, TorqueSensorReader>();
         sc.AddSingleton<ITorqueTelemetryCache, TorqueTelemetryCache>();
@@ -58,7 +59,8 @@ public partial class App : Application
                 protocol.SdoMaxConcurrentTransactions,
                 protocol.SdoInterFrameGapMs,
                 protocol.SdoSameNodeGapMs,
-                protocol.SdoWriteBurstBeforeRead);
+                protocol.SdoWriteBurstBeforeRead,
+                sp.GetRequiredService<ICanTrafficGate>());
         });
         sc.AddSingleton<SdoTelemetryService>();
         sc.AddSingleton<ISdoTelemetryService>(sp => sp.GetRequiredService<SdoTelemetryService>());
@@ -79,6 +81,7 @@ public partial class App : Application
         sc.AddSingleton<IMultiNodeCoordinator, MultiNodeCoordinator>();
 
         sc.AddSingleton<FirmwareUpdateService>();
+        sc.AddSingleton<MotorParamImportService>();
 
         sc.AddSingleton<ParameterService>();
         sc.AddSingleton<MileageRepository>(_ =>
@@ -86,6 +89,7 @@ public partial class App : Application
 
         sc.AddSingleton<ConnectionViewModel>();
         sc.AddSingleton<CommunicationSettingsViewModel>();
+        sc.AddSingleton<SoftwareParamsViewModel>();
         sc.AddSingleton<RawFrameMonitorViewModel>();
         sc.AddSingleton<CanOpenDiagViewModel>();
         sc.AddSingleton<INodeWorkspaceManager, NodeWorkspaceManager>();

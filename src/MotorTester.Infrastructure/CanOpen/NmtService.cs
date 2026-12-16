@@ -13,16 +13,18 @@ public sealed class NmtService : INmtService, IDisposable
     private readonly Dictionary<byte, long> _lastHeartbeatTicks = [];
     private readonly Lock _lock = new();
     private readonly int _heartbeatTimeoutMs;
+    private readonly ICanTrafficGate? _trafficGate;
     private IDisposable? _subscription;
     private CancellationTokenSource? _cts;
 
     public event Action<byte, NmtState>? NodeStateChanged;
 
-    public NmtService(ICanBus bus, ICanOpenRouter router, int heartbeatTimeoutMs = 3000)
+    public NmtService(ICanBus bus, ICanOpenRouter router, int heartbeatTimeoutMs = 3000, ICanTrafficGate? trafficGate = null)
     {
         _bus = bus;
         _router = router;
         _heartbeatTimeoutMs = heartbeatTimeoutMs;
+        _trafficGate = trafficGate;
         // 订阅心跳帧 0x700~0x77F
         _subscription = _router.Subscribe(
             f => f.Id >= 0x700 && f.Id <= 0x77F && f.DataLength >= 1,
@@ -34,6 +36,9 @@ public sealed class NmtService : INmtService, IDisposable
 
     public void SendCommand(NmtCommand command, byte nodeId = 0)
     {
+        if (_trafficGate?.IsPaused == true)
+            return;
+
         _bus.Send(new CanFrame(0x000, [(byte)command, nodeId]));
     }
 

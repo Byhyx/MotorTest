@@ -58,6 +58,7 @@ public partial class BatchSendViewModel : ObservableObject, IDisposable
     private const uint MaxStandardFrameId = 0x7FF;
     private const int MaxCanDlc = 8;
     private readonly ICanBus _canBus;
+    private readonly ICanTrafficGate? _trafficGate;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
 
     private CancellationTokenSource? _sendCts;
@@ -80,9 +81,10 @@ public partial class BatchSendViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<BatchSendItem> ListItems { get; } = [];
 
-    public BatchSendViewModel(ICanBus canBus)
+    public BatchSendViewModel(ICanBus canBus, ICanTrafficGate? trafficGate = null)
     {
         _canBus = canBus;
+        _trafficGate = trafficGate;
         UpdateDlc();
     }
 
@@ -420,6 +422,8 @@ public partial class BatchSendViewModel : ObservableObject, IDisposable
             for (int frameIndex = 0; frameIndex < item.FramesPerSend; frameIndex++)
             {
                 token.ThrowIfCancellationRequested();
+                if (_trafficGate?.IsPaused == true)
+                    throw new OperationCanceledException("固件升级中，已屏蔽 CAN 数据发送", token);
                 _canBus.Send(new CanFrame(currentFrameId, currentData.ToArray()));
                 sentFrames++;
 

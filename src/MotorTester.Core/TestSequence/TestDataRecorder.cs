@@ -26,7 +26,6 @@ public sealed class TestDataRecorder : IDisposable
     public static readonly IReadOnlyList<string> AllFields =
     [
         "ActualVelocity",
-        "AbsolutePosition",
         "ActualTorque",
         "ActualCurrent",
         "BusVoltage",
@@ -47,7 +46,6 @@ public sealed class TestDataRecorder : IDisposable
         new Dictionary<string, string>
         {
             ["ActualVelocity"] = "实际速度(rpm)",
-            ["AbsolutePosition"] = "绝对位置(cnt)",
             ["ActualTorque"] = "实际转矩",
             ["ActualCurrent"] = "实际电流(×0.1A)",
             ["BusVoltage"] = "母线电压(V)",
@@ -646,7 +644,6 @@ public sealed class TestDataRecorder : IDisposable
     private string FormatFieldValue(string field, MotorRealtimeData data) => field switch
     {
         "ActualVelocity" => data.ActualVelocity.ToString(CultureInfo.InvariantCulture),
-        "AbsolutePosition" => data.AbsolutePosition.ToString(CultureInfo.InvariantCulture),
         "ActualTorque" => data.ActualTorque.ToString(CultureInfo.InvariantCulture),
         "ActualCurrent" => data.ActualCurrent.ToString(CultureInfo.InvariantCulture),
         "BusVoltage" => data.BusVoltage.ToString(CultureInfo.InvariantCulture),

@@ -1,0 +1,30 @@
+<SendList m_dwCycles="1">
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="010600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="01060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="020600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="02060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="030600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="03060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="040600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="04060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="050600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="05060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="060600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="06060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="070600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="07060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="080600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="08060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="090600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="09060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="0A0600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="0A060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="0B0600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="0B060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="0C0600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="0C060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="0D0600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="0D060000000000000000000008231110046C6F6164000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="设置电机号为1" obj="0E0600000000000000000000082F01200001000000000000" />
+    <tagSendUint iInterval="30" iTimes="1" len="1" bIncreaseID="0" bIncreaseData="0" szname="恢复参数" obj="0E060000000000000000000008231110046C6F6164000000" />
+</SendList>

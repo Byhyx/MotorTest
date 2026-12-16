@@ -1,0 +1,46 @@
+<UserControl x:Class="MotorTester.Wpf.Views.SoftwareParamsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource BgPage}">
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="{StaticResource BgCard}"
+                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                CornerRadius="3">
+            <DataGrid ItemsSource="{Binding Parameters}"
+                      AutoGenerateColumns="False" CanUserAddRows="False"
+                      CanUserDeleteRows="False" SelectionMode="Single"
+                      Background="Transparent" BorderThickness="0">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="参数名" Binding="{Binding DisplayName}"
+                                        IsReadOnly="True" Width="220"/>
+                    <DataGridTextColumn Header="参数值" Binding="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
+                                        Width="*"/>
+                    <DataGridTextColumn Header="备注" Binding="{Binding Description}"
+                                        IsReadOnly="True" Width="350"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <Border Grid.Row="1" Background="{StaticResource BgCard}"
+                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                CornerRadius="3" Padding="10,6" Margin="0,8,0,0">
+            <Grid>
+                <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center"
+                           Foreground="{StaticResource TextSecondary}"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="导入配置" Command="{Binding ImportConfigCommand}"
+                            Style="{StaticResource BtnSecondary}" Padding="12,5" Margin="0,0,6,0"/>
+                    <Button Content="导出配置" Command="{Binding ExportConfigCommand}"
+                            Style="{StaticResource BtnGhost}" Padding="12,5" Margin="0,0,6,0"/>
+                    <Button Content="保存" Command="{Binding SaveCommand}"
+                            Style="{StaticResource BtnSuccess}" Width="80"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

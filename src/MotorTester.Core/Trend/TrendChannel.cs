@@ -1,10 +1,9 @@
 namespace MotorTester.Core.Trend;
 
-/// <summary>趋势图可选通道（9条）</summary>
+/// <summary>趋势图可选通道（8条）</summary>
 public enum TrendChannel
 {
     Speed,          // 速度 rpm
-    AbsPosition,    // 绝对位置 counts
     Torque,         // 转矩 raw
     Current,        // 电流 ×0.1A
     Voltage,        // 母线电压 raw
@@ -22,7 +21,6 @@ public static class TrendChannelMeta
         new Dictionary<TrendChannel, ChannelInfo>
         {
             [TrendChannel.Speed]        = new("速度",       "rpm",    false, true),
-            [TrendChannel.AbsPosition]  = new("绝对位置",   "counts", false, true),
             [TrendChannel.Torque]       = new("转矩",       "raw",    false, true),
             [TrendChannel.Current]      = new("电流",       "A",      false, false),
             [TrendChannel.Voltage]      = new("母线电压",   "raw",    false, false),

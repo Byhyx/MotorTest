@@ -1,9 +1,15 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Reflection;
+using System.Text;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using MotorTester.Core.Settings;
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -20,20 +26,34 @@ public partial class SoftwareParamItem : ObservableObject
 
 public partial class SoftwareParamsViewModel : ObservableObject
 {
+    private static readonly ISerializer YamlSerializer = new SerializerBuilder()
+        .WithNamingConvention(PascalCaseNamingConvention.Instance)
+        .Build();
+
+    private static readonly IDeserializer YamlDeserializer = new DeserializerBuilder()
+        .WithNamingConvention(PascalCaseNamingConvention.Instance)
+        .IgnoreUnmatchedProperties()
+        .Build();
+
     private readonly ISettingsService _settings;
+    private readonly INodeWorkspaceManager _workspaceManager;
 
     public ObservableCollection<SoftwareParamItem> Parameters { get; } = [];
 
     [ObservableProperty] private string _statusText = "";
 
-    public SoftwareParamsViewModel(ISettingsService settings)
+    public SoftwareParamsViewModel(
+        ISettingsService settings,
+        INodeWorkspaceManager workspaceManager)
     {
         _settings = settings;
+        _workspaceManager = workspaceManager;
         PopulateFromAppSettings(settings.Current);
     }
 
     private void PopulateFromAppSettings(AppSettings appSettings)
     {
+        Parameters.Clear();
         var items = new List<SoftwareParamItem>();
         FlattenObject(appSettings, "", items);
         foreach (var item in items.OrderBy(i => i.DisplayName))
@@ -132,6 +152,77 @@ public partial class SoftwareParamsViewModel : ObservableObject
         {
             StatusText = $"保存失败: {ex.Message}";
         }
+    }
+
+    [RelayCommand]
+    private async Task ImportConfigAsync()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = "YAML 配置文件|*.yaml;*.yml|所有文件|*.*",
+            Title = "导入配置"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            var yaml = await File.ReadAllTextAsync(dialog.FileName, Encoding.UTF8);
+            var imported = YamlDeserializer.Deserialize<AppSettings>(yaml) ?? new AppSettings();
+            ApplyImportedSettings(imported);
+            PopulateFromAppSettings(_settings.Current);
+            foreach (var workspace in _workspaceManager.Workspaces)
+                workspace.Modbus.ReloadFromSettings();
+            await _settings.SaveAsync();
+            StatusText = "配置已导入并保存";
+            MessageBox.Show("配置已导入并保存。部分页面可能需要重新打开后显示最新值。", "导入成功", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"导入配置失败: {ex.Message}";
+            MessageBox.Show($"导入配置失败: {ex.Message}", "导入失败", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportConfigAsync()
+    {
+        var dialog = new SaveFileDialog
+        {
+            Filter = "YAML 配置文件|*.yaml|所有文件|*.*",
+            Title = "导出配置",
+            FileName = "motor_config.yaml"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            var yaml = YamlSerializer.Serialize(_settings.Current);
+            await File.WriteAllTextAsync(dialog.FileName, yaml, Encoding.UTF8);
+            StatusText = "配置已导出";
+            MessageBox.Show("配置已导出。", "导出成功", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"导出配置失败: {ex.Message}";
+            MessageBox.Show($"导出配置失败: {ex.Message}", "导出失败", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ApplyImportedSettings(AppSettings imported)
+    {
+        var current = _settings.Current;
+        current.Connection = imported.Connection ?? new();
+        current.Protocol = imported.Protocol ?? new();
+        current.Mileage = imported.Mileage ?? new();
+        current.Peripheral = imported.Peripheral ?? new();
+        current.Ui = imported.Ui ?? new();
+        current.MotorControl = imported.MotorControl ?? new();
+        current.MultiNodeLinkage = imported.MultiNodeLinkage ?? new();
+        current.ProtocolTimings = imported.ProtocolTimings ?? new();
     }
 
     private static object? ConvertValue(string value, Type targetType)

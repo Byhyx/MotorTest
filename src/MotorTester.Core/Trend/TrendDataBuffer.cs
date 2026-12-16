@@ -100,7 +100,6 @@ public sealed class TrendDataBuffer
         lock (_lock)
         {
             _data[TrendChannel.Speed].Add(new TrendPoint(time, d.ActualVelocity));
-            _data[TrendChannel.AbsPosition].Add(new TrendPoint(time, d.AbsolutePosition));
             _data[TrendChannel.Torque].Add(new TrendPoint(time, d.ActualTorque));
             _data[TrendChannel.Current].Add(new TrendPoint(time, d.ActualCurrent / 10.0));
             _data[TrendChannel.Voltage].Add(new TrendPoint(time, d.BusVoltage));

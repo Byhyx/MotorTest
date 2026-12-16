@@ -30,6 +30,7 @@ public partial class ConnectionViewModel : ObservableObject
     private readonly ICanBus _canBus;
     private readonly IModbusClient _modbus;
     private readonly CommunicationConnectService _connectService;
+    private readonly CanBaudRateDetectionService _baudRateDetectionService;
     private readonly IUiDispatcher _dispatcher;
     private readonly ILogger<ConnectionViewModel> _logger;
     private readonly Queue<string> _manualOperationLines = new();
@@ -74,12 +75,14 @@ public partial class ConnectionViewModel : ObservableObject
         ICanBus canBus,
         IModbusClient modbus,
         CommunicationConnectService connectService,
+        CanBaudRateDetectionService baudRateDetectionService,
         IUiDispatcher dispatcher,
         ILogger<ConnectionViewModel> logger)
     {
         _canBus = canBus;
         _modbus = modbus;
         _connectService = connectService;
+        _baudRateDetectionService = baudRateDetectionService;
         _dispatcher = dispatcher;
         _logger = logger;
 
@@ -168,7 +171,8 @@ public partial class ConnectionViewModel : ObservableObject
     [RelayCommand]
     private void OpenCommunicationSettings()
     {
-        var window = new Views.CommunicationSettingsWindow
+        var baudDetect = new CanBaudRateDetectViewModel(this, _connectService, _baudRateDetectionService);
+        var window = new Views.CommunicationSettingsWindow(baudDetect)
         {
             Owner = System.Windows.Application.Current.MainWindow,
             DataContext = this

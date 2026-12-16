@@ -5,7 +5,7 @@ namespace MotorTester.Core.Trend;
 
 /// <summary>
 /// 一次采集记录（仅会话内存，冻结后只读）。
-/// 固定捕获全部 9 个 TrendChannel 通道，由 TrendRecordCapture.Complete 生成。
+/// 固定捕获全部 8 个 TrendChannel 通道，由 TrendRecordCapture.Complete 生成。
 /// </summary>
 public sealed class TrendRecord
 {
@@ -71,7 +71,7 @@ public sealed class TrendRecord
 
 /// <summary>
 /// 采集记录捕获器（线程安全，lock 保护）。
-/// 采集期间逐帧追加全部 9 个 TrendChannel 通道数据，每通道容量上限 200,000 点；
+/// 采集期间逐帧追加全部 8 个 TrendChannel 通道数据，每通道容量上限 200,000 点；
 /// 达到上限后停止追加并置 Truncated=true，CapacityReached 事件只触发一次。
 /// 调用 Complete 冻结为 TrendRecord，之后 Append 直接忽略。
 /// </summary>
@@ -135,7 +135,7 @@ public sealed class TrendRecordCapture
         get { lock (_lock) return _completed; }
     }
 
-    /// <summary>追加一帧采样（全部 9 通道），与显示缓冲共用同一采样时间</summary>
+    /// <summary>追加一帧采样（全部 8 通道），与显示缓冲共用同一采样时间</summary>
     public void Append(DateTime time, MotorRealtimeData data)
     {
         bool fireCapacity = false;
@@ -158,7 +158,6 @@ public sealed class TrendRecordCapture
             else
             {
                 _channelData[(int)TrendChannel.Speed].Add(new TrendPoint(time, data.ActualVelocity));
-                _channelData[(int)TrendChannel.AbsPosition].Add(new TrendPoint(time, data.AbsolutePosition));
                 _channelData[(int)TrendChannel.Torque].Add(new TrendPoint(time, data.ActualTorque));
                 _channelData[(int)TrendChannel.Current].Add(new TrendPoint(time, data.ActualCurrent / 10.0));
                 _channelData[(int)TrendChannel.Voltage].Add(new TrendPoint(time, data.BusVoltage));

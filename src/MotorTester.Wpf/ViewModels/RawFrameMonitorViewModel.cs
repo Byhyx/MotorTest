@@ -16,6 +16,7 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
 
     private readonly ICanBus _canBus;
     private readonly ISettingsService _settings;
+    private readonly ICanTrafficGate? _trafficGate;
     private readonly Queue<FrameItem> _pendingFrames = new();
     private readonly object _pendingLock = new();
     private readonly object _csvLock = new();
@@ -52,10 +53,11 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
     public event Action? FrameTrendRequested;
     public event Action? BatchSendRequested;
 
-    public RawFrameMonitorViewModel(ICanBus canBus, ISettingsService settings)
+    public RawFrameMonitorViewModel(ICanBus canBus, ISettingsService settings, ICanTrafficGate? trafficGate = null)
     {
         _canBus = canBus;
         _settings = settings;
+        _trafficGate = trafficGate;
         _canBus.FrameReceived += OnFrameReceived;
         _canBus.FrameSent += OnFrameSent;
     }
@@ -151,6 +153,9 @@ public partial class RawFrameMonitorViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SendFrame()
     {
+        if (_trafficGate?.IsPaused == true)
+            return;
+
         try
         {
             uint id = Convert.ToUInt32(SendId.Trim(), 16);

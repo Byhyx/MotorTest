@@ -2,24 +2,74 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:converters="clr-namespace:MotorTester.Wpf.Converters"
-        Title="固件升级" Height="450" Width="600" WindowStartupLocation="CenterOwner"
+        Title="固件升级" Height="700" Width="780" WindowStartupLocation="CenterOwner"
         Background="{StaticResource BgPage}">
     <Window.Resources>
         <converters:BoolToVisibilityConverter x:Key="BoolToVisConverter"/>
+        <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
     </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <DataGrid Grid.Row="0" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}"
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock Text="CAN 波特率:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <ComboBox ItemsSource="{Binding BaudOptions}" DisplayMemberPath="Display"
+                      SelectedItem="{Binding SelectedBaudOption}" Width="90" Padding="6,3" Margin="0,0,8,0"
+                      IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"/>
+            <Button Content="切换波特率" Command="{Binding SwitchBaudRateCommand}"
+                    Style="{StaticResource BtnSecondary}" Padding="12,5" Margin="0,0,8,0"/>
+            <Button Content="扫描站号" Command="{Binding ScanNodesCommand}"
+                    Style="{StaticResource BtnSecondary}" Padding="12,5" Margin="0,0,8,0"/>
+            <Button Content="退出 Bootloader" Command="{Binding RecoverBootloaderCommand}"
+                    Style="{StaticResource BtnDanger}" Padding="12,5" Margin="0,0,16,0"
+                    ToolTip="升级失败后电机检测不到时，发送 NMT 复位和结束烧写命令让设备退出 Bootloader"/>
+            <TextBlock Text="{Binding ConnectionStatus}" VerticalAlignment="Center" Foreground="#666666"
+                       TextTrimming="CharacterEllipsis" MaxWidth="330"/>
+        </StackPanel>
+
+        <DockPanel Grid.Row="1" Margin="0,0,0,8">
+            <CheckBox Content="全选" IsChecked="{Binding IsAllSelected}" VerticalAlignment="Center"
+                      IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"/>
+            <TextBlock Text="{Binding SelectionSummary}" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="#666666"/>
+        </DockPanel>
+
+        <DataGrid Grid.Row="2" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}"
                   AutoGenerateColumns="False" SelectionMode="Single" IsReadOnly="True" Margin="0,0,0,12">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="节点ID" Binding="{Binding NodeId}" Width="80"/>
-                <DataGridTextColumn Header="版本" Binding="{Binding Version}" Width="*"/>
-                <DataGridTemplateColumn Header="进度" Width="120">
+                <DataGridTemplateColumn Header="选择" Width="52">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      IsEnabled="{Binding DataContext.IsOperationBusy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolConverter}}"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="节点ID" Binding="{Binding NodeId}" Width="64"/>
+                <DataGridTextColumn Header="版本" Binding="{Binding Version}" Width="90"/>
+                <DataGridTemplateColumn Header="参数文件" Width="*">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <DockPanel LastChildFill="True">
+                                <Button DockPanel.Dock="Right" Content="浏览" Padding="8,2" Margin="6,0,0,0"
+                                        IsEnabled="{Binding DataContext.IsOperationBusy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolConverter}}"
+                                        Command="{Binding DataContext.BrowseParamFileCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                        CommandParameter="{Binding}"/>
+                                <TextBlock Text="{Binding ParamFileName}" ToolTip="{Binding ParamFilePath}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="进度" Width="130">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <Grid>
@@ -29,10 +79,85 @@
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
+                <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="150"/>
             </DataGrid.Columns>
         </DataGrid>
 
-        <Grid Grid.Row="1" Margin="0,0,0,12">
+        <GroupBox Grid.Row="3" Header="F503 电机方向与参数配置" Margin="0,0,0,10" Padding="10,8"
+                  Visibility="{Binding IsF503Selected, Converter={StaticResource BoolToVisConverter}}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                    <TextBlock Text="电机方向:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <RadioButton Content="正向(HJM60)" GroupName="F503Direction"
+                                 IsChecked="{Binding IsForwardDirection, Mode=TwoWay}"
+                                 IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"
+                                 VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <RadioButton Content="反向(HJM52)" GroupName="F503Direction"
+                                 IsChecked="{Binding IsReverseDirection, Mode=TwoWay}"
+                                 IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"
+                                 VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <Button Content="下发方向设置" Command="{Binding SendDirectionClearCommand}"
+                            Style="{StaticResource BtnSecondary}" Padding="12,5" Margin="0,0,24,0"/>
+                    <TextBlock Text="减速比配置:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox ItemsSource="{Binding ReductionRatios}" SelectedItem="{Binding SelectedReductionRatio}"
+                              MinWidth="140" Padding="6,3"
+                              IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"/>
+                </WrapPanel>
+
+                <WrapPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,0">
+                    <TextBlock Text="Bootloader 通信:" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold"/>
+                    <CheckBox Content="站号跟随应用" IsChecked="{Binding UseApplicationNodeForBootloader}"
+                              VerticalAlignment="Center" Margin="0,0,10,0"
+                              IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"/>
+                    <TextBlock Text="站号:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox ItemsSource="{Binding ManualNodeIds}" SelectedItem="{Binding BootloaderNodeId}"
+                              MinWidth="60" Padding="6,3" Margin="0,0,16,0"
+                              IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"/>
+                    <TextBlock Text="波特率:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox ItemsSource="{Binding BootloaderBaudOptions}" SelectedItem="{Binding SelectedBootloaderBaud}"
+                              MinWidth="100" Padding="6,3" Margin="0,0,10,0"
+                              IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"/>
+                    <CheckBox Content="多轴广播同时升级" IsChecked="{Binding UseBroadcastUpgrade}"
+                              VerticalAlignment="Center" Margin="0,0,10,0"
+                              IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"
+                              ToolTip="多个轴共用同一 Bootloader 站号时，各轴同步擦写，总耗时接近单轴"/>
+                    <TextBlock Text="（默认 2 号 / 500K）" VerticalAlignment="Center"
+                               Foreground="#888888" Margin="0,0,0,0"/>
+                </WrapPanel>
+
+                <WrapPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="手动站号:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox ItemsSource="{Binding ManualNodeIds}" SelectedItem="{Binding ManualNodeId}"
+                              MinWidth="70" Padding="6,3" Margin="0,0,8,0"
+                              IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"/>
+                    <Button Content="加载站号参数" Command="{Binding LoadManualStationCommand}"
+                            Style="{StaticResource BtnSecondary}" Padding="12,5" Margin="0,0,8,0"/>
+                    <Button Content="选择参数文件..." Command="{Binding BrowseParamFileCommand}"
+                            Style="{StaticResource BtnSecondary}" Padding="12,5" Margin="0,0,20,0"/>
+                    <Button Content="多轴批量导入并保存" Command="{Binding ImportParametersCommand}"
+                            Style="{StaticResource BtnSuccess}" Padding="12,5" FontWeight="SemiBold"/>
+                </WrapPanel>
+            </Grid>
+        </GroupBox>
+
+        <Grid Grid.Row="4" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="升级类型:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <ComboBox Grid.Column="1" ItemsSource="{Binding UpgradeTypes}" SelectedItem="{Binding SelectedUpgradeType}"
+                      HorizontalAlignment="Left" Width="200" Padding="6,3"
+                      IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"/>
+        </Grid>
+
+        <Grid Grid.Row="5" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
@@ -41,14 +166,29 @@
             <TextBlock Grid.Column="0" Text="固件文件:" VerticalAlignment="Center" Margin="0,0,8,0"/>
             <TextBox Grid.Column="1" Text="{Binding FilePath}" IsReadOnly="True" Padding="6,5" Margin="0,0,8,0"/>
             <Button Grid.Column="2" Content="选择文件" Command="{Binding SelectFileCommand}"
-                    Style="{StaticResource BtnSecondary}" Width="80"/>
+                    Style="{StaticResource BtnSecondary}" Width="80"
+                    IsEnabled="{Binding IsOperationBusy, Converter={StaticResource InverseBoolConverter}}"/>
         </Grid>
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
-            <Button Content="读取版本" Command="{Binding ReadVersionCommand}"
-                    Style="{StaticResource BtnSecondary}" Width="100" Margin="0,0,12,0"/>
-            <Button Content="开始升级" Command="{Binding UpdateCommand}"
-                    Style="{StaticResource BtnSecondary}" Width="100"/>
-        </StackPanel>
+        <Grid Grid.Row="6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{Binding VersionStatusText}"
+                       VerticalAlignment="Center" HorizontalAlignment="Left"
+                       Foreground="{StaticResource TextSecondary}"
+                       FontFamily="{StaticResource FontMono}" FontSize="12"
+                       TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button Content="读取版本" Command="{Binding ReadVersionCommand}"
+                        Style="{StaticResource BtnSecondary}" Width="100" Margin="0,0,12,0"/>
+                <Button Content="开始升级" Command="{Binding UpdateCommand}"
+                        Style="{StaticResource BtnPrimary}" Width="100" Margin="0,0,12,0"/>
+                <Button Content="停止" Command="{Binding StopUpgradeCommand}"
+                        Style="{StaticResource BtnDanger}" Width="100"/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

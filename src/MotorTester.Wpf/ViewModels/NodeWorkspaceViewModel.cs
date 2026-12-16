@@ -44,7 +44,8 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
     {
         await Task.WhenAll(
             TestSequence.StopAsync(),
-            MotorControl.StopAllCyclesAsync()
+            MotorControl.StopAllCyclesAsync(),
+            StallTest.StopAsync()
         );
     }
 

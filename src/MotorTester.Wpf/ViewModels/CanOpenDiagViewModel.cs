@@ -80,6 +80,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     private readonly INodeWorkspaceManager _workspaceManager;
     private readonly ICanBus _canBus;
     private readonly ISettingsService _settings;
+    private readonly ICanTrafficGate? _trafficGate;
 
     // --- 看门狗 ---
     private Timer? _watchdogTimer;
@@ -147,7 +148,8 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         INodeWorkspaceManager workspaceManager,
         ICanBus canBus,
-        ISettingsService settings)
+        ISettingsService settings,
+        ICanTrafficGate? trafficGate = null)
     {
         _nmt         = nmt;
         _sdo         = sdo;
@@ -155,6 +157,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         _workspaceManager = workspaceManager;
         _canBus = canBus;
         _settings = settings;
+        _trafficGate = trafficGate;
 
         var cfg = settings.Current.Protocol;
         WatchdogMasterIdText = cfg.WatchdogMasterId.ToString("X");
@@ -206,8 +209,16 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         if (nodeId == 0)
             return;
 
-        _canBus.Send(new CanFrame(nodeId, new byte[] { 0x10, 0x10 }));
+        SendCanFrame(new CanFrame(nodeId, new byte[] { 0x10, 0x10 }));
         AppendWatchdogLog($"[激活] 节点 0x{nodeId:X2}");
+    }
+
+    private void SendCanFrame(CanFrame frame)
+    {
+        if (_trafficGate?.IsPaused == true)
+            return;
+
+        _canBus.Send(frame);
     }
 
     [RelayCommand]
@@ -291,7 +302,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         _watchdogTimer?.Dispose();
         _watchdogTimer = new Timer(_ =>
         {
-            _canBus.Send(new CanFrame((ushort)(0x700 + _watchdogMasterId), new byte[] { 0x05 }));
+            SendCanFrame(new CanFrame((ushort)(0x700 + _watchdogMasterId), new byte[] { 0x05 }));
         }, null, 0, _watchdogIntervalMs);
 
         IsWatchdogRunning = true;
@@ -397,7 +408,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     {
         if (SelectedNode is null) return;
         byte nodeId = SelectedNode.NodeId;
-        _canBus.Send(new CanFrame(nodeId, new byte[] { 0x30, 0x00, 0x32, 0x01, 0x00, 0x00, 0x00, 0x00 }));
+        SendCanFrame(new CanFrame(nodeId, new byte[] { 0x30, 0x00, 0x32, 0x01, 0x00, 0x00, 0x00, 0x00 }));
         await Task.Delay(100);
     }
 
@@ -420,7 +431,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         byte value = SelectedActivationType.Value;
         byte nodeId = SelectedNode.NodeId;
         _pendingWriteNodeId = nodeId;
-        _canBus.Send(new CanFrame(nodeId, new byte[] { 0x30, 0x00, 0x30, 0x01, value, 0x00, 0x00, 0x00 }));
+        SendCanFrame(new CanFrame(nodeId, new byte[] { 0x30, 0x00, 0x30, 0x01, value, 0x00, 0x00, 0x00 }));
         await Task.CompletedTask;
     }
 
@@ -429,7 +440,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     {
         if (SelectedNode is null) return;
         byte nodeId = SelectedNode.NodeId;
-        _canBus.Send(new CanFrame((ushort)(0x600 + nodeId), new byte[] { 0x2F, 0x08, 0x20, 0x00, 0x01, 0x00, 0x00, 0x00 }));
+        SendCanFrame(new CanFrame((ushort)(0x600 + nodeId), new byte[] { 0x2F, 0x08, 0x20, 0x00, 0x01, 0x00, 0x00, 0x00 }));
         AppendWatchdogLog($"[软复位] 节点 0x{nodeId:X2}");
         await Task.CompletedTask;
     }

@@ -11,6 +11,67 @@
         <converters:DropCountToColorConverter x:Key="DropCountToColorConverter"/>
         <converters:NodeOnlineToHeaderConverter x:Key="NodeOnlineToHeaderConverter"/>
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+
+        <!-- 内置矢量图标（24x24 坐标系） -->
+        <Geometry x:Key="IconDashboard">M3,13H11V3H3V13M3,21H11V15H3V21M13,21H21V11H13V21M13,3V9H21V3H13Z</Geometry>
+        <Geometry x:Key="IconWorkspace">M3,3V11H11V3H3M13,3V11H21V3H13M3,13V21H11V13H3M13,13V21H21V13H13Z</Geometry>
+        <Geometry x:Key="IconLink">M10.59,13.41C11,13.8 11,14.44 10.59,14.83C10.2,15.22 9.56,15.22 9.17,14.83C7.22,12.88 7.22,9.71 9.17,7.76L12.71,4.22C14.66,2.27 17.83,2.27 19.78,4.22C21.73,6.17 21.73,9.34 19.78,11.29L18.29,12.78C18.3,11.96 18.17,11.14 17.89,10.36L18.36,9.88C19.54,8.71 19.54,6.81 18.36,5.64C17.19,4.46 15.29,4.46 14.12,5.64L10.59,9.17C9.41,10.34 9.41,12.24 10.59,13.41M13.41,9.17C13.8,8.78 14.44,8.78 14.83,9.17C16.78,11.12 16.78,14.29 14.83,16.24L11.29,19.78C9.34,21.73 6.17,21.73 4.22,19.78C2.27,17.83 2.27,14.66 4.22,12.71L5.71,11.22C5.7,12.04 5.83,12.86 6.11,13.65L5.64,14.12C4.46,15.29 4.46,17.19 5.64,18.36C6.81,19.54 8.71,19.54 9.88,18.36L13.41,14.83C14.59,13.66 14.59,11.76 13.41,10.59C13,10.2 13,9.56 13.41,9.17Z</Geometry>
+        <Geometry x:Key="IconMonitor">M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H10V21H14V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3M21,17H3V5H21V17Z</Geometry>
+        <Geometry x:Key="IconTune">M3,17V19H9V17H3M3,5V7H13V5H3M13,21V19H21V17H13V15H11V21H13M7,9V11H3V13H7V15H9V9H7M21,13V11H11V13H21M15,9H17V7H21V5H17V3H15V9Z</Geometry>
+        <Geometry x:Key="IconComm">M12,3C6.5,3 2,6.5 2,11H4A8,8 0 0,1 12,5A8,8 0 0,1 20,11H22C22,6.5 17.5,3 12,3M12,7A3,3 0 0,0 9,10H15A3,3 0 0,0 12,7M4,13V21H20V13H4M6,15H10V19H6V15M12,15H18V19H12V15Z</Geometry>
+        <Geometry x:Key="IconUpload">M9,16V10H5L12,3L19,10H15V16H9M5,20V18H19V20H5Z</Geometry>
+        <Geometry x:Key="IconSearch">M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z</Geometry>
+        <Geometry x:Key="IconBook">M21,5C19.89,4.65 18.67,4.5 17.5,4.5C15.55,4.5 13.45,4.9 12,6C10.55,4.9 8.45,4.5 6.5,4.5C4.55,4.5 2.45,4.9 1,6V20.65C1,20.9 1.25,21.15 1.5,21.15C1.6,21.15 1.65,21.1 1.75,21.1C3.1,20.45 5.05,20 6.5,20C8.25,20 10.4,20.5 12,21.5C13.6,20.5 15.75,20 17.5,20C19.05,20 20.9,20.4 22.25,21.1C22.35,21.1 22.4,21.15 22.5,21.15C22.75,21.15 23,20.9 23,20.65V6C22.25,5.55 21.75,5.2 21,5M21,18.5C19.9,18.15 18.7,18 17.5,18C15.8,18 14.1,18.35 12,19.5V7.5C14.1,6.35 15.8,6 17.5,6C18.7,6 19.9,6.15 21,6.5V18.5Z</Geometry>
+
+        <Style x:Key="NavIcon" TargetType="Path">
+            <Setter Property="Width" Value="17"/>
+            <Setter Property="Height" Value="17"/>
+            <Setter Property="Stretch" Value="Uniform"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+        </Style>
+
+        <Style x:Key="NavBtn" TargetType="Button">
+            <Setter Property="FontFamily" Value="{StaticResource FontUI}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="7,5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="3"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource BgHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource BgSelected}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="NavSeparator" TargetType="Border">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="Background" Value="{StaticResource BorderLight}"/>
+            <Setter Property="Margin" Value="4,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -20,14 +81,14 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 顶部栏 -->
+        <!-- 顶部图标+文字导航栏 -->
         <Border Grid.Row="0" Background="{StaticResource BgTopBar}"
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="0,0,0,1"
-                Padding="8,2">
+                Padding="8,4">
             <DockPanel>
                 <!-- 右侧：节点切换 -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
-                            VerticalAlignment="Center" Margin="0,0,4,0">
+                            VerticalAlignment="Center" Margin="8,0,4,0">
                     <TextBlock Text="节点" Foreground="{StaticResource TextSecondary}"
                                FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>
                     <ComboBox Width="130" VerticalAlignment="Center"
@@ -41,34 +102,163 @@
                     </ComboBox>
                 </StackPanel>
 
-                <!-- 左侧：菜单 -->
-                <Menu Background="Transparent" BorderThickness="0" Padding="0" Margin="0"
-                      VerticalAlignment="Center">
-                    <MenuItem Header="连接">
-                        <MenuItem Header="通信设置" Command="{Binding Connection.OpenCommunicationSettingsCommand}"/>
-                        <MenuItem Header="波特率侦测" Click="DetectCanBaudRate_Click"/>
-                    </MenuItem>
-                    <MenuItem Header="配置">
-                        <MenuItem Header="导入配置" Command="{Binding Connection.ImportConfigCommand}"/>
-                        <MenuItem Header="导出配置" Command="{Binding Connection.ExportConfigCommand}"/>
-                        <Separator/>
-                        <MenuItem Header="软件参数" Click="OpenSoftwareParams_Click"/>
-                    </MenuItem>
-                    <MenuItem Header="视图">
-                        <MenuItem Header="控制区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeControl}"/>
-                        <MenuItem Header="工作区" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeWorkspace}"/>
-                        <MenuItem Header="节点联动" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.MultiNodeLinkage}"/>
-                        <Separator/>
-                        <MenuItem Header="测试监控" Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.TestMonitor}"/>
-                    </MenuItem>
-                    <MenuItem Header="工具">
-                        <MenuItem Header="固件升级" Command="{Binding Connection.OpenFirmwareUpdateCommand}"/>
-                        <MenuItem Header="{Binding CheckStationButtonText}" Command="{Binding ToggleCheckStationCommand}"/>
-                    </MenuItem>
-                    <MenuItem Header="帮助">
-                        <MenuItem Header="使用说明" Click="OpenUserManual_Click"/>
-                    </MenuItem>
-                </Menu>
+                <!-- 左侧：分组导航按钮 -->
+                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Disabled"
+                              Focusable="False">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- 通信 -->
+                        <Button Command="{Binding Connection.OpenCommunicationSettingsCommand}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NavBtn}"/>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="{StaticResource IconComm}"/>
+                                <TextBlock Text="通信设置" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Border Style="{StaticResource NavSeparator}"/>
+
+                        <!-- 工具：检查站号 -->
+                        <Button Command="{Binding ToggleCheckStationCommand}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NavBtn}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCheckStationEnabled}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource AccentBlue}"/>
+                                            <Setter Property="Background" Value="{StaticResource AccentBlueLight}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="{StaticResource IconSearch}"/>
+                                <TextBlock Text="{Binding CheckStationButtonText}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Border Style="{StaticResource NavSeparator}"/>
+
+                        <!-- 视图 -->
+                        <Button Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeControl}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NavBtn}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.NodeControl}">
+                                            <Setter Property="Foreground" Value="{StaticResource AccentBlue}"/>
+                                            <Setter Property="Background" Value="{StaticResource AccentBlueLight}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="{StaticResource IconDashboard}"/>
+                                <TextBlock Text="控制区" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.NodeWorkspace}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NavBtn}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.NodeWorkspace}">
+                                            <Setter Property="Foreground" Value="{StaticResource AccentBlue}"/>
+                                            <Setter Property="Background" Value="{StaticResource AccentBlueLight}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="{StaticResource IconWorkspace}"/>
+                                <TextBlock Text="工作区" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.TestMonitor}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NavBtn}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.TestMonitor}">
+                                            <Setter Property="Foreground" Value="{StaticResource AccentBlue}"/>
+                                            <Setter Property="Background" Value="{StaticResource AccentBlueLight}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="{StaticResource IconMonitor}"/>
+                                <TextBlock Text="测试监控" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.MultiNodeLinkage}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NavBtn}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.MultiNodeLinkage}">
+                                            <Setter Property="Foreground" Value="{StaticResource AccentBlue}"/>
+                                            <Setter Property="Background" Value="{StaticResource AccentBlueLight}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="{StaticResource IconLink}"/>
+                                <TextBlock Text="节点联动" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Border Style="{StaticResource NavSeparator}"/>
+
+                        <!-- 配置 -->
+                        <Button Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static local:ViewType.SoftwareParams}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NavBtn}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.SoftwareParams}">
+                                            <Setter Property="Foreground" Value="{StaticResource AccentBlue}"/>
+                                            <Setter Property="Background" Value="{StaticResource AccentBlueLight}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="{StaticResource IconTune}"/>
+                                <TextBlock Text="软件参数" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Border Style="{StaticResource NavSeparator}"/>
+
+                        <!-- 工具：固件升级 -->
+                        <Button Command="{Binding Connection.OpenFirmwareUpdateCommand}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NavBtn}"/>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="{StaticResource IconUpload}"/>
+                                <TextBlock Text="固件升级" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Border Style="{StaticResource NavSeparator}"/>
+
+                        <!-- 帮助 -->
+                        <Button Click="OpenUserManual_Click">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NavBtn}"/>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="{StaticResource IconBook}"/>
+                                <TextBlock Text="使用说明" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
             </DockPanel>
         </Border>
 
@@ -148,7 +338,7 @@
                         <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.MultiNodeLinkage}">
                             <Setter Property="Content">
                                 <Setter.Value>
-                                    <views:MultiNodeLinkageView DataContext="{Binding DataContext.MultiNodeLinkage, RelativeSource={RelativeSource AncestorType=ContentControl}}"/>
+                                    <views:MultiNodeLinkageView/>
                                 </Setter.Value>
                             </Setter>
                         </DataTrigger>
@@ -156,6 +346,13 @@
                             <Setter Property="Content">
                                 <Setter.Value>
                                     <views:TestMonitorView/>
+                                </Setter.Value>
+                            </Setter>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding CurrentView}" Value="{x:Static local:ViewType.SoftwareParams}">
+                            <Setter Property="Content">
+                                <Setter.Value>
+                                    <views:SoftwareParamsView/>
                                 </Setter.Value>
                             </Setter>
                         </DataTrigger>
@@ -172,7 +369,7 @@
             </StatusBar.ItemsPanel>
             <StatusBarItem DockPanel.Dock="Right" Padding="12,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="软件版本 v1.0.12" Foreground="#ADB5C4" Margin="0,0,16,0"/>
+                    <TextBlock Text="软件版本 v1.0.14" Foreground="#ADB5C4" Margin="0,0,16,0"/>
                     <TextBlock Text="{Binding SelectedWorkspace.MotorControl.FirmwareVersion, Mode=OneWay}"
                                Foreground="#ADB5C4"/>
                 </StackPanel>

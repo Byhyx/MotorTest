@@ -11,6 +11,7 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
     private readonly ILogger<ZlgCanBus> _logger;
     private const uint DeviceType = 4; // USBCAN2
     private const int RxBatchSize = 2000;
+    private const int TxBatchSize = 48;
     private const int RxChannelCapacity = 8000;
 
     // Timing0/Timing1 per baud rate (ZLG standard values)
@@ -263,15 +264,20 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         }
     }
 
-    // 鈹€鈹€ 鍙戦€佺嚎绋嬶紙Normal锛夆攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── 发送线程（Normal，批量合并发送以降低 USB 事务开销）────────────────────────
     private async Task SendLoopAsync(CancellationToken ct)
     {
+        var batch = new CanFrame[TxBatchSize];
         try
         {
             while (await _txChannel.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
             {
-                while (_txChannel.Reader.TryRead(out var frame))
-                    SendFrame(frame);
+                int count = 0;
+                while (count < TxBatchSize && _txChannel.Reader.TryRead(out var frame))
+                    batch[count++] = frame;
+
+                if (count > 0)
+                    SendFramesBatch(batch, count, ct);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -279,38 +285,72 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
         }
     }
 
-    private unsafe void SendFrame(CanFrame frame)
+    private unsafe void SendFramesBatch(CanFrame[] frames, int count, CancellationToken ct)
     {
-        var obj = new VCI_CAN_OBJ
+        var objs = stackalloc VCI_CAN_OBJ[count];
+        for (int idx = 0; idx < count; idx++)
         {
-            ID          = frame.Id,
-            DataLen     = (byte)Math.Min(frame.DataLength, 8),
-            ExternFlag  = (byte)(frame.IsExtended ? 1 : 0),
-            RemoteFlag  = (byte)(frame.IsRemote   ? 1 : 0),
-            SendType    = 0,
-            TimeFlag    = 0
-        };
-
-        for (int i = 0; i < obj.DataLen; i++)
-            obj.Data[i] = frame.GetByte(i);
-
-        uint result = ZlgNative.VCI_Transmit(DeviceType, _devIndex, _channel, &obj, 1);
-        if (result == 1)
-        {
-            Interlocked.Increment(ref _txCount);
-            FireStatusChanged(CanBusStatus.Connected);
-            try { FrameSent?.Invoke(frame); }
-            catch (Exception ex)
+            var frame = frames[idx];
+            var obj = new VCI_CAN_OBJ
             {
-                _logger.LogError(ex, "鍙戦€丆AN甯у洖璋冨紓甯?FrameId=0x{FrameId:X}", frame.Id);
-            }
+                ID          = frame.Id,
+                DataLen     = (byte)Math.Min(frame.DataLength, 8),
+                ExternFlag  = (byte)(frame.IsExtended ? 1 : 0),
+                RemoteFlag  = (byte)(frame.IsRemote   ? 1 : 0),
+                SendType    = 0,
+                TimeFlag    = 0
+            };
+            for (int i = 0; i < obj.DataLen; i++)
+                obj.Data[i] = frame.GetByte(i);
+            objs[idx] = obj;
         }
-        else
+
+        int offset = 0;
+        int zeroRetries = 0;
+        while (offset < count && !ct.IsCancellationRequested)
         {
+            uint remaining = (uint)(count - offset);
+            uint sent = ZlgNative.VCI_Transmit(DeviceType, _devIndex, _channel, objs + offset, remaining);
+            if (sent > remaining)
+                sent = remaining;
+
+            if (sent > 0)
+            {
+                zeroRetries = 0;
+                Interlocked.Add(ref _txCount, sent);
+                FireStatusChanged(CanBusStatus.Connected);
+                var frameSent = FrameSent;
+                if (frameSent != null)
+                {
+                    for (int i = 0; i < (int)sent; i++)
+                    {
+                        var f = frames[offset + i];
+                        try { frameSent.Invoke(f); }
+                        catch (Exception ex)
+                        {
+                            _logger.LogError(ex, "发送CAN帧回调异常 FrameId=0x{FrameId:X}", f.Id);
+                        }
+                    }
+                }
+                offset += (int)sent;
+                continue;
+            }
+
+            // 发送缓冲满时短暂等待重试，避免整批丢帧
+            if (++zeroRetries <= 3)
+            {
+                Thread.Sleep(1);
+                continue;
+            }
+
+            // 连续失败：记录当前帧错误并跳过，继续尝试剩余帧
+            var failedFrame = frames[offset];
             Interlocked.Increment(ref _txErrorCount);
-            _logger.LogError("鍙戦€丆AN甯уけ璐?FrameId=0x{FrameId:X} Data={Data}",
-                frame.Id, BitConverter.ToString(frame.ToArray()));
+            _logger.LogError("发送CAN帧失败 FrameId=0x{FrameId:X} Data={Data}",
+                failedFrame.Id, BitConverter.ToString(failedFrame.ToArray()));
             FireStatusChanged(CanBusStatus.Error);
+            offset++;
+            zeroRetries = 0;
         }
     }
 

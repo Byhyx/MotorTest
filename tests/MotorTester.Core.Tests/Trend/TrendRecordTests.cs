@@ -10,7 +10,6 @@ public sealed class TrendRecordTests
     private static MotorRealtimeData MakeData(int seed) => new()
     {
         ActualVelocity = (short)(seed * 10),
-        AbsolutePosition = seed * 1000,
         ActualTorque = (short)(seed * 5),
         ActualCurrent = (short)(seed * 3),
         BusVoltage = (ushort)(48 + seed),
@@ -33,7 +32,7 @@ public sealed class TrendRecordTests
             snapshot ?? new Dictionary<string, string>());
 
     [Fact]
-    public void Append_RecordsAllNineChannels_WithExpectedValuesAndTimes()
+    public void Append_RecordsAllEightChannels_WithExpectedValuesAndTimes()
     {
         var capture = new TrendRecordCapture();
         capture.Append(T0, MakeData(1));
@@ -43,7 +42,6 @@ public sealed class TrendRecordTests
 
         Assert.Equal(2, record.SampleCount);
         Assert.Equal(new double[] { 10, 20 }, record.GetChannel(TrendChannel.Speed).Select(p => p.Value));
-        Assert.Equal(new double[] { 1000, 2000 }, record.GetChannel(TrendChannel.AbsPosition).Select(p => p.Value));
         Assert.Equal(new double[] { 5, 10 }, record.GetChannel(TrendChannel.Torque).Select(p => p.Value));
         Assert.Equal(new double[] { 0.3, 0.6 }, record.GetChannel(TrendChannel.Current).Select(p => p.Value));
         Assert.Equal(new double[] { 49, 50 }, record.GetChannel(TrendChannel.Voltage).Select(p => p.Value));
@@ -172,7 +170,7 @@ public sealed class TrendRecordTests
     }
 
     [Fact]
-    public void GetChannel_ReturnsFrozenListMatchingSampleCount_ForAllNineChannels()
+    public void GetChannel_ReturnsFrozenListMatchingSampleCount_ForAllEightChannels()
     {
         var capture = new TrendRecordCapture();
         for (int i = 0; i < 4; i++)
@@ -181,7 +179,7 @@ public sealed class TrendRecordTests
         var record = Complete(capture);
 
         var channels = Enum.GetValues<TrendChannel>();
-        Assert.Equal(9, channels.Length);
+        Assert.Equal(8, channels.Length);
         foreach (TrendChannel channel in channels)
         {
             var points = record.GetChannel(channel);

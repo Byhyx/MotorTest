@@ -12,7 +12,8 @@ public enum ViewType
     NodeControl,
     NodeWorkspace,
     MultiNodeLinkage,
-    TestMonitor
+    TestMonitor,
+    SoftwareParams
 }
 
 public partial class NodeSelectOption : ObservableObject
@@ -49,6 +50,7 @@ public partial class MainViewModel : ObservableObject
     public MultiNodeLinkageViewModel MultiNodeLinkage { get; }
     public TestMonitorViewModel TestMonitor { get; }
     public ModbusFrameMonitorViewModel ModbusFrameMonitor { get; }
+    public SoftwareParamsViewModel SoftwareParams { get; }
 
     public ObservableCollection<NodeWorkspaceViewModel> Workspaces => _workspaceManager.Workspaces;
     public ObservableCollection<NodeSelectOption> NodeOptions { get; } = [];
@@ -67,7 +69,8 @@ public partial class MainViewModel : ObservableObject
         INodeWorkspaceManager workspaceManager,
         MultiNodeLinkageViewModel multiNodeLinkage,
         TestMonitorViewModel testMonitor,
-        ModbusFrameMonitorViewModel modbusFrameMonitor)
+        ModbusFrameMonitorViewModel modbusFrameMonitor,
+        SoftwareParamsViewModel softwareParams)
     {
         Connection = connection;
         RawFrameMonitor = rawFrameMonitor;
@@ -76,6 +79,7 @@ public partial class MainViewModel : ObservableObject
         MultiNodeLinkage = multiNodeLinkage;
         TestMonitor = testMonitor;
         ModbusFrameMonitor = modbusFrameMonitor;
+        SoftwareParams = softwareParams;
 
         CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
         CanOpenDiag.NodeDiscovered += OnNodeDiscovered;

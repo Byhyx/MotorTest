@@ -235,6 +235,40 @@ public partial class ParameterViewModel : ObservableObject
         _cts?.Cancel();
     }
 
+    // ── 单条读取 ─────────────────────────────────────────────
+
+    [RelayCommand]
+    public async Task ReadItemAsync(ParameterItem? item)
+    {
+        if (item is null || !item.CanRead) return;
+        if (!TryAcquire(NodeTaskKind.Read, "Parameter.ReadItem", out var readLease))
+            return;
+
+        using var _ = readLease;
+        StatusText = $"正在读取 {item.Name}...";
+        try
+        {
+            var v = await _service.ReadAsync(_nodeId, item.Definition);
+            _dispatcher.Invoke(() =>
+            {
+                if (v.HasValue)
+                {
+                    item.SetReadValue(v.Value.ToString());
+                    StatusText = $"读取成功: {item.Name} = {v.Value}";
+                }
+                else
+                {
+                    item.SetReadFailed();
+                    StatusText = $"读取失败: {item.Name}";
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatcher.Invoke(() => StatusText = $"读取出错: {ex.Message}");
+        }
+    }
+
     // ── 单条写入 ─────────────────────────────────────────────
 
     /// <summary>由 View 在 Enter 确认后调用</summary>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using MotorTester.Core.Abstractions;
 
@@ -18,6 +19,9 @@ public static class TestRecordModes
 public sealed class TestDataRecorder : IDisposable
 {
     private const int AutoSaveBatchSize = 50;
+
+    /// <summary>单个 XLSX 分卷的默认最大数据行数（不含表头），满后自动开新分卷。</summary>
+    private const int DefaultMaxRowsPerFile = 50000;
 
     public static readonly IReadOnlyList<string> AllFields =
     [
@@ -61,19 +65,31 @@ public sealed class TestDataRecorder : IDisposable
         };
 
     private string? _filePath;
+    private string? _basePath;
     private string? _journalPath;
     private bool _disposed;
+    private readonly int _maxRowsPerFile;
     private List<string[]> _pendingRowsBuffer = [];
     private List<string> _headerColumns = [];
     private int _recordIndex;
     private double _elapsedTimeS;
     private double _elapsedTimeOffsetS;
-    private int _persistedRowCount;
+    private int _currentVolumeRows;
+    private int _journalRowCount;
+    private int _volumeNumber = 1;
     private int _modbusColumnCount;
     private bool _includeLinkageTorqueColumns;
     private List<string> _recordFields = [];
     private double? _userSetTorque;
     private TorqueSensorReading? _latestSensorTelemetry;
+
+    public TestDataRecorder() : this(DefaultMaxRowsPerFile) { }
+
+    /// <summary>内部构造函数：允许测试用小分卷行数验证滚动逻辑。</summary>
+    internal TestDataRecorder(int maxRowsPerFile)
+    {
+        _maxRowsPerFile = Math.Max(1, maxRowsPerFile);
+    }
 
     public bool IsOpen => _filePath is not null;
 
@@ -107,23 +123,38 @@ public sealed class TestDataRecorder : IDisposable
         if (!filePath.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
             filePath += ".xlsx";
 
-        _filePath = filePath;
-        _journalPath = BuildJournalPath(filePath);
+        _basePath = GetBasePath(filePath);
+        _volumeNumber = 1;
+        _filePath = FindLastVolume(_basePath, out _volumeNumber);
+        _journalPath = BuildJournalPath(_filePath);
         _pendingRowsBuffer = [];
         _recordIndex = 0;
         _elapsedTimeOffsetS = 0d;
-        _persistedRowCount = 0;
+        _currentVolumeRows = 0;
+        _journalRowCount = 0;
 
-        // 已有文件：尝试读取最后一行用于追加；格式不匹配则从头创建。
-        if (!File.Exists(filePath) || !TryLoadExistingFile())
-            CreateInitialWorkbook(filePath);
-
-        // 上次异常退出时可能留下 journal，先合并，避免丢失已落盘记录。
-        if (File.Exists(_journalPath))
+        var loaded = false;
+        if (File.Exists(_filePath))
         {
-            FinalizeWorkbook();
-            TryLoadExistingFile();
+            // 上次异常退出时可能留下 journal，先合并，避免丢失已落盘记录。
+            if (File.Exists(_journalPath))
+                FinalizeWorkbookAndRollover();
+
+            loaded = TryLoadExistingFile();
         }
+
+        if (!loaded)
+        {
+            // 已有分卷但表头不匹配/加载失败：开新分卷，避免破坏已有数据。
+            if (File.Exists(_filePath))
+                RollToNextVolume();
+
+            CreateInitialWorkbook(_filePath);
+        }
+
+        // 当前分卷已写满：直接滚动到新分卷，后续记录写入新卷。
+        if (_currentVolumeRows >= _maxRowsPerFile)
+            RollToNextVolume();
 
         _elapsedTimeS = _elapsedTimeOffsetS;
     }
@@ -143,7 +174,7 @@ public sealed class TestDataRecorder : IDisposable
             if (lastRow <= 1)
                 return true; // 仅表头，无数据
 
-            _persistedRowCount = lastRow - 1;
+            _currentVolumeRows = lastRow - 1;
             var last = new string[lastCol];
             for (int c = 0; c < lastCol; c++)
                 last[c] = ws.Cell(lastRow, c + 1).GetString();
@@ -161,7 +192,7 @@ public sealed class TestDataRecorder : IDisposable
             _pendingRowsBuffer = [];
             _recordIndex = 0;
             _elapsedTimeOffsetS = 0d;
-            _persistedRowCount = 0;
+            _currentVolumeRows = 0;
             return false;
         }
     }
@@ -237,12 +268,14 @@ public sealed class TestDataRecorder : IDisposable
     public void Close()
     {
         FlushInternal();
-        FinalizeWorkbook();
+        FinalizeWorkbookAndRollover();
         _filePath = null;
+        _basePath = null;
         _journalPath = null;
         _pendingRowsBuffer.Clear();
         _headerColumns.Clear();
-        _persistedRowCount = 0;
+        _currentVolumeRows = 0;
+        _journalRowCount = 0;
     }
 
     public void Dispose()
@@ -296,7 +329,12 @@ public sealed class TestDataRecorder : IDisposable
             foreach (var row in _pendingRowsBuffer)
                 writer.WriteLine(ToCsvLine(row));
 
+            _journalRowCount += _pendingRowsBuffer.Count;
             _pendingRowsBuffer.Clear();
+
+            // journal 攒满一卷即合并进 XLSX 并滚动分卷，避免 Close 时一次性处理海量数据。
+            if (_journalRowCount >= _maxRowsPerFile)
+                FinalizeWorkbookAndRollover();
         }
         catch (Exception ex)
         {
@@ -304,44 +342,95 @@ public sealed class TestDataRecorder : IDisposable
         }
     }
 
-    private void FinalizeWorkbook()
+    /// <summary>
+    /// 把 journal 数据合并进当前分卷 XLSX；当前分卷写满后自动滚动到下一个分卷。
+    /// 分卷文件命名：用户命名_1.xlsx、用户命名_2.xlsx、用户命名_3.xlsx……
+    /// </summary>
+    private void FinalizeWorkbookAndRollover()
     {
         if (_filePath is null || _journalPath is null || !File.Exists(_journalPath))
             return;
 
+        var sourceJournalPath = _journalPath;
         try
         {
-            using var wb = File.Exists(_filePath)
-                ? new XLWorkbook(_filePath)
-                : new XLWorkbook();
+            var allRows = new List<string[]>();
+            foreach (var line in File.ReadLines(sourceJournalPath, Encoding.UTF8))
+                allRows.Add([.. ParseCsvLine(line)]);
 
-            var ws = wb.Worksheets.FirstOrDefault()
-                     ?? wb.Worksheets.Add("TestData");
-
-            if (ws.LastRowUsed() is null)
+            int idx = 0;
+            while (idx < allRows.Count)
             {
-                WriteHeader(ws);
-                ApplyInitialColumnWidths(ws);
+                if (File.Exists(_filePath))
+                {
+                    // 已有分卷：以实际行数为准计算剩余空间，避免超出分卷上限。
+                    using var wb = new XLWorkbook(_filePath);
+                    var ws = wb.Worksheet(1);
+                    int lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+                    _currentVolumeRows = Math.Max(0, lastRow - 1);
+
+                    if (_currentVolumeRows >= _maxRowsPerFile)
+                    {
+                        RollToNextVolume();
+                        continue; // 已满：滚动到新分卷，重新进入循环
+                    }
+
+                    int startRow = lastRow + 1;
+                    int space = _maxRowsPerFile - _currentVolumeRows;
+                    int take = Math.Min(space, allRows.Count - idx);
+                    for (int r = 0; r < take; r++)
+                    {
+                        var rowData = allRows[idx + r];
+                        for (int c = 0; c < rowData.Length; c++)
+                            ws.Cell(startRow + r, c + 1).Value = rowData[c];
+                    }
+
+                    wb.SaveAs(_filePath);
+                    _currentVolumeRows += take;
+                    idx += take;
+                }
+                else
+                {
+                    // 新分卷：从空表头创建，一次写入当前分卷允许的行数。
+                    using var wb = new XLWorkbook();
+                    var ws = wb.Worksheets.Add("TestData");
+                    WriteHeader(ws);
+                    ApplyInitialColumnWidths(ws);
+
+                    int take = Math.Min(_maxRowsPerFile, allRows.Count - idx);
+                    for (int r = 0; r < take; r++)
+                    {
+                        var rowData = allRows[idx + r];
+                        for (int c = 0; c < rowData.Length; c++)
+                            ws.Cell(2 + r, c + 1).Value = rowData[c];
+                    }
+
+                    wb.SaveAs(_filePath);
+                    _currentVolumeRows = take;
+                    idx += take;
+                }
             }
 
-            int startRow = (ws.LastRowUsed()?.RowNumber() ?? 1) + 1;
-            int rowOffset = 0;
-            foreach (var line in File.ReadLines(_journalPath, Encoding.UTF8))
-            {
-                var rowData = ParseCsvLine(line);
-                for (int c = 0; c < rowData.Count; c++)
-                    ws.Cell(startRow + rowOffset, c + 1).Value = rowData[c];
-                rowOffset++;
-            }
-
-            wb.SaveAs(_filePath);
-            _persistedRowCount += rowOffset;
-            File.Delete(_journalPath);
+            File.Delete(sourceJournalPath);
+            _journalRowCount = 0;
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"TestDataRecorder finalize failed: {ex}");
         }
+    }
+
+    /// <summary>滚动到下一个分卷，更新当前文件路径与 journal 路径。</summary>
+    private void RollToNextVolume()
+    {
+        if (_basePath is null)
+            return;
+
+        _volumeNumber++;
+        _filePath = BuildVolumePath(_basePath, _volumeNumber);
+        _journalPath = BuildJournalPath(_filePath);
+        _currentVolumeRows = 0;
+        _journalRowCount = 0;
     }
 
     private void CreateInitialWorkbook(string filePath)
@@ -381,6 +470,114 @@ public sealed class TestDataRecorder : IDisposable
 
     private static string BuildJournalPath(string filePath)
         => filePath + ".journal.csv";
+
+    /// <summary>
+    /// 递归剥离 _数字 后缀，得到分卷系列的用户命名基准路径。
+    /// 例：耐久测试_20260817_2.xlsx → 耐久测试_20260817.xlsx
+    /// 仅当该文件确实是分卷（所属系列存在其他分卷，或基准名本身是用户命名）
+    /// 时才剥离，避免把用户自行命名的 "xxx_1.xlsx" 误判为分卷。
+    /// </summary>
+    private static string GetBasePath(string filePath)
+    {
+        var dir = Path.GetDirectoryName(filePath);
+        var name = Path.GetFileNameWithoutExtension(filePath);
+        var ext = Path.GetExtension(filePath);
+
+        if (Regex.IsMatch(name, @"_\d+$") && IsVolumeFile(filePath))
+        {
+            var baseName = Regex.Match(name, @"^(.*)_\d+$").Groups[1].Value;
+            return GetBasePath(Path.Combine(dir ?? "", baseName + ext));
+        }
+
+        if (string.IsNullOrEmpty(dir))
+            return name + ext;
+        return Path.Combine(dir, name + ext);
+    }
+
+    /// <summary>判断文件是否是某分卷系列的分卷（而非用户命名基准文件）。</summary>
+    private static bool IsVolumeFile(string filePath)
+    {
+        var dir = Path.GetDirectoryName(filePath);
+        var name = Path.GetFileNameWithoutExtension(filePath);
+        var ext = Path.GetExtension(filePath);
+        var match = Regex.Match(name, @"^(.*)_(\d+)$");
+        if (!match.Success)
+            return false;
+
+        var baseName = match.Groups[1].Value;
+        var basePath = Path.Combine(dir ?? "", baseName + ext);
+        var volumeNumber = int.Parse(match.Groups[2].Value);
+
+        // 系列存在其他分卷：编号>1 时看卷1，卷1 时看卷2。
+        var sibling = volumeNumber > 1
+            ? BuildVolumePath(basePath, 1)
+            : BuildVolumePath(basePath, 2);
+        if (File.Exists(sibling))
+            return true;
+
+        // 基准名本身以 _数字 结尾且不是分卷，说明基准名是用户命名，本文件是它的分卷。
+        if (Regex.IsMatch(baseName, @"_\d+$"))
+            return !IsVolumeFile(basePath);
+
+        return false;
+    }
+
+    /// <summary>根据基准路径与分卷号构建分卷路径（如 基准名_1.xlsx、基准名_2.xlsx）。</summary>
+    private static string BuildVolumePath(string basePath, int volumeNumber)
+    {
+        var ext = Path.GetExtension(basePath);
+        return Path.ChangeExtension(basePath, null) + $"_{volumeNumber}" + ext;
+    }
+
+    /// <summary>定位最后一个已存在的分卷，返回其路径与分卷号。</summary>
+    private static string FindLastVolume(string basePath, out int volumeNumber)
+    {
+        int lastNumber = 0;
+        int misses = 0;
+        for (int n = 1; n <= 10000 && misses < 3; n++)
+        {
+            var path = BuildVolumePath(basePath, n);
+            if (File.Exists(path))
+            {
+                lastNumber = n;
+                misses = 0;
+            }
+            else
+            {
+                misses++;
+            }
+        }
+
+        volumeNumber = lastNumber == 0 ? 1 : lastNumber;
+        return BuildVolumePath(basePath, volumeNumber);
+    }
+
+    /// <summary>删除整个分卷系列（含 journal），供 UI 层"覆盖已有文件"时调用。</summary>
+    public static void DeleteVolumeSeries(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return;
+
+        var basePath = GetBasePath(filePath);
+        int misses = 0;
+        for (int n = 1; n <= 10000 && misses < 3; n++)
+        {
+            var path = BuildVolumePath(basePath, n);
+            if (!File.Exists(path))
+            {
+                misses++;
+                continue;
+            }
+
+            misses = 0;
+            try { File.Delete(path); } catch { }
+            var journal = path + ".journal.csv";
+            if (File.Exists(journal))
+            {
+                try { File.Delete(journal); } catch { }
+            }
+        }
+    }
 
     private static string ToCsvLine(IEnumerable<string> columns)
         => string.Join(",", columns.Select(EscapeCsv));

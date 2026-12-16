@@ -165,9 +165,8 @@ public partial class TestSequenceView : UserControl
                 }
                 if (result == MessageBoxResult.No)
                 {
-                    // 覆盖：删除旧文件
-                    try { File.Delete(selectedPath); }
-                    catch { }
+                    // 覆盖：删除旧文件及其分卷
+                    TestDataRecorder.DeleteVolumeSeries(selectedPath);
                 }
                 // Yes = 追加：保留文件，recorder 自动加载已有数据
             }

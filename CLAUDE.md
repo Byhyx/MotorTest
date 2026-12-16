@@ -93,6 +93,7 @@ MotorTester.Core.Tests/     — unit tests
 - **Magic numbers**: Use `Cia402ObjectDictionary` constants instead of hardcoded addresses (e.g., `Cia402ObjectDictionary.Controlword` not `0x6040`).
 - **UI height**: Never set fixed `Height` on inputs. Use `Padding` to allow DPI scaling (TextBox: `6,5`, Button: `12,5`).
 - **JOG buttons**: Must use `MouseDown`/`MouseUp`/`MouseLeave` events in code-behind, not `ICommand` (Button.Click doesn't support press-and-hold).
+- **每次提交到远程仓库都需要更改软件版本号
 
 ## Docs
 

@@ -14,9 +14,7 @@
     <Grid Margin="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" Background="{StaticResource BgCard}"
@@ -28,6 +26,15 @@
                     <TextBox Text="{Binding SampleIntervalMs, UpdateSourceTrigger=LostFocus}"
                              Width="52"/>
                     <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="显示" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox ItemsSource="{Binding DisplayWindowOptions}"
+                              SelectedIndex="{Binding DisplayWindowIndex, Mode=TwoWay}"
+                              SelectionChanged="DisplayWindow_SelectionChanged"
+                              Width="96"
+                              ToolTip="时间轴显示窗口：选择后自动跟随最近 N 秒，便于观察完整的加速/匀速/减速过程"/>
                 </StackPanel>
 
                 <Button Content="▶ 开始记录" Command="{Binding StartRecordingCommand}"
@@ -42,88 +49,510 @@
                               IsChecked="True"
                               Checked="AutoFitBtn_Checked"/>
                 <Button Content="配置TPDO"
-                        Command="{Binding DataContext.MotorControl.ConfigureTpdoCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"
+                        Command="{Binding MotorControl.ConfigureTpdoCommand}"
                         Style="{StaticResource BtnSecondary}" Width="84" Margin="0,0,6,0"
                         ToolTip="每次连接新设备后执行一次，配置 4 路 TPDO 实时数据映射"/>
                 <Button Content="清空" Command="{Binding ClearBufferCommand}"
-                        Style="{StaticResource BtnWarning}" Width="56"/>
+                        Style="{StaticResource BtnWarning}" Width="56" Margin="0,0,12,0"/>
                 <CheckBox Content="平滑" IsChecked="{Binding SmoothDisplay}"
-                          VerticalAlignment="Center" Margin="12,0,0,0"/>
+                          VerticalAlignment="Center" Margin="0,0,16,0"/>
+                <ToggleButton x:Name="TuningPanelBtn" Content="实时调参"
+                              IsChecked="True"
+                              Checked="TuningPanelBtn_Changed"
+                              Unchecked="TuningPanelBtn_Changed"
+                              ToolTip="显示/隐藏右侧位置往复与参数修改面板"/>
             </WrapPanel>
         </Border>
 
-        <Border Grid.Row="1" Background="{StaticResource BgCard}"
-                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
-                CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
-            <ItemsControl ItemsSource="{Binding Channels}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,16,2">
-                            <CheckBox IsChecked="{Binding IsVisible}"
-                                      VerticalAlignment="Center"
-                                      Checked="Channel_Changed"
-                                      Unchecked="Channel_Changed">
-                                <TextBlock>
-                                    <Run Text="{Binding DisplayName, Mode=OneWay}"/>
-                                    <Run Text="(" Foreground="{StaticResource TextSecondary}"/>
-                                    <Run Text="{Binding Unit, Mode=OneWay}" Foreground="{StaticResource TextSecondary}"/>
-                                    <Run Text=")" Foreground="{StaticResource TextSecondary}"/>
-                                    <Run Text="{Binding AxisLabel, Mode=OneWay}"
-                                         Foreground="{StaticResource AccentBlue}"/>
-                                </TextBlock>
-                            </CheckBox>
-                            <TextBlock Text="{Binding StatText}"
-                                       Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisConverter}}"
-                                       FontFamily="{StaticResource FontMono}" FontSize="11"
-                                       Foreground="{StaticResource TextSecondary}"
-                                       VerticalAlignment="Center" Margin="6,0,0,0"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </Border>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="SplitterCol" Width="8"/>
+                <ColumnDefinition x:Name="TuningPanelCol" Width="360" MinWidth="280" MaxWidth="520"/>
+            </Grid.ColumnDefinitions>
 
-        <Border Grid.Row="2" Background="{StaticResource BgCard}"
-                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
-                CornerRadius="3">
-            <Grid x:Name="PlotHost">
-                <oxy:PlotView x:Name="PlotView" Background="Transparent"/>
-                <Popup x:Name="CursorInfoPopup"
-                       Placement="Relative"
-                       PlacementTarget="{Binding ElementName=PlotHost}"
-                       StaysOpen="True"
-                       AllowsTransparency="True"
-                       IsOpen="False"
-                       IsHitTestVisible="False">
-                    <Border Background="#F2FFFFFF"
-                            BorderBrush="#FF6C7A89"
-                            BorderThickness="1"
-                            CornerRadius="3"
-                            Padding="8,6">
-                        <TextBlock x:Name="CursorInfoTextBlock"
-                                   FontFamily="{StaticResource FontMono}"
-                                   FontSize="11"
-                                   Foreground="{StaticResource TextPrimary}"
-                                   TextWrapping="NoWrap"/>
-                    </Border>
-                </Popup>
+            <!-- 左侧：通道选择 + 采集记录条 + 曲线图 + 性能栏 -->
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Background="{StaticResource BgCard}"
+                        BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                        CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
+                    <ItemsControl ItemsSource="{Binding Channels}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,16,2">
+                                    <CheckBox IsChecked="{Binding IsVisible}"
+                                              VerticalAlignment="Center"
+                                              Checked="Channel_Changed"
+                                              Unchecked="Channel_Changed">
+                                        <TextBlock>
+                                            <Run Text="{Binding DisplayName, Mode=OneWay}"/>
+                                            <Run Text="(" Foreground="{StaticResource TextSecondary}"/>
+                                            <Run Text="{Binding Unit, Mode=OneWay}" Foreground="{StaticResource TextSecondary}"/>
+                                            <Run Text=")" Foreground="{StaticResource TextSecondary}"/>
+                                            <Run Text="{Binding AxisLabel, Mode=OneWay}"
+                                                 Foreground="{StaticResource AccentBlue}"/>
+                                        </TextBlock>
+                                    </CheckBox>
+                                    <TextBlock Text="{Binding StatText}"
+                                               Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisConverter}}"
+                                               FontFamily="{StaticResource FontMono}" FontSize="11"
+                                               Foreground="{StaticResource TextSecondary}"
+                                               VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+
+                <!-- 采集记录条：无记录时隐藏；勾选记录进入对比叠加模式 -->
+                <Border Grid.Row="1" Background="{StaticResource BgCard}"
+                        BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                        CornerRadius="3" Padding="10,4" Margin="0,0,0,6">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Records.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <ItemsControl ItemsSource="{Binding Records}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource BgInput}"
+                                        BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                                        CornerRadius="2" Padding="6,2" Margin="0,0,8,3">
+                                    <StackPanel Orientation="Horizontal">
+                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                  VerticalAlignment="Center"
+                                                  ToolTip="勾选后按相对秒叠加对比（最多 4 条）">
+                                            <TextBlock>
+                                                <Run Text="{Binding Name, Mode=OneWay}"/>
+                                                <Run Text=" "/>
+                                                <Run Text="{Binding DurationText, Mode=OneWay}"
+                                                     FontFamily="{StaticResource FontMono}"/>
+                                                <Run Text=" | " Foreground="{StaticResource TextSecondary}"/>
+                                                <Run Text="{Binding SampleCountText, Mode=OneWay}"
+                                                     Foreground="{StaticResource TextSecondary}"/>
+                                            </TextBlock>
+                                        </CheckBox>
+                                        <TextBlock Text="{Binding LineStyleText, Mode=OneWay}"
+                                                   FontSize="10"
+                                                   Foreground="{StaticResource TextSecondary}"
+                                                   VerticalAlignment="Center" Margin="6,0,6,0"/>
+                                        <Button Content="×" Command="{Binding DeleteCommand}"
+                                                Style="{StaticResource BtnDanger}"
+                                                FontSize="10" Padding="5,0"
+                                                VerticalAlignment="Center"
+                                                ToolTip="删除该记录"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+
+                <Border Grid.Row="2" Background="{StaticResource BgCard}"
+                        BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                        CornerRadius="3">
+                    <Grid x:Name="PlotHost">
+                        <oxy:PlotView x:Name="PlotView" Background="Transparent"/>
+                        <Popup x:Name="CursorInfoPopup"
+                               Placement="Relative"
+                               PlacementTarget="{Binding ElementName=PlotHost}"
+                               StaysOpen="True"
+                               AllowsTransparency="True"
+                               IsOpen="False"
+                               IsHitTestVisible="False">
+                            <Border Background="#F2FFFFFF"
+                                    BorderBrush="#FF6C7A89"
+                                    BorderThickness="1"
+                                    CornerRadius="3"
+                                    Padding="8,6">
+                                <TextBlock x:Name="CursorInfoTextBlock"
+                                           FontFamily="{StaticResource FontMono}"
+                                           FontSize="11"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           TextWrapping="NoWrap"/>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="3" Background="{StaticResource BgCard}"
+                        BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                        CornerRadius="3" Padding="12,6" Margin="0,6,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding RenderPerfText}"
+                                   FontFamily="{StaticResource FontMono}" FontSize="11"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding RecordStatusText}"
+                                   FontSize="11" Margin="16,0,0,0"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
             </Grid>
-        </Border>
 
-        <Border Grid.Row="3" Background="{StaticResource BgCard}"
-                BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
-                CornerRadius="3" Padding="12,6" Margin="0,6,0,0">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{Binding RenderPerfText}"
-                           FontFamily="{StaticResource FontMono}" FontSize="11"
-                           Foreground="{StaticResource TextSecondary}"
-                           VerticalAlignment="Center"/>
-            </StackPanel>
-        </Border>
+            <GridSplitter x:Name="TuningSplitter" Grid.Column="1" Width="8" HorizontalAlignment="Stretch"/>
+
+            <!-- 右侧：实时调参面板（位置往复 + 参数修改） -->
+            <Grid x:Name="TuningPanel" Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- 1. 位置模式来回两点移动模块 -->
+                <GroupBox Grid.Row="0" Header="位置模式往复" DataContext="{Binding MotorControl}">
+                    <StackPanel>
+                        <!-- 状态与快速使能 -->
+                        <DockPanel Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="使能" Command="{Binding EnableCommand}"
+                                        Style="{StaticResource BtnSuccess}" Padding="8,3" Margin="0,0,4,0"/>
+                                <Button Content="去使能" Command="{Binding DisableCommand}"
+                                        Style="{StaticResource BtnWarning}" Padding="8,3" Margin="0,0,4,0"/>
+                                <Button Content="快停" Command="{Binding QuickStopCommand}"
+                                        Style="{StaticResource BtnDanger}" Padding="8,3"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Background="{Binding StateColor}" CornerRadius="2" Padding="6,2" Margin="0,0,8,0">
+                                    <TextBlock Text="{Binding StateText}" Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                                </Border>
+                                <TextBlock Text="位置" Foreground="{StaticResource TextSecondary}" FontSize="11" Margin="0,0,4,0"/>
+                                <TextBlock Text="{Binding UserPosition}" FontFamily="{StaticResource FontMono}" FontSize="12"
+                                           FontWeight="SemiBold" Foreground="{StaticResource ValueBlue}"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- A/B 点位 -->
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="6"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <DockPanel Grid.Column="0">
+                                <TextBlock DockPanel.Dock="Left" Text="位置A" Style="{StaticResource FieldLabel}" Width="38"/>
+                                <TextBox Text="{Binding PositionA, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                            </DockPanel>
+                            <DockPanel Grid.Column="2">
+                                <TextBlock DockPanel.Dock="Left" Text="位置B" Style="{StaticResource FieldLabel}" Width="38"/>
+                                <TextBox Text="{Binding PositionB, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                            </DockPanel>
+                        </Grid>
+
+                        <!-- 误差 / 循环 -->
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="6"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <DockPanel Grid.Column="0">
+                                <TextBlock DockPanel.Dock="Left" Text="误差" Style="{StaticResource FieldLabel}" Width="38" ToolTip="到位判断误差带 counts"/>
+                                <TextBox Text="{Binding PositionWindow, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                            </DockPanel>
+                            <DockPanel Grid.Column="2">
+                                <TextBlock DockPanel.Dock="Left" Text="循环" Style="{StaticResource FieldLabel}" Width="38" ToolTip="0=无限循环"/>
+                                <TextBox Text="{Binding LoopCount, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                            </DockPanel>
+                        </Grid>
+
+                        <!-- 速度 -->
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock DockPanel.Dock="Left" Text="速度" Style="{StaticResource FieldLabel}" Width="38" ToolTip="0x6081 (0.1rpm)；0=不修改"/>
+                            <TextBlock DockPanel.Dock="Right" Text="0.1rpm" Style="{StaticResource UnitSuffix}" Margin="4,0,0,0"/>
+                            <TextBox Text="{Binding CycleProfileVelocity, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                        </DockPanel>
+
+                        <!-- 加减速 -->
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="6"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <DockPanel Grid.Column="0">
+                                <TextBlock DockPanel.Dock="Left" Text="加速" Style="{StaticResource FieldLabel}" Width="38" ToolTip="0x6083 (ms)；0=不修改"/>
+                                <TextBlock DockPanel.Dock="Right" Text="ms" Style="{StaticResource UnitSuffix}" Margin="3,0,0,0"/>
+                                <TextBox Text="{Binding CycleAccelMs, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                            </DockPanel>
+                            <DockPanel Grid.Column="2">
+                                <TextBlock DockPanel.Dock="Left" Text="减速" Style="{StaticResource FieldLabel}" Width="38" ToolTip="0x6084 (ms)；0=不修改"/>
+                                <TextBlock DockPanel.Dock="Right" Text="ms" Style="{StaticResource UnitSuffix}" Margin="3,0,0,0"/>
+                                <TextBox Text="{Binding CycleDecelMs, UpdateSourceTrigger=PropertyChanged}" Padding="5,3"/>
+                            </DockPanel>
+                        </Grid>
+
+                        <!-- 端点停留 -->
+                        <DockPanel Margin="0,0,0,6"
+                                   ToolTip="到达端点后的停留时间；0=不停留，停止往复可立即打断">
+                            <TextBlock DockPanel.Dock="Left" Text="停留" Style="{StaticResource FieldLabel}" Width="38"
+                                       ToolTip="到达端点后的停留时间；0=不停留，停止往复可立即打断"/>
+                            <TextBlock DockPanel.Dock="Right" Text="ms" Style="{StaticResource UnitSuffix}" Margin="3,0,0,0"/>
+                            <TextBox Text="{Binding CycleDwellMs, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="5,3"
+                                     ToolTip="到达端点后的停留时间；0=不停留，停止往复可立即打断"/>
+                        </DockPanel>
+
+                        <UniformGrid Rows="1" Columns="2">
+                            <Button Content="▶ 启动往复" Command="{Binding StartPositionCycleAutoCommand}"
+                                    Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"
+                                    IsEnabled="{Binding IsCycleRunning, Converter={StaticResource InverseBoolConverter}}"
+                                    ToolTip="自动切换至位置模式并使能，开始在 A/B 两点间往复移动"/>
+                            <Button Content="■ 停止往复" Command="{Binding StopPositionCycleCommand}"
+                                    Style="{StaticResource BtnDanger}"
+                                    IsEnabled="{Binding IsCycleRunning}"/>
+                        </UniformGrid>
+
+                        <TextBlock Text="{Binding PositionCycleStatusText}"
+                                   ToolTip="{Binding PositionCycleStatusText}"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   FontSize="11" TextTrimming="CharacterEllipsis"
+                                   Margin="0,5,0,0"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- 2. 参数实时修改模块 -->
+                <GroupBox Grid.Row="1" Header="参数修改" Margin="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- 快捷参数（appsettings.yaml Ui.QuickParameterAddresses 映射） -->
+                        <Border Grid.Row="0" BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
+                                CornerRadius="2" Padding="6,4" Margin="0,0,0,6"
+                                Background="{StaticResource BgInput}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding QuickParams.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock Text="快捷参数" Style="{StaticResource LabelText}"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="Enter 写入"
+                                               FontSize="10" Foreground="{StaticResource TextDisabled}"
+                                               VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <ScrollViewer MaxHeight="150"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding QuickParams}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,1">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="52"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="74"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Address}"
+                                                               FontFamily="{StaticResource FontMono}"
+                                                               FontSize="11"
+                                                               Foreground="{StaticResource TextSecondary}"
+                                                               VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                                               FontSize="11" Margin="0,0,6,0"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding Name}"
+                                                               VerticalAlignment="Center"/>
+                                                    <TextBox Grid.Column="2" Padding="6,5" FontSize="11"
+                                                             Tag="{Binding}"
+                                                             Text="{Binding CurrentValue, Mode=OneWay}"
+                                                             PreviewKeyDown="QuickParamRow_KeyDown"
+                                                             ToolTip="Enter 提交写入；只读参数灰显">
+                                                        <TextBox.Style>
+                                                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding CanWrite}" Value="False">
+                                                                        <Setter Property="IsReadOnly" Value="True"/>
+                                                                        <Setter Property="Foreground" Value="{StaticResource TextDisabled}"/>
+                                                                        <Setter Property="Background" Value="{StaticResource BgInputDisabled}"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding ReadStatus}" Value="Failed">
+                                                                        <Setter Property="Foreground" Value="{StaticResource ColorDanger}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBox.Style>
+                                                    </TextBox>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 搜索与快捷操作 -->
+                        <DockPanel Grid.Row="1" Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <CheckBox x:Name="WritableOnlyCheckBox" Content="可写" IsChecked="True"
+                                          VerticalAlignment="Center" Margin="6,0,6,0"
+                                          Checked="QuickParamFilter_Changed"
+                                          Unchecked="QuickParamFilter_Changed"
+                                          ToolTip="仅显示可写参数"/>
+                                <Button Content="全读" Command="{Binding Parameter.ReadAllCommand}"
+                                        Style="{StaticResource BtnSecondary}" Padding="8,3" Margin="0,0,4,0"
+                                        IsEnabled="{Binding Parameter.IsBusy, Converter={StaticResource InverseBoolConverter}}"
+                                        ToolTip="读取全部参数"/>
+                                <Button Content="存FLASH" Command="{Binding Parameter.SaveFlashCommand}"
+                                        Style="{StaticResource BtnWarning}" Padding="8,3"
+                                        IsEnabled="{Binding Parameter.IsBusy, Converter={StaticResource InverseBoolConverter}}"
+                                        ToolTip="将当前参数保存到驱动器 FLASH"/>
+                            </StackPanel>
+                            <TextBox x:Name="QuickParamSearchBox" Padding="5,3"
+                                     TextChanged="QuickParamSearchBox_TextChanged"
+                                     ToolTip="输入参数名称或地址筛选（如 增益 / 2011）"/>
+                        </DockPanel>
+
+                        <!-- 参数列表（支持双击/回车直接修改） -->
+                        <DataGrid Grid.Row="2"
+                                  x:Name="QuickParamGrid"
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="False"
+                                  CanUserDeleteRows="False"
+                                  IsReadOnly="False"
+                                  SelectionMode="Single"
+                                  RowHeight="24"
+                                  SelectionChanged="QuickParamGrid_SelectionChanged"
+                                  CellEditEnding="QuickParamGrid_CellEditEnding">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="地址" Binding="{Binding Address}" Width="64" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="*" IsReadOnly="True"/>
+                                <DataGridTemplateColumn Header="当前值" Width="72" SortMemberPath="CurrentValue">
+                                    <DataGridTemplateColumn.CellStyle>
+                                        <Style TargetType="DataGridCell">
+                                            <Setter Property="IsEnabled" Value="{Binding CanWrite}"/>
+                                        </Style>
+                                    </DataGridTemplateColumn.CellStyle>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding CurrentValue}" Padding="2,0" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource AccentBlue}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding CanWrite}" Value="False">
+                                                                <Setter Property="Foreground" Value="{StaticResource TextDisabled}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding ReadStatus}" Value="Failed">
+                                                                <Setter Property="Foreground" Value="{StaticResource ColorDanger}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                    <DataGridTemplateColumn.CellEditingTemplate>
+                                        <DataTemplate>
+                                            <TextBox BorderThickness="0"
+                                                     Padding="2,0"
+                                                     VerticalAlignment="Center"
+                                                     FontFamily="{StaticResource FontMono}"
+                                                     FontSize="12"
+                                                     PreviewKeyDown="QuickEditBox_KeyDown"
+                                                     Tag="{Binding}">
+                                                <TextBox.Style>
+                                                    <Style TargetType="TextBox">
+                                                        <Setter Property="Text" Value="{Binding CurrentValue, UpdateSourceTrigger=Explicit}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding CanRead}" Value="False">
+                                                                <Setter Property="Text" Value=""/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBox.Style>
+                                            </TextBox>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellEditingTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="44" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CanWrite}" Value="False">
+                                            <Setter Property="Foreground" Value="{StaticResource TextDisabled}"/>
+                                        </DataTrigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource BgSelected}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource BgHover}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                        </DataGrid>
+
+                        <!-- 选中参数快速读写栏 -->
+                        <StackPanel Grid.Row="3" Margin="0,6,0,0">
+                            <TextBlock x:Name="SelectedParamLabel" Text="请选择参数"
+                                       FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                       TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="QuickReadBtn" Content="读取" Click="QuickReadParam_Click"
+                                            Style="{StaticResource BtnSecondary}" Padding="10,3" Margin="4,0,4,0"
+                                            IsEnabled="False"/>
+                                    <Button x:Name="QuickWriteBtn" Content="写入" Click="QuickWriteParam_Click"
+                                            Style="{StaticResource BtnSuccess}" Padding="10,3"
+                                            IsEnabled="False"/>
+                                </StackPanel>
+                                <TextBox x:Name="QuickValueBox" Padding="5,3"
+                                         KeyDown="QuickValueBox_KeyDown"
+                                         IsEnabled="False"
+                                         ToolTip="输入数值后按 Enter 或点击写入"/>
+                            </DockPanel>
+                        </StackPanel>
+
+                        <!-- 参数状态提示 -->
+                        <TextBlock Grid.Row="4" Text="{Binding Parameter.StatusText}"
+                                   ToolTip="{Binding Parameter.StatusText}"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   FontSize="11" TextTrimming="CharacterEllipsis"
+                                   Margin="0,5,0,0"/>
+                    </Grid>
+                </GroupBox>
+            </Grid>
+        </Grid>
     </Grid>
 </UserControl>

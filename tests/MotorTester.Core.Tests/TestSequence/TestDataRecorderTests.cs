@@ -6,6 +6,11 @@ namespace MotorTester.Core.Tests.TestSequence;
 
 public class TestDataRecorderTests
 {
+    private static string VolumePath(string basePath, int n)
+        => Path.Combine(
+            Path.GetDirectoryName(basePath)!,
+            $"{Path.GetFileNameWithoutExtension(basePath)}_{n}{Path.GetExtension(basePath)}");
+
     private static List<string> ReadXlsxRow(IXLWorksheet ws, int row)
     {
         var values = new List<string>();
@@ -32,7 +37,7 @@ public class TestDataRecorderTests
                 remark: "remark-1");
             recorder.Close();
 
-            using var wb = new XLWorkbook(path);
+            using var wb = new XLWorkbook(VolumePath(path, 1));
             var ws = wb.Worksheet(1);
             var header = ReadXlsxRow(ws, 1);
             var row = ReadXlsxRow(ws, 2);
@@ -43,7 +48,7 @@ public class TestDataRecorderTests
         }
         finally
         {
-            File.Delete(path);
+            TestDataRecorder.DeleteVolumeSeries(path);
         }
     }
 
@@ -68,7 +73,7 @@ public class TestDataRecorderTests
                 elapsedTimeS: 3.4);
             recorder.Close();
 
-            using var wb = new XLWorkbook(path);
+            using var wb = new XLWorkbook(VolumePath(path, 1));
             var ws = wb.Worksheet(1);
             var header = ReadXlsxRow(ws, 1);
             var row = ReadXlsxRow(ws, 2);
@@ -90,7 +95,7 @@ public class TestDataRecorderTests
         }
         finally
         {
-            File.Delete(path);
+            TestDataRecorder.DeleteVolumeSeries(path);
         }
     }
 
@@ -179,19 +184,19 @@ public class TestDataRecorderTests
             }
 
             // Auto-save should persist to the lightweight journal before Close().
-            Assert.True(File.Exists(path));
-            Assert.True(File.Exists(path + ".journal.csv"));
+            var volume1 = VolumePath(path, 1);
+            Assert.True(File.Exists(volume1));
+            Assert.True(File.Exists(volume1 + ".journal.csv"));
             recorder.Close();
 
-            using var wb = new XLWorkbook(path);
+            using var wb = new XLWorkbook(volume1);
             var ws = wb.Worksheet(1);
             Assert.Equal(61, ws.LastRowUsed()!.RowNumber()); // header + 60 rows
-            Assert.False(File.Exists(path + ".journal.csv"));
+            Assert.False(File.Exists(volume1 + ".journal.csv"));
         }
         finally
         {
-            File.Delete(path);
-            File.Delete(path + ".journal.csv");
+            TestDataRecorder.DeleteVolumeSeries(path);
         }
     }
 
@@ -230,7 +235,7 @@ public class TestDataRecorderTests
                 recorder.Close();
             }
 
-            using var wb = new XLWorkbook(path);
+            using var wb = new XLWorkbook(VolumePath(path, 1));
             var ws = wb.Worksheet(1);
             Assert.Equal(66, ws.LastRowUsed()!.RowNumber()); // header + 65 rows
             Assert.Equal("65", ws.Cell(66, 1).GetString());
@@ -238,8 +243,7 @@ public class TestDataRecorderTests
         }
         finally
         {
-            File.Delete(path);
-            File.Delete(path + ".journal.csv");
+            TestDataRecorder.DeleteVolumeSeries(path);
         }
     }
 
@@ -262,7 +266,8 @@ public class TestDataRecorderTests
             }
 
             // Simulate a process crash after journal flush but before Close().
-            Assert.True(File.Exists(path + ".journal.csv"));
+            var volume1 = VolumePath(path, 1);
+            Assert.True(File.Exists(volume1 + ".journal.csv"));
 
             using (var nextRecorder = new TestDataRecorder())
             {
@@ -275,16 +280,15 @@ public class TestDataRecorderTests
                 nextRecorder.Close();
             }
 
-            using var wb = new XLWorkbook(path);
+            using var wb = new XLWorkbook(volume1);
             var ws = wb.Worksheet(1);
             Assert.Equal(52, ws.LastRowUsed()!.RowNumber()); // header + 51 rows
             Assert.Equal("51", ws.Cell(52, 1).GetString());
-            Assert.False(File.Exists(path + ".journal.csv"));
+            Assert.False(File.Exists(volume1 + ".journal.csv"));
         }
         finally
         {
-            File.Delete(path);
-            File.Delete(path + ".journal.csv");
+            TestDataRecorder.DeleteVolumeSeries(path);
         }
     }
 

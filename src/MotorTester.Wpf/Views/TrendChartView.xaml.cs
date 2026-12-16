@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using Microsoft.Extensions.Logging;
@@ -12,6 +13,7 @@ using OxyPlot.Wpf;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 
 namespace MotorTester.Wpf.Views;
@@ -22,7 +24,7 @@ public partial class TrendChartView : UserControl
     private PlotModel _model = new();
     private LinearAxis _leftAxis = new();
     private LinearAxis _rightAxis = new();
-    private DateTimeAxis _timeAxis = new();
+    private Axis _timeAxis = new LinearAxis();
     private LineAnnotation _cursorLineX = new();
     private LineAnnotation _cursorLineY = new();
 
@@ -40,11 +42,25 @@ public partial class TrendChartView : UserControl
     private bool _suppressAutoFitOff;
     private bool _anyDataChanged;
     private bool _cursorRulerShown;
+    private CollectionViewSource? _quickParamViewSource;
+    private bool _quickEnterCommitting;
+    private bool _quickCancellingEdit;
     private DateTime _lastAxisFitUtc = DateTime.MinValue;
     private DateTime _lastStatUpdateUtc = DateTime.MinValue;
     private (double Min, double Max)? _leftDisplayRange;
     private (double Min, double Max)? _rightDisplayRange;
 
+    // ── 记录对比叠加状态 ─────────────────────────────────────
+    private bool _comparisonMode;                 // 当前是否处于相对秒对比模式
+    private bool _forceComparisonXFit;            // 进入/切换对比时强制按记录时长并集拟合一次 X 轴
+    private bool _needsInitialFit;                // 重建坐标轴后至少拟合一次（自适应关闭时也先显示数据）
+    private DateTime? _liveOrigin;                // 活动记录的起点（用于 live 相对秒）
+    private DateTime? _liveSeedTime;              // 开始记录前缓冲中最新的采样时间
+    private readonly TrendPoint[] _singlePointBuf = new TrendPoint[1];
+    private readonly List<LineSeries> _recordSeries = new();
+    private readonly Dictionary<TrendChannel, (double Min, double Max)> _recordChannelRanges = new();
+
+    private const int RecordDecimationTarget = 3000;
     private const double AxisExpandAlpha = 0.55;
     private const double AxisShrinkAlpha = 0.18;
     private const double AxisCenterAlpha = 0.35;
@@ -160,6 +176,8 @@ public partial class TrendChartView : UserControl
         if (_boundVm is not null)
         {
             _boundVm.ChartRefreshRequested -= RefreshChart;
+            _boundVm.RecordsChanged -= OnRecordsChanged;
+            _boundVm.PropertyChanged -= OnVmPropertyChanged;
             _boundVm.SetUiActive(false);
         }
 
@@ -168,21 +186,119 @@ public partial class TrendChartView : UserControl
 
         _boundVm.ChartRefreshRequested -= RefreshChart;
         _boundVm.ChartRefreshRequested += RefreshChart;
+        _boundVm.RecordsChanged -= OnRecordsChanged;
+        _boundVm.RecordsChanged += OnRecordsChanged;
+        _boundVm.PropertyChanged -= OnVmPropertyChanged;
+        _boundVm.PropertyChanged += OnVmPropertyChanged;
         _boundVm.SetUiActive(IsVisible);
+
+        // 节点切换后重新初始化对比/live 状态
+        ResetLiveTracking();
+        _comparisonMode = _boundVm.HasComparisonSelection;
+        _forceComparisonXFit = _comparisonMode;
+        _lastAxisFitUtc = DateTime.MinValue;
+        _leftDisplayRange = null;
+        _rightDisplayRange = null;
+        _lastRenderedTime.Clear();
+        _cursorRulerShown = false;
+        CursorInfoPopup.IsOpen = false;
+
         BuildModel();
+        BindQuickParameters();
+    }
+
+    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(TrendChartViewModel.IsRecording) || _boundVm is null)
+            return;
+
+        if (_boundVm.IsRecording)
+        {
+            // 记录起点 = 本次记录的第一条采样（在刷新时从缓冲中定位）
+            _liveOrigin = null;
+            _liveSeedTime = GetLatestBufferTime();
+        }
+        else
+        {
+            _liveOrigin = null;
+            _liveSeedTime = null;
+        }
+    }
+
+    private void ResetLiveTracking()
+    {
+        _liveOrigin = null;
+        _liveSeedTime = _boundVm?.IsRecording == true ? GetLatestBufferTime() : null;
+    }
+
+    private DateTime? GetLatestBufferTime()
+    {
+        var buffer = _boundVm?.Buffer;
+        if (buffer is null) return null;
+        int filled = buffer.GetRecentSnapshotInto(TrendChannel.Speed, 1, _singlePointBuf);
+        return filled > 0 ? _singlePointBuf[0].Time : null;
+    }
+
+    /// <summary>
+    /// 记录增删或对比勾选变化：切换/重建叠加曲线。
+    /// 静态系列只在此处、通道勾选变化与进出对比模式时重建。
+    /// </summary>
+    private void OnRecordsChanged()
+    {
+        if (Vm is null) return;
+
+        bool compare = Vm.HasComparisonSelection;
+        if (compare != _comparisonMode)
+        {
+            _comparisonMode = compare;
+            _forceComparisonXFit = compare;
+            _lastAxisFitUtc = DateTime.MinValue;
+            _leftDisplayRange = null;
+            _rightDisplayRange = null;
+            _lastRenderedTime.Clear();
+            _cursorRulerShown = false;
+            CursorInfoPopup.IsOpen = false;
+            BuildModel();
+        }
+        else if (compare)
+        {
+            // 勾选集合变化：按新的记录时长并集重新拟合 X 轴
+            _forceComparisonXFit = true;
+            _lastAxisFitUtc = DateTime.MinValue;
+            RebuildRecordSeries();
+        }
+
+        RefreshChart();
     }
 
     private void BuildModel()
     {
         _model = new PlotModel { Background = OxyColors.White };
+        _recordSeries.Clear();
+        _recordChannelRanges.Clear();
+        _needsInitialFit = true;
 
-        _timeAxis = new DateTimeAxis
+        // 对比模式：X 轴为相对秒（记录起点对齐）；普通模式：日期时间轴增量渲染
+        if (_comparisonMode)
         {
-            Position = AxisPosition.Bottom,
-            StringFormat = "HH:mm:ss",
-            MajorGridlineStyle = LineStyle.None,
-            MinorGridlineStyle = LineStyle.None,
-        };
+            _timeAxis = new LinearAxis
+            {
+                Position = AxisPosition.Bottom,
+                Title = "时间 (s)",
+                MajorGridlineStyle = LineStyle.None,
+                MinorGridlineStyle = LineStyle.None,
+            };
+        }
+        else
+        {
+            _timeAxis = new DateTimeAxis
+            {
+                Position = AxisPosition.Bottom,
+                StringFormat = "HH:mm:ss",
+                MajorGridlineStyle = LineStyle.None,
+                MinorGridlineStyle = LineStyle.None,
+            };
+        }
 
         _leftAxis = new LinearAxis
         {
@@ -228,6 +344,8 @@ public partial class TrendChartView : UserControl
         _model.Annotations.Add(_cursorLineY);
 
         RebuildSeries();
+        if (_comparisonMode)
+            RebuildRecordSeries();
         PlotView.Model = _model;
     }
 
@@ -249,7 +367,9 @@ public partial class TrendChartView : UserControl
                 StrokeThickness = 1.5,
                 YAxisKey = item.RightAxis ? "Right" : "Left",
                 IsVisible = item.IsVisible,
-                TrackerFormatString = "{0}\n{2:HH:mm:ss.fff}\n{4:F2}",
+                TrackerFormatString = _comparisonMode
+                    ? "{0}\n{2:0.###} s\n{4:F2}"
+                    : "{0}\n{2:HH:mm:ss.fff}\n{4:F2}",
                 Decimator = Decimator.Decimate,
             };
 
@@ -332,6 +452,21 @@ public partial class TrendChartView : UserControl
 
         if (Vm?.Buffer is null) return;
 
+        // 勾选状态变化兜底：必要时切换模式并重建轴（正常路径由 RecordsChanged 触发）
+        bool compare = Vm.HasComparisonSelection;
+        if (compare != _comparisonMode)
+        {
+            _comparisonMode = compare;
+            _forceComparisonXFit = compare;
+            _lastAxisFitUtc = DateTime.MinValue;
+            _leftDisplayRange = null;
+            _rightDisplayRange = null;
+            _lastRenderedTime.Clear();
+            _cursorRulerShown = false;
+            CursorInfoPopup.IsOpen = false;
+            BuildModel();
+        }
+
         _renderPending = true;
         _renderScheduled = false;
         _anyDataChanged = false;
@@ -339,9 +474,39 @@ public partial class TrendChartView : UserControl
 
         try
         {
+            if (_comparisonMode)
+            {
+                RefreshComparisonChartCore(sw);
+            }
+            else
+            {
+                if (Vm.IsRecording) EnsureLiveOrigin();
+                RefreshDateTimeChartCore(sw);
+            }
+
+            // 如果在渲染过程中有新的刷新请求被 dropped，立即再调度一次
+            if (_renderScheduled)
+                _ = Dispatcher.InvokeAsync(RefreshChart);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "TrendChart refresh exception");
+        }
+        finally
+        {
+            _renderPending = false;
+        }
+    }
+
+    /// <summary>普通模式：DateTimeAxis + 增量渲染（原有逻辑）</summary>
+    private void RefreshDateTimeChartCore(Stopwatch sw)
+    {
+            var vm = Vm;
+            if (vm is null || vm.Buffer is null) return;
+
             bool needAxisReset = AutoFitBtn.IsChecked == true;
-            bool updateStats = (DateTime.UtcNow - _lastStatUpdateUtc).TotalMilliseconds >= Vm.ChartStatIntervalMs;
-            bool smooth = Vm.SmoothDisplay;
+            bool updateStats = (DateTime.UtcNow - _lastStatUpdateUtc).TotalMilliseconds >= vm.ChartStatIntervalMs;
+            bool smooth = vm.SmoothDisplay;
             int decimateTarget = Math.Max(MinDecimationWidth, (int)PlotView.ActualWidth);
 
             double leftMin = double.MaxValue;
@@ -375,7 +540,7 @@ public partial class TrendChartView : UserControl
                 visibleChannels++;
                 series.IsVisible = true;
 
-                int bufferCount = Vm.Buffer.Count(ch);
+                int bufferCount = vm.Buffer.Count(ch);
                 if (bufferCount == 0)
                 {
                     if (series.Points.Count > 0)
@@ -393,14 +558,14 @@ public partial class TrendChartView : UserControl
                 bool hasLastTime = _lastRenderedTime.TryGetValue(ch, out DateTime lastTime);
                 EnsurePointBuffers(bufferCount);
                 int newCount = hasLastTime
-                    ? Vm.Buffer.GetNewerSnapshotInto(ch, lastTime, _snapBuf)
+                    ? vm.Buffer.GetNewerSnapshotInto(ch, lastTime, _snapBuf)
                     : 0;
 
                 // 首次渲染、无新数据、或平滑模式 → 全量重建
                 if (!hasLastTime || newCount == 0 || series.Points.Count == 0 || smooth)
                 {
                     int displayCount = Math.Min(maxPoints, bufferCount);
-                    int filled = Vm.Buffer.GetRecentSnapshotInto(ch, displayCount, _snapBuf);
+                    int filled = vm.Buffer.GetRecentSnapshotInto(ch, displayCount, _snapBuf);
                     if (filled == 0) continue;
 
                     // 无变化快速路径（仅非平滑模式，平滑模式需要重新降采样）
@@ -504,12 +669,32 @@ public partial class TrendChartView : UserControl
             if (updateStats)
                 _lastStatUpdateUtc = DateTime.UtcNow;
 
-            if (needAxisReset && (DateTime.UtcNow - _lastAxisFitUtc).TotalMilliseconds >= Vm.ChartAutoFitIntervalMs)
+            if ((needAxisReset || _needsInitialFit) && (DateTime.UtcNow - _lastAxisFitUtc).TotalMilliseconds >= vm.ChartAutoFitIntervalMs)
             {
+                _needsInitialFit = false;
                 _suppressAutoFitOff = true;
                 if (leftMin <= leftMax) axisChanged |= SmoothApplyAxisRange(_leftAxis, leftMin, leftMax, ref _leftDisplayRange);
                 if (rightMin <= rightMax) axisChanged |= SmoothApplyAxisRange(_rightAxis, rightMin, rightMax, ref _rightDisplayRange);
-                if (_seriesMap.Values.FirstOrDefault(s => s.IsVisible && s.Points.Count > 1) is { } anySeries)
+
+                int windowSeconds = vm.DisplayWindowSeconds;
+                if (windowSeconds > 0)
+                {
+                    // 跟随最近 N 秒：让一次加/匀速/减速过程铺满整个图
+                    double latestX = double.MinValue;
+                    foreach (var s in _seriesMap.Values)
+                    {
+                        if (!s.IsVisible || s.Points.Count == 0) continue;
+                        double x = s.Points[^1].X;
+                        if (x > latestX) latestX = x;
+                    }
+
+                    if (latestX > double.MinValue)
+                    {
+                        _timeAxis.Zoom(latestX - windowSeconds / 86400.0, latestX);
+                        axisChanged = true;
+                    }
+                }
+                else if (_seriesMap.Values.FirstOrDefault(s => s.IsVisible && s.Points.Count > 1) is { } anySeries)
                 {
                     _timeAxis.Zoom(anySeries.Points[0].X, anySeries.Points[^1].X);
                     axisChanged = true;
@@ -521,7 +706,7 @@ public partial class TrendChartView : UserControl
             if (_cursorRulerShown)
             {
                 var cursorText = BuildCursorRulerText(_cursorLineX.X, _cursorLineY.Y);
-                Vm.CursorRulerText = cursorText;
+                vm.CursorRulerText = cursorText;
                 UpdateCursorPopup(cursorText);
             }
 
@@ -529,20 +714,397 @@ public partial class TrendChartView : UserControl
                 _model.InvalidatePlot(false);
 
             sw.Stop();
-            Vm.ReportRenderResult(sw.Elapsed.TotalMilliseconds, visibleChannels, renderedPoints);
+            vm.ReportRenderResult(sw.Elapsed.TotalMilliseconds, visibleChannels, renderedPoints);
+    }
 
-            // 如果在渲染过程中有新的刷新请求被 dropped，立即再调度一次
-            if (_renderScheduled)
-                _ = Dispatcher.InvokeAsync(RefreshChart);
-        }
-        catch (Exception ex)
+    /// <summary>
+    /// 对比模式刷新：静态记录系列不重建，仅更新 live 段、统计与坐标轴。
+    /// X 轴为相对秒，忽略 DisplayWindowSeconds 跟随，目标范围 = 选中记录时长并集 +5%。
+    /// </summary>
+    private void RefreshComparisonChartCore(Stopwatch sw)
+    {
+        var vm = Vm;
+        var buffer = vm?.Buffer;
+        if (vm is null || buffer is null) return;
+
+        bool needAxisReset = AutoFitBtn.IsChecked == true;
+        bool updateStats = (DateTime.UtcNow - _lastStatUpdateUtc).TotalMilliseconds >= vm.ChartStatIntervalMs;
+        int decimateTarget = Math.Max(MinDecimationWidth, (int)PlotView.ActualWidth);
+        int maxPoints = ResolveMaxPoints();
+        EnsurePointBuffers(maxPoints);
+
+        bool live = vm.IsRecording;
+        if (live) EnsureLiveOrigin();
+        live = live && _liveOrigin.HasValue;
+
+        double leftMin = double.MaxValue;
+        double leftMax = double.MinValue;
+        double rightMin = double.MaxValue;
+        double rightMax = double.MinValue;
+
+        int visibleChannels = 0;
+        int renderedPoints = 0;
+        bool dataChanged = false;
+        double liveMaxX = 0;
+
+        foreach (var (ch, series) in _seriesMap)
         {
-            _logger?.LogError(ex, "TrendChart refresh exception");
+            var item = _channelMap[ch];
+
+            if (!item.IsVisible)
+            {
+                series.IsVisible = false;
+                if (series.Points.Count > 0)
+                {
+                    series.Points.Clear();
+                    dataChanged = true;
+                }
+                if (!string.IsNullOrEmpty(item.StatText))
+                    item.StatText = string.Empty;
+                continue;
+            }
+
+            visibleChannels++;
+            bool hasRange = false;
+            double chMin = double.MaxValue;
+            double chMax = double.MinValue;
+
+            // 静态记录系列的范围（构建时缓存）
+            if (_recordChannelRanges.TryGetValue(ch, out var recordRange))
+            {
+                chMin = recordRange.Min;
+                chMax = recordRange.Max;
+                hasRange = true;
+            }
+
+            if (live)
+            {
+                // live：只显示本次记录开始之后的采样，X = 相对记录起点秒
+                int filled = buffer.GetRecentSnapshotInto(ch, maxPoints, _snapBuf);
+                DateTime origin = _liveOrigin!.Value;
+                int segStart = -1;
+                for (int i = 0; i < filled; i++)
+                {
+                    if (_snapBuf[i].Time >= origin)
+                    {
+                        segStart = i;
+                        break;
+                    }
+                }
+
+                if (segStart >= 0)
+                {
+                    int segCount = filled - segStart;
+                    _newPointsReuse.Clear();
+                    DecimateLiveSegment(_snapBuf, segStart, segCount, origin, decimateTarget,
+                        _newPointsReuse, out double lMin, out double lMax);
+                    if (vm.SmoothDisplay)
+                        ApplyEma(_newPointsReuse, EmaAlpha);
+
+                    if (_newPointsReuse.Count > 0)
+                    {
+                        series.IsVisible = true;
+                        series.Points.Clear();
+                        series.Points.AddRange(_newPointsReuse);
+                        renderedPoints += _newPointsReuse.Count;
+                        dataChanged = true;
+
+                        double lastX = _newPointsReuse[^1].X;
+                        if (lastX > liveMaxX) liveMaxX = lastX;
+
+                        if (lMin < chMin) chMin = lMin;
+                        if (lMax > chMax) chMax = lMax;
+                        hasRange = true;
+                    }
+                    else
+                    {
+                        series.IsVisible = false;
+                        if (series.Points.Count > 0)
+                        {
+                            series.Points.Clear();
+                            dataChanged = true;
+                        }
+                    }
+                }
+                else
+                {
+                    series.IsVisible = false;
+                    if (series.Points.Count > 0)
+                    {
+                        series.Points.Clear();
+                        dataChanged = true;
+                    }
+                }
+            }
+            else
+            {
+                // 未记录时不渲染冻结的 live 缓存
+                series.IsVisible = false;
+                if (series.Points.Count > 0)
+                {
+                    series.Points.Clear();
+                    dataChanged = true;
+                }
+            }
+
+            if (hasRange)
+            {
+                if (updateStats)
+                    UpdateStatText(item, ch, chMin, chMax);
+                IncludeAxisRange(item, chMin, chMax, ref leftMin, ref leftMax, ref rightMin, ref rightMax);
+            }
+            else if (!string.IsNullOrEmpty(item.StatText))
+            {
+                item.StatText = string.Empty;
+            }
         }
-        finally
+
+        if (updateStats)
+            _lastStatUpdateUtc = DateTime.UtcNow;
+
+        bool axisChanged = false;
+
+        // X 轴：进入/切换对比或自适应开启时，拟合选中记录时长并集 +5%
+        bool needXFit = _forceComparisonXFit
+            || (needAxisReset && (DateTime.UtcNow - _lastAxisFitUtc).TotalMilliseconds >= vm.ChartAutoFitIntervalMs);
+
+        if (needXFit && TryGetComparisonXMax(live, liveMaxX, out double xMax))
         {
-            _renderPending = false;
+            double pad = Math.Max(0.15, xMax * 0.05);
+            _suppressAutoFitOff = true;
+            _timeAxis.Zoom(0, xMax + pad);
+            _suppressAutoFitOff = false;
+            _forceComparisonXFit = false;
+            axisChanged = true;
         }
+
+        if ((needAxisReset || _needsInitialFit) && (DateTime.UtcNow - _lastAxisFitUtc).TotalMilliseconds >= vm.ChartAutoFitIntervalMs)
+        {
+            _needsInitialFit = false;
+            _suppressAutoFitOff = true;
+            if (leftMin <= leftMax) axisChanged |= SmoothApplyAxisRange(_leftAxis, leftMin, leftMax, ref _leftDisplayRange);
+            if (rightMin <= rightMax) axisChanged |= SmoothApplyAxisRange(_rightAxis, rightMin, rightMax, ref _rightDisplayRange);
+            _suppressAutoFitOff = false;
+            _lastAxisFitUtc = DateTime.UtcNow;
+        }
+
+        if (_cursorRulerShown)
+        {
+            var cursorText = BuildCursorRulerText(_cursorLineX.X, _cursorLineY.Y);
+            vm.CursorRulerText = cursorText;
+            UpdateCursorPopup(cursorText);
+        }
+
+        if (dataChanged || axisChanged)
+            _model.InvalidatePlot(false);
+
+        sw.Stop();
+        vm.ReportRenderResult(sw.Elapsed.TotalMilliseconds, visibleChannels, renderedPoints);
+    }
+
+    /// <summary>对比模式 X 轴目标范围：选中记录时长并集与 live 当前时长的较大者</summary>
+    private bool TryGetComparisonXMax(bool live, double liveMaxX, out double xMax)
+    {
+        xMax = 0;
+        if (Vm is null) return false;
+
+        foreach (var record in Vm.Records)
+        {
+            if (!record.IsSelected) continue;
+            double duration = record.Record.Duration.TotalSeconds;
+            if (duration > xMax) xMax = duration;
+        }
+
+        if (live && liveMaxX > xMax) xMax = liveMaxX;
+        return xMax > 0;
+    }
+
+    /// <summary>定位活动记录的起点：优先取活动捕获的首条采样时间（与 record.StartTime 同源）</summary>
+    private void EnsureLiveOrigin()
+    {
+        if (_liveOrigin.HasValue || Vm?.Buffer is null || !Vm.IsRecording) return;
+
+        // 活动捕获已有采样：直接使用其首采样时间，保证与记录叠加的 X 轴严格对齐
+        if (Vm.ActiveRecordStartTime is { } captureStart)
+        {
+            _liveOrigin = captureStart;
+            return;
+        }
+
+        int maxPoints = ResolveMaxPoints();
+        EnsurePointBuffers(maxPoints);
+        int filled = Vm.Buffer.GetRecentSnapshotInto(TrendChannel.Speed, maxPoints, _snapBuf);
+        if (filled == 0) return;
+
+        if (_liveSeedTime.HasValue)
+        {
+            DateTime seed = _liveSeedTime.Value;
+            for (int i = 0; i < filled; i++)
+            {
+                if (_snapBuf[i].Time > seed)
+                {
+                    _liveOrigin = _snapBuf[i].Time;
+                    return;
+                }
+            }
+            return; // 新采样尚未到达，下一帧再试
+        }
+
+        // 记录开始时缓冲为空（或中途附挂）：以当前最旧可见采样作为起点
+        _liveOrigin = _snapBuf[0].Time;
+    }
+
+    /// <summary>live 段抽稀：X 相对记录起点秒，桶内取最后一点，min/max 扫描全段用于统计</summary>
+    private static void DecimateLiveSegment(
+        TrendPoint[] data, int startIdx, int count, DateTime origin, int targetWidth,
+        List<DataPoint> dest, out double min, out double max)
+    {
+        dest.Clear();
+        min = double.MaxValue;
+        max = double.MinValue;
+        if (count <= 0) return;
+
+        double ToX(TrendPoint p) => (p.Time - origin).TotalSeconds;
+
+        if (count <= targetWidth)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var p = data[startIdx + i];
+                dest.Add(new DataPoint(ToX(p), p.Value));
+                if (p.Value < min) min = p.Value;
+                if (p.Value > max) max = p.Value;
+            }
+            return;
+        }
+
+        int step = count / targetWidth;
+        for (int col = 0; col < targetWidth; col++)
+        {
+            int start = col * step;
+            int end = col < targetWidth - 1 ? start + step : count;
+            if (start >= count) break;
+
+            var last = data[startIdx + end - 1];
+            dest.Add(new DataPoint(ToX(last), last.Value));
+
+            for (int i = start; i < end; i++)
+            {
+                double v = data[startIdx + i].Value;
+                if (v < min) min = v;
+                if (v > max) max = v;
+            }
+        }
+    }
+
+    /// <summary>静态记录抽稀：约 targetWidth 点/系列，X 相对记录起点秒</summary>
+    private static List<DataPoint> DecimateRecordPoints(
+        IReadOnlyList<TrendPoint> data, DateTime origin, int targetWidth,
+        out double min, out double max)
+    {
+        var dest = new List<DataPoint>(Math.Min(data.Count, targetWidth));
+        min = double.MaxValue;
+        max = double.MinValue;
+
+        int count = data.Count;
+        if (count == 0) return dest;
+
+        double ToX(TrendPoint p) => (p.Time - origin).TotalSeconds;
+
+        if (count <= targetWidth)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var p = data[i];
+                dest.Add(new DataPoint(ToX(p), p.Value));
+                if (p.Value < min) min = p.Value;
+                if (p.Value > max) max = p.Value;
+            }
+            return dest;
+        }
+
+        int step = count / targetWidth;
+        for (int col = 0; col < targetWidth; col++)
+        {
+            int start = col * step;
+            int end = col < targetWidth - 1 ? start + step : count;
+            if (start >= count) break;
+
+            var last = data[end - 1];
+            dest.Add(new DataPoint(ToX(last), last.Value));
+
+            for (int i = start; i < end; i++)
+            {
+                double v = data[i].Value;
+                if (v < min) min = v;
+                if (v > max) max = v;
+            }
+        }
+
+        return dest;
+    }
+
+    /// <summary>
+    /// 重建静态记录叠加系列：仅在 RecordsChanged / 通道勾选变化 / 进出对比模式时调用。
+    /// 每条选中记录 × 每个可见通道一条 series，颜色沿用通道 Palette，线型按记录 LineStyleIndex。
+    /// </summary>
+    private void RebuildRecordSeries()
+    {
+        foreach (var series in _recordSeries)
+            _model.Series.Remove(series);
+        _recordSeries.Clear();
+        _recordChannelRanges.Clear();
+
+        if (!_comparisonMode || Vm is null) return;
+
+        var selected = Vm.Records.Where(r => r.IsSelected).ToList();
+        if (selected.Count == 0) return;
+
+        foreach (var recordItem in selected)
+        {
+            var lineStyle = recordItem.LineStyleIndex switch
+            {
+                0 => LineStyle.Solid,
+                1 => LineStyle.Dash,
+                2 => LineStyle.DashDot,
+                _ => LineStyle.Dot,
+            };
+
+            foreach (var item in Vm.Channels)
+            {
+                if (!item.IsVisible) continue;
+
+                var points = recordItem.Record.GetChannel(item.Channel);
+                if (points.Count == 0) continue;
+
+                var data = DecimateRecordPoints(
+                    points, recordItem.Record.StartTime, RecordDecimationTarget,
+                    out double min, out double max);
+                if (data.Count == 0) continue;
+
+                var series = new LineSeries
+                {
+                    Title = $"{recordItem.Name} {item.DisplayName}",
+                    Color = Palette[(int)item.Channel % Palette.Length],
+                    StrokeThickness = 1.5,
+                    LineStyle = lineStyle,
+                    YAxisKey = item.RightAxis ? "Right" : "Left",
+                    TrackerFormatString = "{0}\n{2:0.###} s\n{4:F2}",
+                };
+                series.Points.AddRange(data);
+
+                _model.Series.Add(series);
+                _recordSeries.Add(series);
+
+                if (_recordChannelRanges.TryGetValue(item.Channel, out var range))
+                    _recordChannelRanges[item.Channel] =
+                        (Math.Min(range.Min, min), Math.Max(range.Max, max));
+                else
+                    _recordChannelRanges[item.Channel] = (min, max);
+            }
+        }
+
+        _model.InvalidatePlot(false);
     }
 
     private static bool SmoothApplyAxisRange(LinearAxis axis, double rawMin, double rawMax, ref (double Min, double Max)? displayRange)
@@ -629,7 +1191,28 @@ public partial class TrendChartView : UserControl
         }
     }
 
-    private void Channel_Changed(object sender, RoutedEventArgs e) => RefreshChart();
+    private void Channel_Changed(object sender, RoutedEventArgs e)
+    {
+        // 通道勾选变化：立即按新通道集合重拟坐标轴（不受拟合节流限制），对比模式还要重建记录叠加系列
+        _lastAxisFitUtc = DateTime.MinValue;
+        _leftDisplayRange = null;
+        _rightDisplayRange = null;
+        _needsInitialFit = true;
+        if (_comparisonMode)
+            RebuildRecordSeries();
+        RefreshChart();
+    }
+
+    private void DisplayWindow_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Vm is null) return;
+
+        // 选择了固定窗口时自动开启"自适应"，让时间轴持续跟随最新数据
+        if (Vm.DisplayWindowSeconds > 0 && AutoFitBtn.IsChecked != true)
+            AutoFitBtn.IsChecked = true;
+        else
+            RefreshChart();
+    }
 
     private void HideCursorRuler()
     {
@@ -705,9 +1288,27 @@ public partial class TrendChartView : UserControl
         if (Vm is null) return string.Empty;
 
         var sb = new StringBuilder(320);
-        DateTime t = _timeAxis.ConvertToDateTime(x).ToLocalTime();
         double yScreen = _leftAxis.Transform(yLeft);
         double yRight = _rightAxis.InverseTransform(yScreen);
+
+        // 对比模式：X 为相对秒，遍历全部可见线条（live + 记录叠加），标题用 series.Title
+        if (_comparisonMode)
+        {
+            sb.Append($"游标 t={x:F2}s | YL {yLeft:F2}");
+            if (double.IsFinite(yRight))
+                sb.Append($" | YR {yRight:F2}");
+
+            foreach (var series in _model.Series.OfType<LineSeries>())
+            {
+                if (!series.IsVisible || series.Points.Count == 0) continue;
+                if (!TryGetInterpolatedY(series.Points, x, out double y)) continue;
+                sb.Append($" | {series.Title} {y:F2}");
+            }
+
+            return sb.ToString();
+        }
+
+        DateTime t = ((DateTimeAxis)_timeAxis).ConvertToDateTime(x).ToLocalTime();
 
         sb.Append($"游标 {t:HH:mm:ss.fff} | YL {yLeft:F2}");
         if (double.IsFinite(yRight))
@@ -764,5 +1365,199 @@ public partial class TrendChartView : UserControl
         double alpha = (x - p0.X) / dx;
         y = p0.Y + ((p1.Y - p0.Y) * alpha);
         return true;
+    }
+
+    // ── 右侧实时调参面板 ─────────────────────────────────────
+
+    private void TuningPanelBtn_Changed(object sender, RoutedEventArgs e)
+    {
+        if (TuningPanel is null || TuningSplitter is null || SplitterCol is null || TuningPanelCol is null)
+            return;
+
+        bool show = TuningPanelBtn.IsChecked == true;
+        TuningPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        TuningSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        SplitterCol.Width = show ? new GridLength(8) : new GridLength(0);
+        TuningPanelCol.MinWidth = show ? 280 : 0;
+        TuningPanelCol.Width = show ? new GridLength(360) : new GridLength(0);
+    }
+
+    private void BindQuickParameters()
+    {
+        if (QuickParamGrid is null) return;
+
+        var paramVm = _boundVm?.Parameter;
+        if (paramVm is null)
+        {
+            _quickParamViewSource = null;
+            QuickParamGrid.ItemsSource = null;
+            UpdateSelectedParamPanel(null);
+            return;
+        }
+
+        _quickParamViewSource = new CollectionViewSource { Source = paramVm.Items };
+        _quickParamViewSource.Filter += OnQuickParamFilter;
+        QuickParamGrid.ItemsSource = _quickParamViewSource.View;
+        UpdateSelectedParamPanel(QuickParamGrid.SelectedItem as ParameterItem);
+    }
+
+    private void OnQuickParamFilter(object sender, FilterEventArgs e)
+    {
+        if (e.Item is not ParameterItem item)
+        {
+            e.Accepted = false;
+            return;
+        }
+
+        if (WritableOnlyCheckBox?.IsChecked == true && !item.CanWrite)
+        {
+            e.Accepted = false;
+            return;
+        }
+
+        var keyword = QuickParamSearchBox?.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(keyword))
+        {
+            e.Accepted = true;
+            return;
+        }
+
+        e.Accepted = item.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                  || item.Address.Contains(keyword, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void QuickParamSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        => _quickParamViewSource?.View?.Refresh();
+
+    private void QuickParamFilter_Changed(object sender, RoutedEventArgs e)
+        => _quickParamViewSource?.View?.Refresh();
+
+    private void QuickParamGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => UpdateSelectedParamPanel(QuickParamGrid.SelectedItem as ParameterItem);
+
+    private void UpdateSelectedParamPanel(ParameterItem? item)
+    {
+        if (SelectedParamLabel is null || QuickValueBox is null || QuickReadBtn is null || QuickWriteBtn is null)
+            return;
+
+        if (item is null)
+        {
+            SelectedParamLabel.Text = "请选择参数";
+            QuickValueBox.Text = string.Empty;
+            QuickValueBox.IsEnabled = false;
+            QuickReadBtn.IsEnabled = false;
+            QuickWriteBtn.IsEnabled = false;
+            return;
+        }
+
+        var meta = string.IsNullOrWhiteSpace(item.Unit) ? item.EffectText : $"{item.Unit} | {item.EffectText}";
+        SelectedParamLabel.Text = $"{item.Address} {item.Name} ({meta})";
+        QuickValueBox.Text = item.CanRead && item.CurrentValue != "-" && item.CurrentValue != "读取失败"
+            ? item.CurrentValue
+            : string.Empty;
+        QuickValueBox.IsEnabled = item.CanWrite;
+        QuickReadBtn.IsEnabled = item.CanRead;
+        QuickWriteBtn.IsEnabled = item.CanWrite;
+    }
+
+    private async void QuickReadParam_Click(object sender, RoutedEventArgs e)
+    {
+        if (QuickParamGrid.SelectedItem is not ParameterItem item || Vm?.Parameter is null)
+            return;
+
+        await Vm.Parameter.ReadItemAsync(item);
+        if (ReferenceEquals(QuickParamGrid.SelectedItem, item) && item.ReadStatus == ReadStatus.Ok)
+            QuickValueBox.Text = item.CurrentValue;
+    }
+
+    private async void QuickWriteParam_Click(object sender, RoutedEventArgs e)
+    {
+        await CommitQuickValueWriteAsync();
+    }
+
+    private async void QuickValueBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        await CommitQuickValueWriteAsync();
+    }
+
+    /// <summary>快捷参数行：Enter 提交写入；只读参数忽略</summary>
+    private async void QuickParamRow_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        if (sender is not TextBox tb || tb.Tag is not ParameterItem item) return;
+
+        e.Handled = true;
+        if (!item.CanWrite || Vm?.Parameter is null) return;
+
+        var text = tb.Text.Trim();
+        if (string.IsNullOrEmpty(text)) return;
+
+        await Vm.Parameter.WriteItemAsync(item, text);
+        // 回填 item.CurrentValue（强制刷新绑定目标，失败时恢复为真实值便于修正）
+        tb.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+    }
+
+    private async Task CommitQuickValueWriteAsync()
+    {
+        if (QuickParamGrid.SelectedItem is not ParameterItem item || Vm?.Parameter is null)
+            return;
+        if (!item.CanWrite) return;
+
+        var text = QuickValueBox.Text.Trim();
+        if (string.IsNullOrEmpty(text)) return;
+
+        await Vm.Parameter.WriteItemAsync(item, text);
+        if (ReferenceEquals(QuickParamGrid.SelectedItem, item) && item.CurrentValue != "-" && item.CurrentValue != "读取失败")
+            QuickValueBox.Text = item.CurrentValue;
+    }
+
+    private void QuickEditBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox tb || tb.Tag is not ParameterItem item) return;
+
+        if (e.Key == Key.Enter)
+        {
+            var text = tb.Text;
+            _quickEnterCommitting = true;
+            QuickParamGrid.CommitEdit(DataGridEditingUnit.Row, exitEditingMode: true);
+            _ = WriteGridItemAndSyncAsync(item, text);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            item.RollbackWrite();
+            QuickParamGrid.CancelEdit();
+            e.Handled = true;
+        }
+    }
+
+    private async Task WriteGridItemAndSyncAsync(ParameterItem item, string text)
+    {
+        if (Vm?.Parameter is null) return;
+        await Vm.Parameter.WriteItemAsync(item, text);
+        if (ReferenceEquals(QuickParamGrid.SelectedItem, item) && item.CurrentValue != "-" && item.CurrentValue != "读取失败")
+            QuickValueBox.Text = item.CurrentValue;
+    }
+
+    private void QuickParamGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.EditAction != DataGridEditAction.Commit) return;
+
+        if (_quickEnterCommitting)
+        {
+            _quickEnterCommitting = false;
+            return;
+        }
+
+        if (_quickCancellingEdit) return;
+
+        if (e.Row.Item is ParameterItem item)
+            item.RollbackWrite();
+
+        _quickCancellingEdit = true;
+        e.Cancel = true;
+        _quickCancellingEdit = false;
     }
 }

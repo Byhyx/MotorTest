@@ -108,6 +108,21 @@ public class UiSettings
     public int ChartAutoFitIntervalMs { get; set; } = 100;
     public double ChartPointDensity { get; set; } = 1.3;
     public bool ChartSmoothDisplay { get; set; } = true;
+    /// <summary>趋势图时间轴显示窗口（秒），0=显示全部缓冲数据</summary>
+    public int ChartDisplayWindowSeconds { get; set; } = 0;
+
+    /// <summary>数据采集页参数修改快捷区地址清单（按 parameters.csv 地址配置）</summary>
+    public List<string> QuickParameterAddresses { get; set; } =
+    [
+        "0x2011", // 位置比例增益
+        "0x2012", // 速度比例增益
+        "0x2014", // 转矩比例增益
+        "0x2016", // 速度检测滤波系数
+        "0x2017", // 转矩滤波系数
+        "0x2065", // 增益自适应开关
+        "0x206A", // 速度环比例最大值
+        "0x206B", // 速度环积分最小值
+    ];
 }
 
 public class MotorControlSettings
@@ -126,6 +141,8 @@ public class MotorControlSettings
     public int ProfileVelocity { get; set; } = 500;
     public int CycleAccelMs { get; set; } = 200;
     public int CycleDecelMs { get; set; } = 200;
+    /// <summary>位置往复端点停留（毫秒），0 = 不停留</summary>
+    public int DwellMs { get; set; } = 0;
     public int HomingParam2034 { get; set; } = 0;
     public int HomingTimeout { get; set; } = 30;
     public int TargetTorque { get; set; } = 500;

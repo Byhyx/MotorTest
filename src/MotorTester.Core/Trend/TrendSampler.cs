@@ -19,8 +19,13 @@ public sealed class TrendSampler : IDisposable
     private readonly DateTime _monoBaseUtc = DateTime.UtcNow;
     private readonly Stopwatch _monoClock = Stopwatch.StartNew();
 
+    private TrendRecordCapture? _activeCapture;
+
     public TrendDataBuffer Buffer => _buffer;
     public bool IsRecording { get; private set; }
+
+    /// <summary>最近一次 StartRecording 创建的采集记录捕获对象（停止后仍保留，供调用方 Complete）</summary>
+    public TrendRecordCapture? ActiveCapture => Volatile.Read(ref _activeCapture);
 
     public int IntervalMs
     {
@@ -42,14 +47,27 @@ public sealed class TrendSampler : IDisposable
         _motor.DataUpdated += OnDataUpdated;
     }
 
-    public void StartRecording()
+    /// <summary>
+    /// 开始采集：清空待处理帧、创建并保存采集记录捕获对象、启动采样定时器。
+    /// 若已在采集中，直接返回当前捕获对象。
+    /// </summary>
+    public TrendRecordCapture StartRecording()
     {
-        if (IsRecording) return;
+        if (IsRecording && ActiveCapture is { } active)
+            return active;
+
         ClearPendingFrames();
+        var capture = new TrendRecordCapture();
+        Volatile.Write(ref _activeCapture, capture);
         IsRecording = true;
         StartTimer();
+        return capture;
     }
 
+    /// <summary>
+    /// 停止采集：取消采样定时器并清空待处理帧。
+    /// 不自动 Complete 捕获对象，由调用方在停止后调用 TrendRecordCapture.Complete 冻结记录。
+    /// </summary>
     public void StopRecording()
     {
         if (!IsRecording) return;
@@ -112,8 +130,13 @@ public sealed class TrendSampler : IDisposable
                 }
 
                 var time = _monoBaseUtc + _monoClock.Elapsed;
+                var capture = ActiveCapture;
                 foreach (var data in batch)
+                {
                     _buffer.AddBatch(time, data);
+                    // 显示缓冲与采集记录共用同一采样时间
+                    capture?.Append(time, data);
+                }
             }
         }
         catch (OperationCanceledException)

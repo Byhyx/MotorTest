@@ -324,9 +324,12 @@ public sealed class MotorController : IMotorController, IDisposable
     {
         // 写目标位置
         if (!await WriteI32(Cia402ObjectDictionary.TargetPosition.Index, Cia402ObjectDictionary.TargetPosition.SubIndex, targetPulse, ct)) return false;
-        // 控制字 bit4 触发新位置指令：先写 0x000F（bit4=0），再写 0x001F（bit4=1）
+        // 控制字触发新位置指令：bit4=新目标点，bit5=立即生效（允许运动中改写目标）。
+        // 单点定位模式（bit5=0）下驱动器只在上一段定位完成后才接受新目标，往复提前换向时新目标会被忽略，
+        // 故这里先写 0x000F 清 bit4/bit5 形成上升沿，再写 0x003F（0x0F | bit4 | bit5）立即切换目标点。
         if (!await WriteControlWord(0x000F, ct)) return false;
-        return await WriteControlWord(0x001F, ct);
+        await Task.Delay(10, ct);
+        return await WriteControlWord(0x003F, ct);
     }
 
     public async Task<bool> SetProfileVelocityAsync(int rpm, CancellationToken ct = default)

@@ -247,7 +247,7 @@ public sealed class NodeWorkspaceManager : INodeWorkspaceManager
             _timings);
         var motorControl = new MotorControlViewModel(_factory, _dispatcher, _broker, _sdo, _sdoSnapshotStore, _sdoTelemetryService, _settings, _nmt, _timings, torqueSensorMonitor);
         var parameter    = new ParameterViewModel(_parameterService, _dispatcher, _broker, _factory, _tpdoConfig, _rpdoConfig, _sdo, _nmt);
-        var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository);
+        var trend        = new TrendChartViewModel(_factory, _settings, _dispatcher, _mileageRepository, motorControl, parameter);
 
         var modbusVm = new ModbusViewModel(_modbus, _torqueSensorReader, _dispatcher, torqueSensorMonitor);
         modbusVm.SetNodeId(nodeId, _settings.Current.Peripheral);

@@ -194,7 +194,7 @@ Peripheral:
 # ============================================
 Ui:
   # 图表（趋势图）最大点数，超出后 FIFO 淘汰旧点
-  ChartMaxPoints: 800
+  ChartMaxPoints: 5000
   # 运行日志最大行数
   LogMaxLines: 10000
   # 图表数据采样间隔（毫秒）
@@ -209,6 +209,20 @@ Ui:
   ChartPointDensity: 1.3
   # 曲线平滑显示（降采样+EMA）
   ChartSmoothDisplay: true
+  # 趋势图时间轴显示窗口（秒），0=显示全部（可选 5/10/30/60/300）
+  ChartDisplayWindowSeconds: 0
+  # 数据采集页参数修改快捷区参数地址清单，按 parameters.csv 地址配置
+  QuickParameterAddresses:
+    - "0x2011"
+    - "0x2012"
+    - "0x2013"
+    - "0x2014"
+    - "0x2015"
+    - "0x2016"
+    - "0x2017"
+    - "0x2065"
+    - "0x206A"
+    - "0x206B"
 
 # ============================================
 # 电机控制默认参数（节点工作区 > 电机控制 页面）
@@ -245,6 +259,8 @@ MotorControl:
   CycleAccelMs: 200
   # 减速时间（毫秒），对应 0x6084
   CycleDecelMs: 200
+  # 端点停留毫秒，0=不停留
+  DwellMs: 0
 
   # ---- 回零参数 ----
   # 回零方式参数（写 0x2034）

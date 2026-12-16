@@ -6,6 +6,7 @@ namespace MotorTester.Core.Protocols;
 /// 位置往复运动引擎（Core 层，PeriodicTimer 驱动）
 /// - 在位置 A / B 之间来回运动
 /// - 到位判断：先等速度降至 profileVelocity×1%（最小 1 rpm），再检查 |actualPos - targetPos| ≤ positionWindow
+/// - 端点停留：每次到位确认后、反向运动前可停留 dwellMs 毫秒（0 = 不停留；最终循环完成不留停；可被 Stop 立即打断）
 /// - LoopCount = 0 无限循环；> 0 完成后触发 Completed 事件并停止
 /// </summary>
 public sealed class PositionCycleEngine : IDisposable
@@ -48,13 +49,14 @@ public sealed class PositionCycleEngine : IDisposable
     /// <param name="profileVelocity">运动速度 rpm，写 0x6081；0 = 不修改（速度门限自动取该值的 1%，最小 1 rpm）</param>
     /// <param name="accelMs">加速时间 ms，写 0x6083；0 = 不修改</param>
     /// <param name="decelMs">减速时间 ms，写 0x6084；0 = 不修改</param>
+    /// <param name="dwellMs">端点停留 ms，0 = 不停留；每次到位确认后、反向运动前停留（最终循环完成不留停）</param>
     public void Start(int positionA, int positionB, int positionWindow, int loopCount,
-                      int profileVelocity = 0, int accelMs = 0, int decelMs = 0)
+                      int profileVelocity = 0, int accelMs = 0, int decelMs = 0, int dwellMs = 0)
     {
         Stop();
         _cts = new CancellationTokenSource();
         _runTask = RunAsync(positionA, positionB, positionWindow, loopCount,
-                            profileVelocity, accelMs, decelMs, _cts.Token);
+                            profileVelocity, accelMs, decelMs, dwellMs, _cts.Token);
     }
 
     public void Stop()
@@ -67,7 +69,7 @@ public sealed class PositionCycleEngine : IDisposable
     }
 
     private async Task RunAsync(int posA, int posB, int window, int loopCount,
-                                int profileVelocity, int accelMs, int decelMs,
+                                int profileVelocity, int accelMs, int decelMs, int dwellMs,
                                 CancellationToken ct)
     {
         int completed = 0;
@@ -79,6 +81,11 @@ public sealed class PositionCycleEngine : IDisposable
 
         // 速度门限 = profileVelocity 的 1%，最小 1 rpm
         int velThreshold = profileVelocity > 0 ? Math.Max(1, profileVelocity / 100) : 1;
+        // 启动判定门限：明显高于到位门限，避免起步瞬间速度为 0 被误判为"已停稳"
+        int moveThreshold = Math.Max(3, velThreshold * 3);
+        const int arriveConfirmCount = 3;      // 连续 N 次确认才算到位
+        const int noMotionWarnMs = 3000;       // 3s 未检测到运动给出提示
+        const int alreadyThereMs = 1000;       // 目标本来就在窗口内时的启动等待时间
 
         StatusChanged?.Invoke(
             $"启动往复运动 A={posA} B={posB} 误差={window} " +
@@ -92,6 +99,7 @@ public sealed class PositionCycleEngine : IDisposable
             while (!ct.IsCancellationRequested)
             {
                 int target = toB ? posB : posA;
+                int legStartPos = _getActualPosition();
 
                 if (!await _setPosition(target, ct))
                 {
@@ -101,25 +109,66 @@ public sealed class PositionCycleEngine : IDisposable
 
                 StatusChanged?.Invoke($"运动至 {(toB ? "B" : "A")}={target}");
 
-                // 两阶段到位判断：
-                // 阶段1 — 等待速度降至 ±velThreshold rpm
-                // 阶段2 — 速度稳定后确认位置误差 ≤ window
+                // 到位判断（防误判）：
+                // 1) 先确认电机确实开始运动（速度超过 moveThreshold 或位置离开起点）
+                // 2) 运动后要求 速度 ≤ velThreshold 且 位置误差 ≤ window 连续 N 次
+                // 3) 若目标本来就在窗口内，启动等待 alreadyThereMs 后按已到位处理
                 using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_timings.PositionArrivalPollingMs));
-                bool velocitySettled = false;
+                bool motionStarted = false;
+                bool noMotionWarned = false;
+                int arriveConfirm = 0;
+                int basePos = legStartPos;
+                DateTime legStartUtc = DateTime.UtcNow;
+                int lastPos = legStartPos;
+
                 while (await timer.WaitForNextTickAsync(ct))
                 {
                     short vel = _getActualVelocity();
-                    if (!velocitySettled)
+                    int pos = _getActualPosition();
+                    lastPos = pos;
+
+                    if (!motionStarted &&
+                        (Math.Abs(vel) > moveThreshold ||
+                         Math.Abs(pos - basePos) > Math.Max(window, 1)))
                     {
-                        if (Math.Abs(vel) <= velThreshold)
-                            velocitySettled = true;
+                        motionStarted = true;
+                        arriveConfirm = 0;
                     }
-                    else
+
+                    if (!motionStarted)
                     {
-                        if (Math.Abs(_getActualPosition() - target) <= window)
-                            break;
+                        bool alreadyThere =
+                            Math.Abs(pos - target) <= window &&
+                            Math.Abs(vel) <= velThreshold;
+
+                        if (alreadyThere &&
+                            (DateTime.UtcNow - legStartUtc).TotalMilliseconds >= alreadyThereMs)
+                        {
+                            if (++arriveConfirm >= arriveConfirmCount)
+                                break;
+                        }
+                        else
+                        {
+                            arriveConfirm = 0;
+                        }
+
+                        if (!noMotionWarned &&
+                            (DateTime.UtcNow - legStartUtc).TotalMilliseconds >= noMotionWarnMs)
+                        {
+                            noMotionWarned = true;
+                            StatusChanged?.Invoke("未检测到电机运动，请检查使能/模式/限位");
+                        }
+                        continue;
                     }
+
+                    bool slow = Math.Abs(vel) <= velThreshold;
+                    bool inWindow = Math.Abs(pos - target) <= window;
+                    arriveConfirm = slow && inWindow ? arriveConfirm + 1 : 0;
+                    if (arriveConfirm >= arriveConfirmCount)
+                        break;
                 }
+
+                StatusChanged?.Invoke($"到达 {(toB ? "B" : "A")} 实际={lastPos}");
 
                 toB = !toB;
 
@@ -134,6 +183,13 @@ public sealed class PositionCycleEngine : IDisposable
                         Completed?.Invoke();
                         return;
                     }
+                }
+
+                // 端点停留：每次到位确认后、反向运动前停留（最终循环完成路径已在上方 return，不留停）
+                if (dwellMs > 0)
+                {
+                    StatusChanged?.Invoke($"端点停留 {dwellMs}ms");
+                    await Task.Delay(dwellMs, ct);
                 }
             }
         }

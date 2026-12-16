@@ -24,6 +24,11 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private IMotorController? _motor;
     private SdoRealtimeMonitor? _sdoMonitor;
     private MotorRealtimeData _controlData = MotorRealtimeData.Empty;
+    // 实时位置/速度：优先来自 TPDO，无 TPDO 时回退 SDO 快照，供往复引擎无撕裂读取
+    private int   _liveUserPosition;
+    private short _liveActualVelocity;
+    private long  _lastTpdoTicks;
+    private long  _lastDisplayTicks;
     private byte _nodeId = 1;
     private bool _firmwareVersionRead;
     private bool _firmwareVersionReadInProgress;
@@ -122,7 +127,9 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _cycleProfileVelocity = "";
     [ObservableProperty] private string _cycleAccelMs        = "";
     [ObservableProperty] private string _cycleDecelMs        = "";
+    [ObservableProperty] private string _cycleDwellMs        = "";
     [ObservableProperty] private bool   _isCycleRunning;
+    [ObservableProperty] private string _positionCycleStatusText = "就绪";
     private PositionCycleEngine? _cycleEngine;
     private IDisposable? _positionCycleLease;
 
@@ -187,6 +194,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         CycleProfileVelocity = cfg.MotorControl.ProfileVelocity.ToString();
         CycleAccelMs = cfg.MotorControl.CycleAccelMs.ToString();
         CycleDecelMs = cfg.MotorControl.CycleDecelMs.ToString();
+        CycleDwellMs = cfg.MotorControl.DwellMs.ToString();
         HomingParam2034 = cfg.MotorControl.HomingParam2034.ToString();
         HomingTimeout = cfg.MotorControl.HomingTimeout.ToString();
         TargetTorque = cfg.MotorControl.TargetTorque.ToString();
@@ -261,6 +269,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         if (_motor is not null)
         {
             _motor.StateChanged -= OnStateChanged;
+            _motor.DataUpdated -= OnMotorDataUpdated;
             (_motor as IDisposable)?.Dispose();
         }
         if (_sdoMonitor is not null)
@@ -271,8 +280,14 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         }
         _nmt.NodeStateChanged -= OnNmtStateChanged;
 
+        _lastTpdoTicks = 0;
+        _lastDisplayTicks = 0;
+        Volatile.Write(ref _liveUserPosition, 0);
+        Volatile.Write(ref _liveActualVelocity, 0);
+
         _motor = _factory.Create(nodeId);
         _motor.StateChanged += OnStateChanged;
+        _motor.DataUpdated += OnMotorDataUpdated;
         _sdoMonitor = new SdoRealtimeMonitor(nodeId, _sdoSnapshotStore, _sdoTelemetry);
         _sdoMonitor.DataUpdated += OnMonitorDataUpdated;
         ApplySdoRealtimeMonitorState(logMessage: false);
@@ -572,6 +587,8 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         {
             _cycleEngine.Stop();
             ReleasePositionCycleLease();
+            // 复位运行标志，确保数据采集页联动能感知往复已停止并收尾自动记录
+            IsCycleRunning = false;
         }
     }
 
@@ -654,19 +671,97 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void StartPositionCycle()
     {
-        if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
-        if (IsCycleRunning) { AppendLog("位置往复已在运行中"); return; }
-        if (!int.TryParse(PositionA,           out int posA))  { AppendLog("位置 A 无效"); return; }
-        if (!int.TryParse(PositionB,           out int posB))  { AppendLog("位置 B 无效"); return; }
-        if (!int.TryParse(PositionWindow,      out int win))   { AppendLog("到位误差无效"); return; }
-        if (!int.TryParse(LoopCount,           out int loops)) { AppendLog("循环次数无效"); return; }
-        if (!int.TryParse(CycleProfileVelocity, out int vel)  || vel < 0)  { AppendLog("运动速度无效（≥0，0=不修改）"); return; }
-        if (!int.TryParse(CycleAccelMs,        out int accel) || accel < 0){ AppendLog("加速时间无效（≥0，0=不修改）"); return; }
-        if (!int.TryParse(CycleDecelMs,        out int decel) || decel < 0){ AppendLog("减速时间无效（≥0，0=不修改）"); return; }
+        if (!TryParsePositionCycleInputs(out int posA, out int posB, out int win, out int loops, out int vel, out int accel, out int decel, out int dwell))
+            return;
 
         if (!TryAcquireWrite("MotorControl.PositionCycle", out var cycleLease))
             return;
 
+        StartPositionCycleCore(cycleLease, posA, posB, win, loops, vel, accel, decel, dwell);
+    }
+
+    /// <summary>供数据采集页一键启动位置往复：自动确保位置模式与使能状态</summary>
+    [RelayCommand]
+    private async Task StartPositionCycleAutoAsync()
+    {
+        if (!TryParsePositionCycleInputs(out int posA, out int posB, out int win, out int loops, out int vel, out int accel, out int decel, out int dwell))
+            return;
+
+        if (!TryAcquireWrite("MotorControl.PositionCycle", out var cycleLease))
+            return;
+
+        if (!IsTpdoFresh() && !_sdoRealtimeMonitorEnabled)
+        {
+            SetPositionCycleStatus("警告：SDO 实时监控已暂停且未收到 TPDO，位置反馈可能滞后");
+        }
+
+        try
+        {
+            bool isEnabled = (_controlData.StatusWord & 0x6F) == 0x27;
+            bool needEnable = !isEnabled;
+
+            if (_controlData.ActualMode != (sbyte)Cia402Mode.ProfilePosition)
+            {
+                if (isEnabled)
+                {
+                    SetPositionCycleStatus("切换位置模式前正在去使能...");
+                    await _motor!.DisableAsync();
+                    needEnable = true;
+                }
+
+                SetPositionCycleStatus("正在切换到位置模式...");
+                if (!await _motor!.SetModeAsync(Cia402Mode.ProfilePosition))
+                {
+                    SetPositionCycleStatus("切换位置模式失败");
+                    cycleLease.Dispose();
+                    return;
+                }
+            }
+
+            if (needEnable)
+            {
+                SetPositionCycleStatus("正在使能电机...");
+                if (!await _motor!.EnableAsync())
+                {
+                    SetPositionCycleStatus("电机使能失败");
+                    cycleLease.Dispose();
+                    return;
+                }
+            }
+
+            StartPositionCycleCore(cycleLease, posA, posB, win, loops, vel, accel, decel, dwell);
+        }
+        catch (Exception ex)
+        {
+            cycleLease.Dispose();
+            SetPositionCycleStatus($"启动异常: {ex.Message}");
+        }
+    }
+
+    private bool TryParsePositionCycleInputs(out int posA, out int posB, out int win, out int loops, out int vel, out int accel, out int decel, out int dwell)
+    {
+        posA = posB = win = loops = vel = accel = decel = dwell = 0;
+        if (_motor is null) { SetPositionCycleStatus("请先设置节点 ID"); return false; }
+        if (IsCycleRunning) { SetPositionCycleStatus("位置往复已在运行中"); return false; }
+        if (!int.TryParse(PositionA,           out posA))  { SetPositionCycleStatus("位置 A 无效"); return false; }
+        if (!int.TryParse(PositionB,           out posB))  { SetPositionCycleStatus("位置 B 无效"); return false; }
+        if (!int.TryParse(PositionWindow,      out win))   { SetPositionCycleStatus("到位误差无效"); return false; }
+        if (!int.TryParse(LoopCount,           out loops)) { SetPositionCycleStatus("循环次数无效"); return false; }
+        if (!int.TryParse(CycleProfileVelocity, out vel)  || vel < 0)  { SetPositionCycleStatus("运动速度无效（≥0，0=不修改）"); return false; }
+        if (!int.TryParse(CycleAccelMs,        out accel) || accel < 0){ SetPositionCycleStatus("加速时间无效（≥0，0=不修改）"); return false; }
+        if (!int.TryParse(CycleDecelMs,        out decel) || decel < 0){ SetPositionCycleStatus("减速时间无效（≥0，0=不修改）"); return false; }
+        // 停留时间允许留空（= 不停留）；非法或负数拒绝
+        if (!string.IsNullOrWhiteSpace(CycleDwellMs) &&
+            (!int.TryParse(CycleDwellMs, out dwell) || dwell < 0))
+        {
+            SetPositionCycleStatus("停留时间无效（≥0）");
+            return false;
+        }
+        return true;
+    }
+
+    private void StartPositionCycleCore(IDisposable cycleLease, int posA, int posB, int win, int loops, int vel, int accel, int decel, int dwell)
+    {
         ReleasePositionCycleLease();
         _positionCycleLease = cycleLease;
 
@@ -674,24 +769,25 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         {
             _cycleEngine?.Dispose();
             _cycleEngine = new PositionCycleEngine(
-                (pos, ct) => _motor.SetPositionAsync(pos, ct),
-                (rpm, ct) => _motor.SetProfileVelocityAsync(rpm, ct),
-                (ms,  ct) => _motor.SetProfileAccelAsync(ms, ct),
-                (ms,  ct) => _motor.SetProfileDecelAsync(ms, ct),
-                () => _controlData.UserPosition,
-                () => _controlData.ActualVelocity,
+                (pos, ct) => _motor!.SetPositionAsync(pos, ct),
+                (rpm, ct) => _motor!.SetProfileVelocityAsync(rpm, ct),
+                (ms,  ct) => _motor!.SetProfileAccelAsync(ms, ct),
+                (ms,  ct) => _motor!.SetProfileDecelAsync(ms, ct),
+                () => Volatile.Read(ref _liveUserPosition),
+                () => Volatile.Read(ref _liveActualVelocity),
                 _timings);
 
-            _cycleEngine.StatusChanged += msg => AppendLog(msg);
+            _cycleEngine.StatusChanged += msg => SetPositionCycleStatus(msg);
             _cycleEngine.Completed += () => _dispatcher.Invoke(() =>
             {
                 IsCycleRunning = false;
                 ReleasePositionCycleLease();
             });
-            _cycleEngine.Start(posA, posB, win, loops, vel, accel, decel);
+            _cycleEngine.Start(posA, posB, win, loops, vel, accel, decel, dwell);
             IsCycleRunning = true;
-            AppendLog($"往复运动启动 A={posA} B={posB} 误差={win} 循环={(loops == 0 ? "∞" : loops)} " +
-                      $"速度={(vel > 0 ? vel + "rpm" : "不变")} 加速={(accel > 0 ? accel + "ms" : "不变")} 减速={(decel > 0 ? decel + "ms" : "不变")}");
+            SetPositionCycleStatus($"往复运动启动 A={posA} B={posB} 误差={win} 循环={(loops == 0 ? "∞" : loops)} " +
+                      $"速度={(vel > 0 ? vel + "rpm" : "不变")} 加速={(accel > 0 ? accel + "ms" : "不变")} 减速={(decel > 0 ? decel + "ms" : "不变")} " +
+                      $"停留={(dwell > 0 ? dwell + "ms" : "无")}");
         }
         catch
         {
@@ -700,13 +796,19 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void SetPositionCycleStatus(string msg)
+    {
+        AppendLog(msg);
+        _dispatcher.Invoke(() => PositionCycleStatusText = msg);
+    }
+
     [RelayCommand]
     private void StopPositionCycle()
     {
         _cycleEngine?.Stop();
         IsCycleRunning = false;
         ReleasePositionCycleLease();
-        AppendLog("往复运动已停止");
+        SetPositionCycleStatus("往复运动已停止");
     }
 
     // ── 力矩模式命令 ─────────────────────────────────────────
@@ -776,11 +878,34 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         TryStartFirmwareVersionRead(state, force: false);
     }
 
+    /// <summary>TPDO 实时数据（50ms 周期），优先作为位置/速度来源</summary>
+    private void OnMotorDataUpdated(MotorRealtimeData data)
+    {
+        _lastTpdoTicks = Environment.TickCount64;
+        Volatile.Write(ref _liveUserPosition, data.UserPosition);
+        Volatile.Write(ref _liveActualVelocity, data.ActualVelocity);
+        _controlData = data;
+
+        // 显示限频，避免 TPDO 多通道高频刷新拖慢 UI
+        long now = _lastTpdoTicks;
+        if (now - _lastDisplayTicks < 50) return;
+        _lastDisplayTicks = now;
+        UpdateRealtimeDisplay(data);
+    }
+
+    /// <summary>SDO 快照数据：TPDO 新鲜时忽略，避免滞后值覆盖实时值</summary>
     private void OnMonitorDataUpdated(MotorRealtimeData data)
     {
+        if (IsTpdoFresh()) return;
+
+        Volatile.Write(ref _liveUserPosition, data.UserPosition);
+        Volatile.Write(ref _liveActualVelocity, data.ActualVelocity);
         _controlData = data;
         UpdateRealtimeDisplay(data);
     }
+
+    private bool IsTpdoFresh()
+        => _lastTpdoTicks != 0 && Environment.TickCount64 - _lastTpdoTicks < 1000;
 
     private void UpdateRealtimeDisplay(MotorRealtimeData data)
     {
@@ -1038,6 +1163,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         if (_motor is not null)
         {
             _motor.StateChanged -= OnStateChanged;
+            _motor.DataUpdated -= OnMotorDataUpdated;
             (_motor as IDisposable)?.Dispose();
         }
     }

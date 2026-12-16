@@ -57,7 +57,7 @@ if errorlevel 1 goto :fail
 
 echo [7/7] Done.
 echo Output: %cd%\%OUTPUT_DIR%
-echo Exe: %OUTPUT_DIR%\MotorTester.Wpf.exe
+echo Exe: %OUTPUT_DIR%\MotorTester.wpf.exe
 echo Manual: %OUTPUT_DIR%\*.html
 echo.
 if defined NO_PAUSE exit /b 0

@@ -8,6 +8,7 @@ using MotorTester.Core.Abstractions;
 using MotorTester.Core.Peripherals;
 using MotorTester.Core.Settings;
 using MotorTester.Core.TestSequence;
+using MotorTester.Wpf.Services;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -52,8 +53,42 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string _readAddress = "";
     [ObservableProperty] private string _readCount = "";
-    [ObservableProperty] private bool _isOperationResultAutoScroll = true;
     [ObservableProperty] private string _readResult = "";
+    [ObservableProperty] private bool _isRecordingOperationLog;
+    [ObservableProperty] private string _operationLogFilePath = "";
+    private LogFileRecorder? _logRecorder;
+    private byte _nodeId;
+
+    partial void OnIsRecordingOperationLogChanged(bool value)
+    {
+        if (value)
+        {
+            if (_logRecorder is not null)
+                return;
+            _logRecorder = new LogFileRecorder("Modbus操作日志", _nodeId, DateTime.Now);
+            _logRecorder.FileChanged += OnOperationLogFileChanged;
+            _logRecorder.SetBaseline(ReadResult);
+            OnOperationLogFileChanged(_logRecorder.Start());
+        }
+        else
+        {
+            StopLogRecorder();
+        }
+    }
+
+    partial void OnReadResultChanged(string value) => _logRecorder?.WriteDelta(value);
+
+    private void OnOperationLogFileChanged(string path) => OperationLogFilePath = path;
+
+    private void StopLogRecorder()
+    {
+        if (_logRecorder is null)
+            return;
+        _logRecorder.FileChanged -= OnOperationLogFileChanged;
+        _logRecorder.Dispose();
+        _logRecorder = null;
+        OperationLogFilePath = string.Empty;
+    }
     [ObservableProperty] private string _writeAddress = "";
     [ObservableProperty] private string _writeValue = "";
     [ObservableProperty] private int _manualTorqueValue;
@@ -108,6 +143,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     public void SetNodeId(byte nodeId, PeripheralSettings fallback)
     {
+        _nodeId = nodeId;
         _store = new NodeModbusStore(nodeId, fallback);
         ReloadFromSettings();
     }
@@ -478,7 +514,6 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
     {
         return new NodeModbusSettings
         {
-            ModbusEnabled = IsModbusEnabled,
             DynamometerEnabled = IsDynamometerEnabled,
             SensorEnabled = IsTorqueSensorEnabled,
             RelayEnabled = IsRelayEnabled,
@@ -487,8 +522,6 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
             DynamometerTorqueRegister = DynamometerTorqueRegister == 0
                 ? TorqueSensorRegisterParser.DefaultTorqueSetRegister
                 : DynamometerTorqueRegister,
-            SensorStartRegister = SensorStartRegister,
-            SensorRegisterCount = SensorRegisterCount,
             RelaySlaveId = RelaySlaveId == 0 ? (byte)1 : RelaySlaveId,
             RelayStartRegister = RelayStartRegister,
             RelayQuantity = RelayQuantity == 0 ? (ushort)1 : RelayQuantity,
@@ -808,7 +841,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     private static string BuildRangeTablePath(double rangeMaxNm)
     {
-        var dir = Path.Combine(AppContext.BaseDirectory, "DynamometerTables");
+        var dir = Path.Combine(AppContext.BaseDirectory, "data", "DynamometerTables");
         Directory.CreateDirectory(dir);
         return Path.Combine(dir, DynamometerTorqueTableCsv.BuildDefaultFileName(rangeMaxNm));
     }
@@ -1164,13 +1197,6 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
     private static bool IsTransientModbusReadError(Exception ex)
         => ex is TimeoutException or InvalidDataException or IOException;
 
-    [RelayCommand]
-    private void ClearOperationResult()
-    {
-        _operationLogLines.Clear();
-        ReadResult = string.Empty;
-    }
-
     private void AppendOperationResult(string message)
     {
         if (string.IsNullOrWhiteSpace(message))
@@ -1186,6 +1212,7 @@ public partial class ModbusViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        StopLogRecorder();
         _modbus.StatusChanged -= OnStatusChanged;
         SensorMonitor.Dispose();
     }

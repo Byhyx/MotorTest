@@ -18,9 +18,14 @@ public class YamlSettingsService : ISettingsService
 
     public AppSettings Current { get; private set; } = new();
 
-    public YamlSettingsService(string settingsPath = "appsettings.yaml")
+    public YamlSettingsService(string settingsPath = "config/appsettings.yaml")
     {
-        _settingsPath = settingsPath;
+        _settingsPath = Path.IsPathRooted(settingsPath)
+            ? settingsPath
+            : Path.Combine(AppContext.BaseDirectory, settingsPath);
+        var dir = Path.GetDirectoryName(_settingsPath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
         Load();
     }
 

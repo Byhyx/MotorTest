@@ -14,9 +14,6 @@ public sealed class ProtocolTimings
     /// <summary>Modbus 队列写优先调度：连续写入次数上限（达到后插入一次读取）</summary>
     public int ModbusWriteBurstBeforeRead { get; init; } = 5;
 
-    /// <summary>Modbus 遥测快照最大允许陈旧时间 ms（业务层只读快照）</summary>
-    public int ModbusTelemetryCacheMaxAgeMs { get; init; } = 1500;
-
     /// <summary>速度归零判定阈值 rpm</summary>
     public int VelocityZeroThresholdRpm { get; init; } = 5;
 

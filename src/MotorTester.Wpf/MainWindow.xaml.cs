@@ -87,6 +87,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void FirmwareVersion_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_mainViewModel.SelectedWorkspace?.MotorControl is { } motorControl)
+            await motorControl.RefreshFirmwareVersionAsync();
+    }
+
     private void OpenUserManual_Click(object sender, RoutedEventArgs e)
     {
         try

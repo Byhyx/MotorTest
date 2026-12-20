@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Configuration;
+using MotorTester.Core.Parameters;
 using MotorTester.Core.Protocols;
 using MotorTester.Core.Safety;
 using MotorTester.Core.Settings;
@@ -32,6 +33,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     private readonly ISdoSnapshotStore       _sdoSnapshotStore;
     private readonly ISdoTelemetryService    _sdoTelemetryService;
     private readonly IModbusClient           _modbus;
+    private readonly ISdoClient              _sdo;
     private readonly ITorqueSensorReader     _torqueSensorReader;
     private readonly ITorqueTelemetryCache   _torqueTelemetryCache;
     private readonly ModbusViewModel         _modbusVm;
@@ -78,6 +80,13 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _stopTimeS = 3;
     [ObservableProperty] private double _runDurationHours = 1.0;
     [ObservableProperty] private int _loadSequenceCycles = 1;
+
+    // ── EEPROM 测试 ─────────────────────────────────────────
+    [ObservableProperty] private string _eepromCsvPath = "";
+    [ObservableProperty] private int _eepromLoopCount = 1;
+    [ObservableProperty] private bool _eepromWriteParamsEnabled = true;
+    [ObservableProperty] private bool _eepromZeroTestEnabled;
+    [ObservableProperty] private int _eepromZeroTolerance = 100;
 
     // ── 阈值参数 ───────────────────────────────────────────
     [ObservableProperty] private double _currentThreshold = 10.0;
@@ -140,7 +149,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         ITorqueTelemetryCache torqueTelemetryCache,
         ModbusViewModel modbusVm,
         INodeCommandBroker broker,
-        ProtocolTimings timings)
+        ProtocolTimings timings,
+        ISdoClient sdo)
     {
         _factory    = factory;
         _settings   = settings;
@@ -150,6 +160,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         _sdoSnapshotStore = sdoSnapshotStore;
         _sdoTelemetryService = sdoTelemetryService;
         _modbus     = modbus;
+        _sdo        = sdo;
         _torqueSensorReader = torqueSensorReader;
         _torqueTelemetryCache = torqueTelemetryCache;
         _modbusVm   = modbusVm;
@@ -195,6 +206,35 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             ResetStatusSummaryFromConfig();
         ScheduleSaveSettings();
     }
+
+    partial void OnEepromLoopCountChanged(int value)
+    {
+        if (value < 0)
+        {
+            EepromLoopCount = 0;
+            return;
+        }
+
+        if (!IsRunning)
+            ResetStatusSummaryFromConfig();
+        ScheduleSaveSettings();
+    }
+
+    partial void OnEepromWriteParamsEnabledChanged(bool value) => ScheduleSaveSettings();
+    partial void OnEepromZeroTestEnabledChanged(bool value) => ScheduleSaveSettings();
+
+    partial void OnEepromZeroToleranceChanged(int value)
+    {
+        if (value < 0)
+        {
+            EepromZeroTolerance = 0;
+            return;
+        }
+
+        ScheduleSaveSettings();
+    }
+
+    partial void OnEepromCsvPathChanged(string value) => ScheduleSaveSettings();
 
     // ── 参数修改自动保存（500ms 防抖）─────────────────────────
     partial void OnSelectedModeChanged(TestMode value) => ScheduleSaveSettings();
@@ -247,6 +287,11 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         StopTimeS          = s.StopTimeS;
         RunDurationHours   = s.RunDurationHours;
         LoadSequenceCycles = Math.Max(0, s.LoadSequenceCycles);
+        EepromCsvPath      = s.EepromCsvPath ?? "";
+        EepromLoopCount    = Math.Max(0, s.EepromLoopCount);
+        EepromWriteParamsEnabled = s.EepromWriteParamsEnabled;
+        EepromZeroTestEnabled = s.EepromZeroTestEnabled;
+        EepromZeroTolerance = Math.Max(0, s.EepromZeroTolerance);
         CurrentThreshold   = s.CurrentThreshold;
         TorqueThreshold    = s.TorqueThreshold;
 
@@ -258,7 +303,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         RecordFilePath     = s.RecordFilePath;
         if (string.IsNullOrWhiteSpace(RecordFilePath))
         {
-            var dir = Path.Combine(AppContext.BaseDirectory, "TestData");
+            var dir = Path.Combine(AppContext.BaseDirectory, "persist", "TestData");
             Directory.CreateDirectory(dir);
             RecordFilePath = Path.Combine(dir, $"test_node{_nodeId}.xlsx");
         }
@@ -391,7 +436,71 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     {
         if (_motor is null) return;
 
-        if (IsLoadSequenceEnabled() && !_modbusVm.HasDynamometerRangeTable)
+        if (SelectedMode == TestMode.Eeprom)
+        {
+            if (!EepromWriteParamsEnabled && !EepromZeroTestEnabled)
+            {
+                MessageBox.Show(
+                    "请至少勾选一种 EEPROM 测试方式（写入指定参数 / 记录零点）。",
+                    "无法开始测试",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            if (!_modbusVm.IsRelayEnabled)
+            {
+                MessageBox.Show(
+                    "EEPROM 测试需要启用继电器模块。请先在“外设设置”中启用继电器。",
+                    "无法开始测试",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            if (!_modbusVm.IsConnected)
+            {
+                MessageBox.Show(
+                    "EEPROM 测试需要 Modbus 已连接。请先在“外设设置”中连接 Modbus。",
+                    "无法开始测试",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            if (EepromWriteParamsEnabled)
+            {
+                if (string.IsNullOrWhiteSpace(EepromCsvPath) || !File.Exists(EepromCsvPath))
+                {
+                    MessageBox.Show(
+                        "请先选择有效的 EEPROM 测试参数 CSV 文件。",
+                        "无法开始测试",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                try
+                {
+                    var eepromRows = ParameterCsvImportFile.Parse(EepromCsvPath)
+                        .Where(r => r.Index != 0x2006)
+                        .ToList();
+                    if (eepromRows.Count == 0)
+                        throw new InvalidDataException("CSV 中没有可导入参数（0x2006 已跳过）。");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        $"EEPROM 测试参数文件无效：{ex.Message}",
+                        "无法开始测试",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+            }
+        }
+
+        if (SelectedMode != TestMode.Eeprom && IsLoadSequenceEnabled() && !_modbusVm.HasDynamometerRangeTable)
         {
             MessageBox.Show(
                 "已启用负载序列，但未加载有效量程表。请先在“外设联动/测功机”中加载量程表后再开始测试。",
@@ -401,7 +510,7 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (IsLoadSequenceEnabled() && GetPowerCycleRecordFields().Count > 0 && !_modbusVm.IsRelayEnabled)
+        if (SelectedMode != TestMode.Eeprom && IsLoadSequenceEnabled() && GetPowerCycleRecordFields().Count > 0 && !_modbusVm.IsRelayEnabled)
         {
             MessageBox.Show(
                 "记录字段已勾选“上下电记录”，但继电器模块未启用。请先在“外设设置”中启用继电器。",
@@ -447,6 +556,11 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 StopTimeS         = StopTimeS,
                 RunDurationHours  = RunDurationHours,
                 LoadSequenceCycles = Math.Max(0, LoadSequenceCycles),
+                EepromCsvPath     = SelectedMode == TestMode.Eeprom ? EepromCsvPath : string.Empty,
+                EepromLoopCount   = Math.Max(0, EepromLoopCount),
+                EepromWriteParamsEnabled = EepromWriteParamsEnabled,
+                EepromZeroTestEnabled = EepromZeroTestEnabled,
+                EepromZeroTolerance = Math.Max(0, EepromZeroTolerance),
                 CurrentThreshold  = CurrentThreshold,
                 TorqueThreshold   = TorqueThreshold,
                 CoilTemperatureThreshold = CoilTemperatureThreshold,
@@ -458,9 +572,11 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 PowerCycleRecordFields = powerCycleRecordFields,
                 PowerRecoverRetryCount = Math.Max(1, PowerRecoverRetryCount),
                 UserSetTorqueNm = ParseOptionalDouble(UserSetTorqueNmText),
-                RecordFilePath    = IsRecordEnabled && (timeRecordFields.Count > 0 || powerCycleRecordFields.Count > 0)
-                    ? RecordFilePath
-                    : string.Empty,
+                RecordFilePath    = SelectedMode == TestMode.Eeprom
+                    ? string.Empty
+                    : IsRecordEnabled && (timeRecordFields.Count > 0 || powerCycleRecordFields.Count > 0)
+                        ? RecordFilePath
+                        : string.Empty,
                 NodeId           = _nodeId,
                 ModbusEnabled     = _modbusVm.IsModbusEnabled,
                 ModbusSlaveId     = _modbusVm.DynamometerSlaveId,
@@ -486,7 +602,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 _router,
                 _canBus,
                 _modbusVm.IsTorqueSensorEnabled ? _torqueTelemetryCache : null,
-                _modbusVm.EnterWritePriorityScope);
+                _modbusVm.EnterWritePriorityScope,
+                _sdo);
             _engine.StateChanged += OnEngineStateChanged;
             _engine.ThresholdExceeded += OnThresholdExceeded;
             _engine.LogMessage += OnEngineLog;
@@ -564,7 +681,9 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                         ? e.PhaseElapsedS / e.PhaseTotalS
                         : 0;
                     UpdateStatusSummaryFromEngine(e);
-                    if (_modbusVm.IsDynamometerEnabled && e.CompletedLoops >= 0)
+                    if (SelectedMode == TestMode.Eeprom)
+                        ProgressText = $"循环 {e.CompletedLoops}/{(EepromLoopCount == 0 ? "∞" : EepromLoopCount.ToString(CultureInfo.InvariantCulture))}";
+                    else if (_modbusVm.IsDynamometerEnabled && e.CompletedLoops >= 0)
                         ProgressText = $"步骤 {e.CompletedLoops + 1}  {e.PhaseElapsedS:F1}s / {e.PhaseTotalS:F0}s";
                     else if (IsInfiniteDuration(e.PhaseTotalS))
                         ProgressText = $"已运行 {e.PhaseElapsedS / 3600.0:F3}h / 无限";
@@ -608,6 +727,16 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
     private void UpdateStatusSummaryFromEngine(TestSequenceEngine engine)
     {
+        if (SelectedMode == TestMode.Eeprom)
+        {
+            CurrentTaskDurationText = (Math.Max(0d, engine.PhaseElapsedS) / 3600.0).ToString("F3", CultureInfo.InvariantCulture);
+            ProgressPrimaryLabel = "已完成循环";
+            ProgressPrimaryValue = engine.CompletedLoops.ToString(CultureInfo.InvariantCulture);
+            ProgressSecondaryLabel = "目标循环";
+            ProgressSecondaryValue = EepromLoopCount == 0 ? "无限" : EepromLoopCount.ToString(CultureInfo.InvariantCulture);
+            return;
+        }
+
         var isInfinite = IsInfiniteDuration(engine.PhaseTotalS);
         var taskHours = isInfinite ? 0d : Math.Max(0d, engine.PhaseTotalS) / 3600.0;
         var elapsedHours = Math.Max(0d, engine.PhaseElapsedS) / 3600.0;
@@ -632,6 +761,16 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
 
     private void ResetStatusSummaryFromConfig()
     {
+        if (SelectedMode == TestMode.Eeprom)
+        {
+            CurrentTaskDurationText = "0.000";
+            ProgressPrimaryLabel = "已完成循环";
+            ProgressPrimaryValue = "0";
+            ProgressSecondaryLabel = "目标循环";
+            ProgressSecondaryValue = EepromLoopCount == 0 ? "无限" : EepromLoopCount.ToString(CultureInfo.InvariantCulture);
+            return;
+        }
+
         var taskHours = GetConfiguredCurrentTaskHours();
         var isInfinite = !IsLoadSequenceEnabled() && taskHours <= 0;
         CurrentTaskDurationText = isInfinite ? "无限" : taskHours.ToString("F3", CultureInfo.InvariantCulture);
@@ -742,6 +881,11 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         StopTimeS            = StopTimeS,
         RunDurationHours      = RunDurationHours,
         LoadSequenceCycles    = Math.Max(0, LoadSequenceCycles),
+        EepromCsvPath      = EepromCsvPath,
+        EepromLoopCount    = Math.Max(0, EepromLoopCount),
+        EepromWriteParamsEnabled = EepromWriteParamsEnabled,
+        EepromZeroTestEnabled = EepromZeroTestEnabled,
+        EepromZeroTolerance = Math.Max(0, EepromZeroTolerance),
         CurrentThreshold     = CurrentThreshold,
         TorqueThreshold      = TorqueThreshold,
         CoilTemperatureThreshold = CoilTemperatureThreshold,
@@ -786,6 +930,11 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         StopTimeS            = p.StopTimeS;
         RunDurationHours      = p.RunDurationHours;
         LoadSequenceCycles    = Math.Max(0, p.LoadSequenceCycles);
+        EepromCsvPath      = p.EepromCsvPath ?? "";
+        EepromLoopCount    = Math.Max(0, p.EepromLoopCount);
+        EepromWriteParamsEnabled = p.EepromWriteParamsEnabled;
+        EepromZeroTestEnabled = p.EepromZeroTestEnabled;
+        EepromZeroTolerance = Math.Max(0, p.EepromZeroTolerance);
         CurrentThreshold     = p.CurrentThreshold;
         TorqueThreshold      = p.TorqueThreshold;
 
@@ -826,6 +975,11 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             StopTimeS          = StopTimeS,
             RunDurationHours   = RunDurationHours,
             LoadSequenceCycles = Math.Max(0, LoadSequenceCycles),
+            EepromCsvPath      = EepromCsvPath,
+            EepromLoopCount    = Math.Max(0, EepromLoopCount),
+            EepromWriteParamsEnabled = EepromWriteParamsEnabled,
+            EepromZeroTestEnabled = EepromZeroTestEnabled,
+            EepromZeroTolerance = Math.Max(0, EepromZeroTolerance),
             CurrentThreshold   = CurrentThreshold,
             TorqueThreshold    = TorqueThreshold,
             CoilTemperatureThreshold = CoilTemperatureThreshold,

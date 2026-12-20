@@ -1,6 +1,7 @@
 using System.Globalization;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Configuration;
+using MotorTester.Core.Parameters;
 using MotorTester.Core.Peripherals;
 using MotorTester.Core.Protocols;
 using MotorTester.Core.Safety;
@@ -36,8 +37,13 @@ public sealed class TestSequenceEngine : IDisposable
     private readonly IModbusClient?   _modbus;
     private readonly ICanOpenRouter? _router;
     private readonly ICanBus? _canBus;
+    private readonly ISdoClient? _sdo;
     private readonly ISdoSnapshotStore _sdoSnapshotStore;
     private readonly ISdoTelemetryService _sdoTelemetryService;
+    private bool _isEepromTest;
+    private static readonly byte[] EepromSaveSignature = [0x73, 0x61, 0x76, 0x65];
+    private static readonly SdoRequestOptions EepromSdoOptions =
+        new(Priority: SdoPriority.High, Owner: "TestSequence.Eeprom");
     private readonly ITorqueTelemetryCache? _torqueTelemetryCache;
     private readonly Func<IDisposable>? _enterModbusWritePriorityScope;
     private readonly ProtocolTimings  _timings;
@@ -104,7 +110,8 @@ public sealed class TestSequenceEngine : IDisposable
         ICanOpenRouter? router = null,
         ICanBus? canBus = null,
         ITorqueTelemetryCache? torqueTelemetryCache = null,
-        Func<IDisposable>? enterModbusWritePriorityScope = null)
+        Func<IDisposable>? enterModbusWritePriorityScope = null,
+        ISdoClient? sdoClient = null)
     {
         _motor = motor;
         _timings = timings;
@@ -114,6 +121,7 @@ public sealed class TestSequenceEngine : IDisposable
         _modbus = modbus;
         _router = router;
         _canBus = canBus;
+        _sdo = sdoClient;
         _torqueTelemetryCache = torqueTelemetryCache;
         _enterModbusWritePriorityScope = enterModbusWritePriorityScope;
     }
@@ -137,6 +145,7 @@ public sealed class TestSequenceEngine : IDisposable
         _thresholdTriggered = false;
         _latestData = new MotorRealtimeData();
         _lastAlarmCode = 0;
+        _isEepromTest = config.Mode == TestMode.Eeprom;
         _suspendTimeSampling = false;
         _lastCollectUtc = DateTime.MinValue;
         var timeOnlyFields = config.RecordFields
@@ -155,8 +164,8 @@ public sealed class TestSequenceEngine : IDisposable
 
         _recordInternalEncoder = effectiveRecordFields.Contains("InternalEncoder", StringComparer.Ordinal);
 
-        // 只有配置了记录文件路径时才打开记录器
-        if (!string.IsNullOrWhiteSpace(config.RecordFilePath))
+        // 只有配置了记录文件路径时才打开记录器（EEPROM 测试不记录时间数据）
+        if (!_isEepromTest && !string.IsNullOrWhiteSpace(config.RecordFilePath))
         {
             _recorder.Open(config.RecordFilePath, config.Mode, effectiveRecordFields, null,
                 config.DynamometerEnabled && config.LoadSteps.Count > 0);
@@ -175,8 +184,9 @@ public sealed class TestSequenceEngine : IDisposable
         _positionEngine?.Stop();
         // 2. 再取消测试 CTS，使轮询循环退出
         _cts?.Cancel();
-        // 3. 立即发送电机停止命令，不等引擎当前周期
-        _ = _motor.StopAsync();
+        // 3. 立即发送电机停止命令，不等引擎当前周期（EEPROM 测试不操作电机）
+        if (!_isEepromTest)
+            _ = _motor.StopAsync();
     }
 
     private async Task RunAsync(TestConfig config, CancellationToken ct)
@@ -186,6 +196,12 @@ public sealed class TestSequenceEngine : IDisposable
             Log($"耐久测试开始：节点=0x{config.NodeId:X2}，模式={config.Mode}");
             if (config.NodeId == 0)
                 throw new InvalidOperationException("NodeId 必须在 1~127 范围内。");
+            if (config.Mode == TestMode.Eeprom)
+            {
+                await RunEepromTestAsync(config, ct);
+                StopReason = TestSequenceStopReason.Completed;
+                return;
+            }
             _telemetryLease?.Dispose();
             _telemetryLease = null;
             // 始终注册 SDO 遥测，确保 RefreshMotorTelemetryAsync 能从快照读取数据
@@ -290,8 +306,8 @@ public sealed class TestSequenceEngine : IDisposable
         }
         finally
         {
-            // 仅正常结束时需停电机；手动停止已在 Stop() 中提前发送停止命令
-            if (!_manualStopRequested)
+            // 仅正常结束时需停电机；手动停止已在 Stop() 中提前发送停止命令（EEPROM 测试不操作电机）
+            if (!_manualStopRequested && !_isEepromTest)
             {
                 try { await _motor.StopAsync(); }
                 catch (OperationCanceledException) { }
@@ -308,13 +324,308 @@ public sealed class TestSequenceEngine : IDisposable
             _telemetryLease?.Dispose();
             _telemetryLease = null;
             _recorder.Close();
-            Log("测试结束，电机已停止。");
+            Log(_isEepromTest ? "测试结束。" : "测试结束，电机已停止。");
             SetState(TestSequenceState.Idle, 0);
             var thresholdAlarm = HasThresholdAlarm ? LastAlarm : null;
             Interlocked.Exchange(ref _startFlag, 0);
             if (thresholdAlarm is not null)
                 NotifyThresholdExceeded(thresholdAlarm);
         }
+    }
+
+    private sealed record EepromParamItem(
+        ushort Index, byte SubIndex, long Value, ParameterDefinition? Definition, byte[] Encoded);
+
+    /// <summary>
+    /// EEPROM 掉电保存测试，支持两种方式（可同时勾选，同轮串行执行）：
+    /// 1) 写入指定参数：按 CSV 写入参数 → 写 0x1010:01 保存 → 断电/上电 → 回读逐项对比；
+    /// 2) 记录零点：0x6098=0x23 记录当前位置为零点 → 断电/上电 → 回读 0x6064 对比 |位置| ≤ 误差。
+    /// 任一项不一致/超差立即停止并报明细。
+    /// </summary>
+    private async Task RunEepromTestAsync(TestConfig config, CancellationToken ct)
+    {
+        if (_sdo is null)
+            throw new InvalidOperationException("EEPROM 测试失败：SDO 客户端未初始化。");
+        if (_modbus is null)
+            throw new InvalidOperationException("EEPROM 测试失败：Modbus 未连接。");
+        if (_router is null || _canBus is null)
+            throw new InvalidOperationException("EEPROM 测试失败：CAN 通道或路由未就绪。");
+        if (!config.RelayEnabled)
+            throw new InvalidOperationException("EEPROM 测试失败：继电器模块未启用。");
+
+        var writeParams = config.EepromWriteParamsEnabled;
+        var zeroTest = config.EepromZeroTestEnabled;
+        if (!writeParams && !zeroTest)
+            throw new InvalidOperationException("EEPROM 测试失败：未勾选任何测试方式。");
+
+        var items = new List<EepromParamItem>();
+        if (writeParams)
+        {
+            if (string.IsNullOrWhiteSpace(config.EepromCsvPath))
+                throw new InvalidOperationException("EEPROM 测试失败：未选择参数 CSV 文件。");
+
+            var allRows = ParameterCsvImportFile.Parse(config.EepromCsvPath);
+            var skippedZeroOffset = allRows.Count(r => r.Index == 0x2006);
+            var rows = allRows
+                .Where(r => r.Index != 0x2006)
+                .GroupBy(r => (r.Index, r.SubIndex))
+                .Select(g => g.Last())
+                .ToList();
+            if (rows.Count == 0)
+                throw new InvalidOperationException("EEPROM 测试失败：CSV 中没有可导入参数（0x2006 已跳过）。");
+
+            if (skippedZeroOffset > 0)
+                Log($"EEPROM 测试：已跳过 0x2006 零点偏移值 {skippedZeroOffset} 项。");
+
+            foreach (var row in rows)
+            {
+                if (!ParameterCsvImportFile.TryParseValue(row.ValueText, out var value))
+                    throw new InvalidOperationException(
+                        $"EEPROM 测试 CSV 值无效：0x{row.Index:X4}:{row.SubIndex:X2} = {row.ValueText}");
+
+                var definition = ParameterRegistry.Current.FirstOrDefault(
+                    d => d.Index == row.Index && d.SubIndex == row.SubIndex);
+                items.Add(new EepromParamItem(
+                    row.Index, row.SubIndex, value, definition,
+                    EncodeEepromValue(value, definition)));
+            }
+        }
+
+        var zeroTolerance = Math.Max(0, config.EepromZeroTolerance);
+        var relayConfig = config.RelayModule.Normalize();
+        var cycleTarget = Math.Max(0, config.EepromLoopCount);
+        _runStartTime = DateTime.Now;
+        CompletedLoops = 0;
+        TotalElapsedS = 0;
+        PhaseElapsedS = 0;
+        PhaseTotalS = 0;
+        SetState(TestSequenceState.Running, 0);
+
+        var modeSummary = (writeParams, zeroTest) switch
+        {
+            (true, true) => $"写入参数({items.Count}项)+记录零点(±{zeroTolerance})",
+            (true, false) => $"写入参数({items.Count}项)",
+            _ => $"记录零点(±{zeroTolerance})"
+        };
+        Log($"EEPROM 测试开始：节点=0x{config.NodeId:X2}，方式={modeSummary}，" +
+            $"循环={(cycleTarget == 0 ? "无限" : cycleTarget.ToString(CultureInfo.InvariantCulture))}，" +
+            $"保存后断电延时={relayConfig.OffDelayMs}ms。");
+
+        await WaitWithTimeoutAsync(
+            token => WaitHeartbeatAndActivateIfNeededAsync(config.NodeId, token),
+            TimeSpan.FromSeconds(30),
+            "等待节点心跳",
+            ct);
+
+        var cycle = 0;
+        while (!ct.IsCancellationRequested && (cycleTarget == 0 || cycle < cycleTarget))
+        {
+            cycle++;
+            TotalElapsedS = (DateTime.Now - _runStartTime).TotalSeconds;
+            PhaseElapsedS = TotalElapsedS;
+            StateChanged?.Invoke();
+
+            if (writeParams)
+            {
+                Log($"EEPROM 第 {cycle} 轮：开始写入 {items.Count} 项参数。");
+                foreach (var item in items)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var write = await _sdo.WriteAsync(
+                        config.NodeId,
+                        new OdAddress(item.Index, item.SubIndex),
+                        item.Encoded,
+                        EepromSdoOptions,
+                        ct);
+                    if (!write.Success)
+                        throw new InvalidOperationException(
+                            $"EEPROM 第 {cycle} 轮写入 0x{item.Index:X4}:{item.SubIndex:X2} 失败：中止码 0x{(uint)write.AbortCode:X8}");
+                }
+
+                ct.ThrowIfCancellationRequested();
+                var save = await _sdo.WriteAsync(
+                    config.NodeId,
+                    new OdAddress(0x1010, 0x01),
+                    EepromSaveSignature,
+                    EepromSdoOptions,
+                    ct);
+                if (!save.Success)
+                    throw new InvalidOperationException(
+                        $"EEPROM 第 {cycle} 轮保存参数失败(0x1010:01)：中止码 0x{(uint)save.AbortCode:X8}");
+
+                Log($"EEPROM 第 {cycle} 轮：参数写入并保存完成。");
+            }
+
+            if (zeroTest)
+            {
+                ct.ThrowIfCancellationRequested();
+                Log($"EEPROM 第 {cycle} 轮：记录当前位置为零点(0x6098=0x23)...");
+                if (!await _motor.HomingSetCurrentAsync(ct))
+                    throw new InvalidOperationException($"EEPROM 第 {cycle} 轮记录当前位置为零点失败。");
+                await Task.Delay(100, ct);
+                Log($"EEPROM 第 {cycle} 轮：记录当前位置为零点完成。");
+            }
+
+            Log($"EEPROM 第 {cycle} 轮：延时 {relayConfig.OffDelayMs}ms 后断电。");
+            await Task.Delay(relayConfig.OffDelayMs, ct);
+
+            var relayOff = false;
+            IDisposable? priorityScope = null;
+            try
+            {
+                priorityScope = _enterModbusWritePriorityScope?.Invoke();
+                Log($"EEPROM 第 {cycle} 轮：继电器断电。");
+                await _relayExecutor.WriteOffAsync(_modbus, relayConfig, ModbusPriority.High, ct);
+                relayOff = true;
+                await Task.Delay(relayConfig.OffDelayMs, ct);
+                Log($"EEPROM 第 {cycle} 轮：继电器上电。");
+                await _relayExecutor.WriteOnAsync(_modbus, relayConfig, ModbusPriority.High, ct);
+                relayOff = false;
+            }
+            finally
+            {
+                priorityScope?.Dispose();
+                if (relayOff)
+                {
+                    try
+                    {
+                        await _relayExecutor.WriteOnAsync(_modbus, relayConfig, ModbusPriority.High, CancellationToken.None);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"EEPROM 第 {cycle} 轮：停止时恢复继电器上电失败：{ex.Message}");
+                    }
+                }
+            }
+
+            Log($"EEPROM 第 {cycle} 轮：等待上电后节点通信恢复。");
+            await WaitWithTimeoutAsync(
+                token => WaitHeartbeatAndActivateIfNeededAsync(config.NodeId, token),
+                TimeSpan.FromSeconds(30),
+                "等待上电后心跳",
+                ct);
+            await Task.Delay(100, ct);
+
+            if (writeParams)
+            {
+                Log($"EEPROM 第 {cycle} 轮：开始回读校验 {items.Count} 项参数。");
+                foreach (var item in items)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var read = await _sdo.ReadAsync(
+                        config.NodeId,
+                        new OdAddress(item.Index, item.SubIndex),
+                        EepromSdoOptions,
+                        ct);
+                    if (!read.Success || read.Data is null || read.Data.Length == 0)
+                        throw new InvalidOperationException(
+                            $"EEPROM 第 {cycle} 轮回读 0x{item.Index:X4}:{item.SubIndex:X2} 失败：中止码 0x{(uint)read.AbortCode:X8}");
+
+                    var actual = DecodeEepromReadValue(read.Data, item.Definition, item.Value);
+                    if (actual != item.Value)
+                        throw new InvalidOperationException(
+                            $"EEPROM 第 {cycle} 轮参数校验不一致：0x{item.Index:X4}:{item.SubIndex:X2} " +
+                            $"写入={item.Value} 回读={actual}（回读字节 {Convert.ToHexString(read.Data)}）");
+                }
+            }
+
+            if (zeroTest)
+            {
+                ct.ThrowIfCancellationRequested();
+                Log($"EEPROM 第 {cycle} 轮：回读当前位置(0x6064)校验零点...");
+                var read = await _sdo.ReadAsync(
+                    config.NodeId,
+                    Cia402ObjectDictionary.UserPosition,
+                    EepromSdoOptions,
+                    ct);
+                if (!read.Success || read.Data is null || read.Data.Length < 4)
+                    throw new InvalidOperationException(
+                        $"EEPROM 第 {cycle} 轮读取当前位置(0x6064)失败：中止码 0x{(uint)read.AbortCode:X8}");
+
+                var actualPosition = BitConverter.ToInt32(PadLittleEndian(read.Data, 4), 0);
+                if (Math.Abs((long)actualPosition) > zeroTolerance)
+                    throw new InvalidOperationException(
+                        $"EEPROM 第 {cycle} 轮零点校验失败：当前位置={actualPosition}，允许范围=±{zeroTolerance}");
+
+                Log($"EEPROM 第 {cycle} 轮：零点校验通过，位置={actualPosition}（允许 ±{zeroTolerance}）。");
+            }
+
+            CompletedLoops = cycle;
+            TotalElapsedS = (DateTime.Now - _runStartTime).TotalSeconds;
+            PhaseElapsedS = TotalElapsedS;
+            StateChanged?.Invoke();
+
+            var passed = new List<string>();
+            if (writeParams) passed.Add($"{items.Count} 项参数回读一致");
+            if (zeroTest) passed.Add("零点位置在误差范围内");
+            Log($"EEPROM 第 {cycle} 轮通过：{string.Join("，", passed)}。");
+        }
+
+        Log(cycleTarget == 0
+            ? $"EEPROM 测试已停止（已完成 {CompletedLoops} 轮）。"
+            : $"EEPROM 测试完成：共 {CompletedLoops} 轮全部通过。");
+    }
+
+    private static byte[] EncodeEepromValue(long value, ParameterDefinition? definition)
+    {
+        if (definition is not null)
+        {
+            return definition.DataType switch
+            {
+                ParameterDataType.Int8 => [(byte)(sbyte)value],
+                ParameterDataType.UInt8 => [(byte)value],
+                ParameterDataType.Int16 => BitConverter.GetBytes((short)value),
+                ParameterDataType.UInt16 => BitConverter.GetBytes((ushort)value),
+                ParameterDataType.UInt32 => BitConverter.GetBytes((uint)value),
+                _ => BitConverter.GetBytes((int)value)
+            };
+        }
+
+        if (value is >= short.MinValue and <= ushort.MaxValue)
+            return value < 0
+                ? BitConverter.GetBytes((short)value)
+                : BitConverter.GetBytes((ushort)value);
+
+        if (value is >= int.MinValue and <= uint.MaxValue)
+            return value < 0
+                ? BitConverter.GetBytes((int)value)
+                : BitConverter.GetBytes((uint)value);
+
+        return BitConverter.GetBytes(value);
+    }
+
+    private static long DecodeEepromReadValue(byte[] data, ParameterDefinition? definition, long expected)
+    {
+        if (definition is not null)
+        {
+            return definition.DataType switch
+            {
+                ParameterDataType.Int8 => data.Length >= 1 ? (sbyte)data[0] : 0,
+                ParameterDataType.UInt8 => data.Length >= 1 ? data[0] : 0,
+                ParameterDataType.Int16 => BitConverter.ToInt16(PadLittleEndian(data, 2), 0),
+                ParameterDataType.UInt16 => BitConverter.ToUInt16(PadLittleEndian(data, 2), 0),
+                ParameterDataType.UInt32 => BitConverter.ToUInt32(PadLittleEndian(data, 4), 0),
+                _ => BitConverter.ToInt32(PadLittleEndian(data, 4), 0)
+            };
+        }
+
+        return data.Length switch
+        {
+            1 => expected < 0 ? (sbyte)data[0] : data[0],
+            2 => expected < 0 ? BitConverter.ToInt16(PadLittleEndian(data, 2), 0) : BitConverter.ToUInt16(PadLittleEndian(data, 2), 0),
+            4 => expected < 0 ? BitConverter.ToInt32(PadLittleEndian(data, 4), 0) : BitConverter.ToUInt32(PadLittleEndian(data, 4), 0),
+            _ => data.Length > 4
+                ? (expected < 0 ? BitConverter.ToInt32(data, 0) : BitConverter.ToUInt32(data, 0))
+                : 0
+        };
+    }
+
+    private static byte[] PadLittleEndian(byte[] data, int size)
+    {
+        if (data.Length == size) return data;
+        var buffer = new byte[size];
+        Array.Copy(data, buffer, Math.Min(size, data.Length));
+        return buffer;
     }
 
     /// <summary>

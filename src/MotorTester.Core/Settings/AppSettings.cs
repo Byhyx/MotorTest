@@ -78,15 +78,11 @@ public class PeripheralSettings
     public RelayModuleSettings RelayModule { get; set; } = new();
     public DynamometerTableSettings Dynamometer { get; set; } = new();
 
-    public bool ModbusEnabled { get; set; } = false;
-    public byte ModbusSlaveId { get; set; } = 1;
     public bool DynamometerEnabled { get; set; } = false;
     public bool SensorEnabled { get; set; } = false;
     public byte DynamometerSlaveId { get; set; } = 2;
     public byte SensorSlaveId { get; set; } = 1;
     public ushort DynamometerTorqueRegister { get; set; } = 0x1E00;
-    public ushort SensorStartRegister { get; set; } = 0x0000;
-    public ushort SensorRegisterCount { get; set; } = 6;
 }
 
 public class DynamometerTableSettings
@@ -101,7 +97,6 @@ public class DynamometerTableSettings
 public class UiSettings
 {
     public int ChartMaxPoints { get; set; } = 800;
-    public int LogMaxLines { get; set; } = 10000;
     public int ChartSampleIntervalMs { get; set; } = 50;
     public int ChartRefreshIntervalMs { get; set; } = 33;
     public int ChartStatIntervalMs { get; set; } = 250;

@@ -1,4 +1,5 @@
-﻿using System.Threading.Channels;
+﻿using System.Diagnostics;
+using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Models;
@@ -13,6 +14,8 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
     private const int RxBatchSize = 2000;
     private const int TxBatchSize = 48;
     private const int RxChannelCapacity = 8000;
+    // 发送线程等待短暂时间以合并同一批连续入队的帧，降低 USB 发送事务次数
+    private static readonly long TxCoalesceTicks = (long)(Stopwatch.Frequency * 0.0002);
 
     // Timing0/Timing1 per baud rate (ZLG standard values)
     private static readonly Dictionary<BaudRate, (byte T0, byte T1)> BaudTimings = new()
@@ -275,6 +278,22 @@ public sealed class ZlgCanBus : ICanBus, IDisposable
                 int count = 0;
                 while (count < TxBatchSize && _txChannel.Reader.TryRead(out var frame))
                     batch[count++] = frame;
+
+                if (count > 0 && count < TxBatchSize)
+                {
+                    var deadline = Stopwatch.GetTimestamp() + TxCoalesceTicks;
+                    while (count < TxBatchSize)
+                    {
+                        if (_txChannel.Reader.TryRead(out var extra))
+                        {
+                            batch[count++] = extra;
+                            continue;
+                        }
+                        if (Stopwatch.GetTimestamp() >= deadline)
+                            break;
+                        Thread.SpinWait(20);
+                    }
+                }
 
                 if (count > 0)
                     SendFramesBatch(batch, count, ct);

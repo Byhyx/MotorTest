@@ -3,6 +3,7 @@ using MotorTester.Wpf.ViewModels;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace MotorTester.Wpf.Views;
 
@@ -65,16 +66,26 @@ public partial class ParameterView : UserControl
         {
             var text = tb.Text;
             _enterCommitting = true;
-            ParamGrid.CommitEdit(DataGridEditingUnit.Row, exitEditingMode: true);
+            FindAncestor<DataGrid>(tb)?.CommitEdit(DataGridEditingUnit.Row, exitEditingMode: true);
             _ = Vm?.WriteItemAsync(item, text);
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
         {
             item.RollbackWrite();
-            ParamGrid.CancelEdit();
+            FindAncestor<DataGrid>(tb)?.CancelEdit();
             e.Handled = true;
         }
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d is not null)
+        {
+            if (d is T t) return t;
+            d = VisualTreeHelper.GetParent(d);
+        }
+        return null;
     }
 
     private void DataGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)

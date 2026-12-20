@@ -5,6 +5,7 @@ using MotorTester.Core.Abstractions;
 using MotorTester.Core.Protocols;
 using MotorTester.Core.Settings;
 using MotorTester.Wpf.Concurrency;
+using MotorTester.Wpf.Services;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -94,6 +95,40 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _watchdogTimeoutText = "";
     [ObservableProperty] private bool _isWatchdogRunning;
     [ObservableProperty] private string _watchdogLog = "";
+    [ObservableProperty] private bool _isRecordingWatchdogLog;
+    [ObservableProperty] private string _watchdogLogFilePath = "";
+    private LogFileRecorder? _logRecorder;
+
+    partial void OnIsRecordingWatchdogLogChanged(bool value)
+    {
+        if (value)
+        {
+            if (_logRecorder is not null)
+                return;
+            _logRecorder = new LogFileRecorder("看门狗日志", null, DateTime.Now);
+            _logRecorder.FileChanged += OnWatchdogLogFileChanged;
+            _logRecorder.SetBaseline(WatchdogLog);
+            OnWatchdogLogFileChanged(_logRecorder.Start());
+        }
+        else
+        {
+            StopLogRecorder();
+        }
+    }
+
+    partial void OnWatchdogLogChanged(string value) => _logRecorder?.WriteDelta(value);
+
+    private void OnWatchdogLogFileChanged(string path) => WatchdogLogFilePath = path;
+
+    private void StopLogRecorder()
+    {
+        if (_logRecorder is null)
+            return;
+        _logRecorder.FileChanged -= OnWatchdogLogFileChanged;
+        _logRecorder.Dispose();
+        _logRecorder = null;
+        WatchdogLogFilePath = string.Empty;
+    }
     [ObservableProperty] private NodeStateItem? _selectedNode;
     public ObservableCollection<NodeStateItem> NodeStates { get; } = [];
     private byte _activeNodeId;
@@ -241,14 +276,6 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
         if (SelectedNode is null) return;
         _nmt.SendCommand(cmd, SelectedNode.NodeId);
     }
-
-    public event Action<string>? ExportLogRequested;
-
-    [RelayCommand]
-    private void ExportLog() => ExportLogRequested?.Invoke(WatchdogLog);
-
-    [RelayCommand]
-    private void ClearWatchdogLog() => WatchdogLog = string.Empty;
 
     // --- 看门狗 ---
 
@@ -594,6 +621,7 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        StopLogRecorder();
         _watchdogTimer?.Dispose();
         _watchdogTimer = null;
 

@@ -24,6 +24,11 @@ Thumbs.db
 *.log
 nul
 
+# Runtime generated data (logs / persistence / temp files)
+logs/
+persist/
+*.tmp
+
 # Publish
 publish/
 

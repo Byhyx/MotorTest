@@ -246,7 +246,7 @@ public partial class PdoConfigViewModel : ObservableObject
     }
 
     private static string GetDefaultMappableObjectsPath()
-        => Path.Combine(AppContext.BaseDirectory, "pdo_mappable_objects.csv");
+        => Path.Combine(AppContext.BaseDirectory, "data", "pdo_mappable_objects.csv");
 
     private static IReadOnlyList<MappableObject> BuildMappableObjectsFromEds(IReadOnlyList<ParameterDefinition> definitions)
     {

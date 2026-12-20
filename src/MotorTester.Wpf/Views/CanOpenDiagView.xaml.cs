@@ -69,11 +69,6 @@ public partial class CanOpenDiagView : UserControl
 
     private void SubscribeEvents()
     {
-        if (DiagVm is { } vm)
-        {
-            vm.ExportLogRequested -= OnExportLog;
-            vm.ExportLogRequested += OnExportLog;
-        }
         if (RawFrameVm is { } vm2)
         {
             vm2.SaveFileDialogRequested -= OnSaveFileDialogRequested;
@@ -89,7 +84,6 @@ public partial class CanOpenDiagView : UserControl
 
     private void UnsubscribeEvents()
     {
-        if (DiagVm is { } vm) vm.ExportLogRequested -= OnExportLog;
         if (RawFrameVm is { } vm2)
         {
             vm2.SaveFileDialogRequested -= OnSaveFileDialogRequested;
@@ -97,18 +91,6 @@ public partial class CanOpenDiagView : UserControl
             vm2.FrameTrendRequested -= OnFrameTrendRequested;
             vm2.BatchSendRequested -= OnBatchSendRequested;
         }
-    }
-
-    private static void OnExportLog(string text)
-    {
-        var dlg = new SaveFileDialog
-        {
-            Title = "导出监控日志",
-            Filter = "文本文件|*.txt",
-            FileName = $"monitor_log_{DateTime.Now:yyyyMMdd_HHmmss}.txt"
-        };
-        if (dlg.ShowDialog() == true)
-            File.WriteAllText(dlg.FileName, text);
     }
 
     private void OnSaveFileDialogRequested()

@@ -35,6 +35,13 @@ public class TestSequenceSettings
     public double RunDurationHours { get; set; } = 1.0;
     public int LoadSequenceCycles { get; set; } = 1;
 
+    // EEPROM 测试
+    public string EepromCsvPath { get; set; } = "";
+    public int EepromLoopCount { get; set; } = 1;
+    public bool EepromWriteParamsEnabled { get; set; } = true;
+    public bool EepromZeroTestEnabled { get; set; } = false;
+    public int EepromZeroTolerance { get; set; } = 100;
+
     // 阈值参数
     public double CurrentThreshold { get; set; } = 10.0;
     public double TorqueThreshold { get; set; } = 80.0;

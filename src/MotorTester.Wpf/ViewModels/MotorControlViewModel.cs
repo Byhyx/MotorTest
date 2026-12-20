@@ -5,6 +5,7 @@ using MotorTester.Core.Configuration;
 using MotorTester.Core.Protocols;
 using MotorTester.Core.Settings;
 using MotorTester.Wpf.Concurrency;
+using MotorTester.Wpf.Services;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -71,35 +72,42 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     // ── 固件版本 ─────────────────────────────────────────────
     [ObservableProperty] private string _firmwareVersion = "";
 
-    // ── 控制输入：操作模式 ───────────────────────────────────
-    [ObservableProperty] private int _selectedModeIndex;
-
-    /// <summary>供 XAML Visibility 绑定使用</summary>
-    public Cia402Mode SelectedModeKey => AvailableModes[SelectedModeIndex < 0 ? 0 : SelectedModeIndex].Key;
-
-    partial void OnSelectedModeIndexChanged(int value)
+    // ── 控制输入：操作模式（由各操作按钮自动切换） ───────────
+    private async Task<bool> EnsureModeAsync(Cia402Mode mode)
     {
-        OnPropertyChanged(nameof(SelectedModeKey));
-        if (_motor is null || value < 0) return;
-        var item = AvailableModes[value];
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                if (!TryAcquireWrite("MotorControl.SetMode", out var writeLease))
-                    return;
+        if (_motor is null) return false;
+        if (_controlData.ActualMode == (sbyte)mode)
+            return true;
 
-                using var _ = writeLease;
-                await _motor.DisableAsync();
-                bool ok = await _motor.SetModeAsync(item.Key);
-                AppendLog(ok ? $"模式已切换: {item.Value}" : $"模式切换失败: {item.Value}");
-            }
-            catch (Exception ex)
-            {
-                AppendLog($"模式切换异常: {ex.Message}");
-            }
-        });
+        bool wasEnabled = (_controlData.StatusWord & 0x6F) == 0x27;
+        if (wasEnabled)
+            await _motor.DisableAsync();
+
+        bool ok = await _motor.SetModeAsync(mode);
+        if (!ok)
+        {
+            AppendLog($"切换模式失败: {ModeDisplayName(mode)}");
+            return false;
+        }
+
+        if (wasEnabled && !await _motor.EnableAsync())
+        {
+            AppendLog($"切换模式后恢复使能失败: {ModeDisplayName(mode)}");
+            return false;
+        }
+
+        AppendLog($"已自动切换模式: {ModeDisplayName(mode)}");
+        return true;
     }
+
+    private static string ModeDisplayName(Cia402Mode mode) => mode switch
+    {
+        Cia402Mode.Homing          => "回零模式",
+        Cia402Mode.ProfileVelocity => "速度模式",
+        Cia402Mode.ProfilePosition => "位置模式",
+        Cia402Mode.ProfileTorque   => "转矩模式",
+        _                          => mode.ToString()
+    };
 
     // ── 控制输入：速度模式（公共参数） ──────────────────────
     [ObservableProperty] private string _targetVelocity  = "";
@@ -145,16 +153,41 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _accelMs      = "";
 
     // ── 操作日志 ────────────────────────────────────────────
-    [ObservableProperty] private bool _isLogAutoScroll = true;
     [ObservableProperty] private string _log = "";
+    [ObservableProperty] private bool _isRecordingOperationLog;
+    [ObservableProperty] private string _operationLogFilePath = "";
+    private LogFileRecorder? _logRecorder;
 
-    public IReadOnlyList<KeyValuePair<Cia402Mode, string>> AvailableModes { get; } =
-    [
-        new(Cia402Mode.ProfileVelocity, "速度模式 (Profile Velocity)"),
-        new(Cia402Mode.ProfileTorque,   "转矩模式 (Profile Torque)"),
-        new(Cia402Mode.Homing,          "回零模式 (Homing)"),
-        new(Cia402Mode.ProfilePosition, "位置模式 (Profile Position)"),
-    ];
+    partial void OnIsRecordingOperationLogChanged(bool value)
+    {
+        if (value)
+        {
+            if (_logRecorder is not null)
+                return;
+            _logRecorder = new LogFileRecorder("操作日志", _nodeId, DateTime.Now);
+            _logRecorder.FileChanged += OnOperationLogFileChanged;
+            _logRecorder.SetBaseline(Log);
+            OnOperationLogFileChanged(_logRecorder.Start());
+        }
+        else
+        {
+            StopLogRecorder();
+        }
+    }
+
+    partial void OnLogChanged(string value) => _logRecorder?.WriteDelta(value);
+
+    private void OnOperationLogFileChanged(string path) => OperationLogFilePath = path;
+
+    private void StopLogRecorder()
+    {
+        if (_logRecorder is null)
+            return;
+        _logRecorder.FileChanged -= OnOperationLogFileChanged;
+        _logRecorder.Dispose();
+        _logRecorder = null;
+        OperationLogFilePath = string.Empty;
+    }
 
     public MotorControlViewModel(
         IMotorControllerFactory factory,
@@ -226,6 +259,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         AppendLog("正在执行找零...");
         try
         {
+            if (_motor is null) { AppendLog("电机控制器未初始化"); return; }
+            if (!await EnsureModeAsync(Cia402Mode.Homing))
+                return;
+
             var addr = new OdAddress(0x4000, 0x00);
             var result = await _sdo.WriteAsync(_nodeId, addr, [0x01]);
 
@@ -455,6 +492,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
         using var _ = writeLease;
         if (!int.TryParse(TargetVelocity, out int rpm)) { AppendLog("速度值无效"); return; }
+        if (!await EnsureModeAsync(Cia402Mode.ProfileVelocity)) return;
         bool ok = await _motor.SetVelocityAsync(rpm);
         AppendLog(ok ? $"速度指令已发送: {rpm} rpm" : "速度指令失败");
     }
@@ -468,6 +506,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
         using var _ = writeLease;
         if (!int.TryParse(TargetVelocity, out int rpm)) { AppendLog("速度值无效"); return; }
+        if (!await EnsureModeAsync(Cia402Mode.ProfileVelocity)) return;
         bool ok = await _motor.SetVelocityAsync(-rpm);
         AppendLog(ok ? $"反转指令已发送: {-rpm} rpm" : "反转指令失败");
     }
@@ -500,7 +539,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
         using var _ = writeLease;
         if (!int.TryParse(TargetVelocity, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
-        await _motor.SetModeAsync(Cia402Mode.ProfileVelocity);
+        if (!await EnsureModeAsync(Cia402Mode.ProfileVelocity)) return;
         await _motor.SetVelocityAsync(rpm);
     }
 
@@ -513,7 +552,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
         using var _ = writeLease;
         if (!int.TryParse(TargetVelocity, out int rpm) || rpm <= 0) { AppendLog("JOG 速度无效"); return; }
-        await _motor.SetModeAsync(Cia402Mode.ProfileVelocity);
+        if (!await EnsureModeAsync(Cia402Mode.ProfileVelocity)) return;
         await _motor.SetVelocityAsync(-rpm);
     }
 
@@ -532,7 +571,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     // ── 速度正反转循环命令 ───────────────────────────────────
 
     [RelayCommand]
-    private void StartVelCycle()
+    private async Task StartVelCycle()
     {
         if (_motor is null) { AppendLog("请先设置节点 ID"); return; }
         if (IsVelCycleRunning) { AppendLog("速度循环已在运行中"); return; }
@@ -544,6 +583,12 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
         if (!TryAcquireWrite("MotorControl.VelocityCycle", out var cycleLease))
             return;
+
+        if (!await EnsureModeAsync(Cia402Mode.ProfileVelocity))
+        {
+            cycleLease.Dispose();
+            return;
+        }
 
         ReleaseVelCycleLease();
         _velCycleLease = cycleLease;
@@ -822,6 +867,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
         using var _ = writeLease;
         if (!int.TryParse(TargetTorque, out int torque)) { AppendLog("转矩值无效"); return; }
+        if (!await EnsureModeAsync(Cia402Mode.ProfileTorque)) return;
         bool ok = await _motor.SetTorqueAsync(torque);
         if (ok && _motor.State != Cia402State.OperationEnabled)
             await _motor.EnableAsync();
@@ -964,6 +1010,18 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
         StateText = "未使能";
         StateColor = "#888888";
+    }
+
+    /// <summary>供界面点击重新读取伺服软件版本</summary>
+    public async Task RefreshFirmwareVersionAsync()
+    {
+        if (_motor is null || _firmwareVersionReadInProgress)
+            return;
+
+        _firmwareVersionRead = false;
+        _firmwareVersionReadInProgress = true;
+        FirmwareVersion = "伺服软件版本: 读取中...";
+        await ReadFirmwareVersionAsync(_motor, _nodeId);
     }
 
     private void TryStartFirmwareVersionRead(NmtState state, bool force)
@@ -1129,14 +1187,6 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         return await _motor.StopAsync();
     }
 
-    public event Action<string>? ExportLogRequested;
-
-    [RelayCommand]
-    private void ExportLog() => ExportLogRequested?.Invoke(Log);
-
-    [RelayCommand]
-    private void ClearLog() => Log = string.Empty;
-
     private void AppendLog(string msg)
     {
         _dispatcher.Invoke(() =>
@@ -1150,6 +1200,7 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        StopLogRecorder();
         _cycleEngine?.Dispose();
         _velCycleEngine?.Dispose();
         ReleaseCycleLeases();

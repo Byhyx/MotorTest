@@ -13,7 +13,9 @@ public enum TestMode
     /// <summary>位置模式（往复运动）</summary>
     Position,
     /// <summary>力矩模式</summary>
-    Torque
+    Torque,
+    /// <summary>EEPROM 参数掉电保存测试</summary>
+    Eeprom
 }
 
 /// <summary>耐久测试配置参数</summary>
@@ -68,6 +70,22 @@ public class TestConfig
     public double RunDurationHours { get; set; } = 1.0;
     /// <summary>负载序列循环次数，0 = 无限循环</summary>
     public int LoadSequenceCycles { get; set; } = 1;
+
+    // ── EEPROM 测试 ─────────────────────────────────────────
+    /// <summary>EEPROM 测试参数 CSV 文件路径。</summary>
+    public string EepromCsvPath { get; set; } = string.Empty;
+
+    /// <summary>EEPROM 测试循环次数，0 = 无限循环。</summary>
+    public int EepromLoopCount { get; set; } = 1;
+
+    /// <summary>EEPROM 测试：是否执行“写入指定参数”测试。</summary>
+    public bool EepromWriteParamsEnabled { get; set; } = true;
+
+    /// <summary>EEPROM 测试：是否执行“记录零点”测试。</summary>
+    public bool EepromZeroTestEnabled { get; set; } = false;
+
+    /// <summary>EEPROM 记录零点测试允许的位置误差（±counts）。</summary>
+    public int EepromZeroTolerance { get; set; } = 100;
 
     // ── 阈值参数 ────────────────────────────────────────────
     /// <summary>电流阈值 (A)</summary>

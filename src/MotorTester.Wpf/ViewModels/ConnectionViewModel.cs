@@ -55,6 +55,40 @@ public partial class ConnectionViewModel : ObservableObject
     [ObservableProperty] private string _manualModbusValue = "";
     [ObservableProperty] private string _manualModbusResult = "";
     [ObservableProperty] private string _manualModbusHint = "";
+    [ObservableProperty] private bool _isRecordingManualModbusResult;
+    [ObservableProperty] private string _manualModbusResultFilePath = "";
+    private LogFileRecorder? _logRecorder;
+
+    partial void OnIsRecordingManualModbusResultChanged(bool value)
+    {
+        if (value)
+        {
+            if (_logRecorder is not null)
+                return;
+            _logRecorder = new LogFileRecorder("通信设置日志", null, DateTime.Now);
+            _logRecorder.FileChanged += OnManualModbusResultFileChanged;
+            _logRecorder.SetBaseline(ManualModbusResult);
+            OnManualModbusResultFileChanged(_logRecorder.Start());
+        }
+        else
+        {
+            StopLogRecorder();
+        }
+    }
+
+    partial void OnManualModbusResultChanged(string value) => _logRecorder?.WriteDelta(value);
+
+    private void OnManualModbusResultFileChanged(string path) => ManualModbusResultFilePath = path;
+
+    private void StopLogRecorder()
+    {
+        if (_logRecorder is null)
+            return;
+        _logRecorder.FileChanged -= OnManualModbusResultFileChanged;
+        _logRecorder.Dispose();
+        _logRecorder = null;
+        ManualModbusResultFilePath = string.Empty;
+    }
 
     public BaudRate[] BaudRates { get; } = Enum.GetValues<BaudRate>();
     public int[] ModbusBaudRates { get; } = [9600, 19200, 38400, 57600, 115200];
@@ -272,13 +306,6 @@ public partial class ConnectionViewModel : ObservableObject
         {
             AppendManualResult($"错误: {ex.Message}");
         }
-    }
-
-    [RelayCommand]
-    private void ClearManualModbusResult()
-    {
-        _manualOperationLines.Clear();
-        ManualModbusResult = string.Empty;
     }
 
     public event Action? ImportConfigRequested;

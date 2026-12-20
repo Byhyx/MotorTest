@@ -6,7 +6,6 @@ namespace MotorTester.Core.Settings;
 public class NodeModbusSettings
 {
     // ── 外设启用 ───────────────────────────────────────────
-    public bool ModbusEnabled { get; set; }
     public bool DynamometerEnabled { get; set; }
     public bool SensorEnabled { get; set; }
     public bool RelayEnabled { get; set; }
@@ -15,8 +14,6 @@ public class NodeModbusSettings
     public byte DynamometerSlaveId { get; set; } = 2;
     public byte SensorSlaveId { get; set; } = 1;
     public ushort DynamometerTorqueRegister { get; set; } = 0x1E00;
-    public ushort SensorStartRegister { get; set; }
-    public ushort SensorRegisterCount { get; set; } = 6;
 
     // ── 继电器 ────────────────────────────────────────────
     public byte RelaySlaveId { get; set; } = 1;
@@ -41,15 +38,12 @@ public class NodeModbusSettings
     {
         return new NodeModbusSettings
         {
-            ModbusEnabled = p.ModbusEnabled,
             DynamometerEnabled = p.DynamometerEnabled,
             SensorEnabled = p.SensorEnabled,
             RelayEnabled = p.RelayModule.Enabled,
             DynamometerSlaveId = p.DynamometerSlaveId,
             SensorSlaveId = p.SensorSlaveId,
             DynamometerTorqueRegister = p.DynamometerTorqueRegister,
-            SensorStartRegister = p.SensorStartRegister,
-            SensorRegisterCount = p.SensorRegisterCount,
             RelaySlaveId = p.RelayModule.SlaveId,
             RelayStartRegister = p.RelayModule.StartRegister,
             RelayQuantity = p.RelayModule.Quantity,

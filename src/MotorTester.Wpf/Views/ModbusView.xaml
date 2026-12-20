@@ -259,37 +259,29 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- ── 操作结果 ── -->
+                        <!-- ── 操作结果：后台记录到文件 ── -->
                         <Border Background="{StaticResource BgCard}"
                                 BorderBrush="{StaticResource BorderLight}"
                                 BorderThickness="1" CornerRadius="3"
                                 Padding="12,10" Margin="0,0,0,8">
                             <StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <TextBlock Text="操作结果" FontWeight="SemiBold"
-                                               Foreground="{StaticResource TextPrimary}"
-                                               VerticalAlignment="Center"/>
-                                    <CheckBox Content="自动滚动"
-                                              IsChecked="{Binding IsOperationResultAutoScroll, Mode=TwoWay}"
-                                              VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                    <Button Content="清空"
-                                            Command="{Binding ClearOperationResultCommand}"
-                                            Style="{StaticResource BtnGhost}"
-                                            Padding="8,2"
-                                            Margin="8,0,0,0"/>
-                                </StackPanel>
-                                <TextBox x:Name="OperationResultTextBox"
-                                         Text="{Binding ReadResult, Mode=OneWay}"
-                                         IsReadOnly="True"
-                                         TextChanged="OperationResultTextBox_TextChanged"
-                                         PreviewMouseWheel="OperationResultTextBox_PreviewMouseWheel"
-                                         TextWrapping="Wrap" AcceptsReturn="True"
-                                         VerticalScrollBarVisibility="Auto"
-                                         MinHeight="120"
-                                         Background="{StaticResource BgInputDisabled}"
-                                         BorderThickness="0"
-                                         FontFamily="{StaticResource FontMono}"
-                                         FontSize="11"/>
+                                <CheckBox Content="后台记录Modbus操作日志到文件"
+                                          IsChecked="{Binding IsRecordingOperationLog, Mode=TwoWay}"
+                                          VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding OperationLogFilePath}"
+                                           Margin="0,6,0,0"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding OperationLogFilePath}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding OperationLogFilePath}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                         </Border>
                     </StackPanel>

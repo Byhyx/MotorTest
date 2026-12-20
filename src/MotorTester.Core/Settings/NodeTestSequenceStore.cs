@@ -5,7 +5,7 @@ namespace MotorTester.Core.Settings;
 
 /// <summary>
 /// 按节点管理耐久测试参数的独立 YAML 文件存储。
-/// 文件路径: test_sequence_node_{nodeId}.yaml
+/// 文件路径: persist/nodes/test_sequence_node_{nodeId}.yaml
 /// </summary>
 public class NodeTestSequenceStore
 {
@@ -22,7 +22,7 @@ public class NodeTestSequenceStore
 
     public NodeTestSequenceStore(byte nodeId)
     {
-        _filePath = Path.Combine(AppContext.BaseDirectory, $"test_sequence_node_{nodeId}.yaml");
+        _filePath = Path.Combine(AppContext.BaseDirectory, "persist", "nodes", $"test_sequence_node_{nodeId}.yaml");
     }
 
     public TestSequenceSettings Load()
@@ -43,6 +43,9 @@ public class NodeTestSequenceStore
 
     public void Save(TestSequenceSettings settings)
     {
+        var dir = Path.GetDirectoryName(_filePath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
         var tmp = _filePath + ".tmp";
         var yaml = _serializer.Serialize(settings);
         File.WriteAllText(tmp, yaml);

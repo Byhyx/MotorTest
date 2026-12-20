@@ -29,6 +29,7 @@ public partial class App : Application
 
     public App()
     {
+        LegacyLayoutMigrator.Migrate(AppContext.BaseDirectory);
         ConfigureLogging();
 
         var sc = new ServiceCollection();
@@ -85,7 +86,7 @@ public partial class App : Application
 
         sc.AddSingleton<ParameterService>();
         sc.AddSingleton<MileageRepository>(_ =>
-            new MileageRepository(Path.Combine(AppContext.BaseDirectory, "kilometer.csv")));
+            new MileageRepository(Path.Combine(AppContext.BaseDirectory, "persist", "kilometer.csv")));
 
         sc.AddSingleton<ConnectionViewModel>();
         sc.AddSingleton<CommunicationSettingsViewModel>();
@@ -106,7 +107,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        var csvPath = Path.Combine(AppContext.BaseDirectory, "parameters.csv");
+        var csvPath = Path.Combine(AppContext.BaseDirectory, "data", "parameters.csv");
         try
         {
             ParameterRegistry.LoadFromCsv(csvPath);
@@ -123,7 +124,7 @@ public partial class App : Application
         }
 
         // 加载报警码映射表
-        var alarmCsvPath = Path.Combine(AppContext.BaseDirectory, "AlarmCode.csv");
+        var alarmCsvPath = Path.Combine(AppContext.BaseDirectory, "config", "AlarmCode.csv");
         if (File.Exists(alarmCsvPath))
             AlarmDecoder.LoadFromCsv(alarmCsvPath);
 
@@ -142,7 +143,7 @@ public partial class App : Application
 
     private static void ConfigureLogging()
     {
-        var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
+        var logDir = Path.Combine(AppContext.BaseDirectory, "persist", "logs");
         Directory.CreateDirectory(logDir);
 
         var config = new LoggerConfiguration()

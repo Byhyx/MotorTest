@@ -195,8 +195,6 @@ Peripheral:
 Ui:
   # 图表（趋势图）最大点数，超出后 FIFO 淘汰旧点
   ChartMaxPoints: 5000
-  # 运行日志最大行数
-  LogMaxLines: 10000
   # 图表数据采样间隔（毫秒）
   ChartSampleIntervalMs: 50
   # 图表画面刷新间隔（毫秒）
@@ -301,8 +299,6 @@ ProtocolTimings:
   ModbusReadPollingMs: 500
   # Modbus 写优先突发次数（连续 N 次写后才允许读）
   ModbusWriteBurstBeforeRead: 5
-  # Modbus 遥测缓存最大有效时长（毫秒）
-  ModbusTelemetryCacheMaxAgeMs: 1500
   # 速度归零判定阈值（rpm），|实际速度| ≤ 此值视为已归零
   VelocityZeroThresholdRpm: 5
   # 速度归零等待超时（毫秒）

@@ -28,6 +28,7 @@ public partial class TestSequenceView : UserControl
                 TestMode.Velocity => 0,
                 TestMode.Position => 1,
                 TestMode.Torque   => 2,
+                TestMode.Eeprom   => 3,
                 _                 => 0
             };
             vm.ConfigOperationCompleted -= OnConfigOperationCompleted;
@@ -56,9 +57,35 @@ public partial class TestSequenceView : UserControl
                 "Velocity" => TestMode.Velocity,
                 "Position" => TestMode.Position,
                 "Torque"   => TestMode.Torque,
+                "Eeprom"   => TestMode.Eeprom,
                 _          => TestMode.Velocity
             };
         }
+    }
+
+    private void BrowseEepromCsv_Click(object sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm)
+            return;
+
+        var dlg = new OpenFileDialog
+        {
+            Title = "选择 EEPROM 测试参数 CSV 文件",
+            Filter = "CSV 文件 (*.csv)|*.csv|所有文件 (*.*)|*.*"
+        };
+        if (!string.IsNullOrWhiteSpace(vm.EepromCsvPath))
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(vm.EepromCsvPath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                    dlg.InitialDirectory = dir;
+            }
+            catch { }
+        }
+
+        if (dlg.ShowDialog() == true)
+            vm.EepromCsvPath = dlg.FileName;
     }
 
     private void ExportConfig_Click(object sender, RoutedEventArgs e)

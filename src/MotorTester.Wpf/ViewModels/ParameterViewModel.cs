@@ -78,8 +78,30 @@ public partial class ParameterItem : ObservableObject
     public void RollbackWrite() => CurrentValue = _committedValue;
 }
 
+public partial class ParameterCategoryGroup
+{
+    public string Name { get; }
+    public ObservableCollection<ParameterItem> Items { get; } = [];
+    public ICollectionView ItemsView { get; }
+
+    public ParameterCategoryGroup(string name)
+    {
+        Name = name;
+        ItemsView = CollectionViewSource.GetDefaultView(Items);
+    }
+}
+
 public partial class ParameterViewModel : ObservableObject
 {
+    private static readonly string[] CategoryOrder =
+    [
+        "基础与电机",
+        "增益与滤波",
+        "运动控制",
+        "通信",
+        "保护与报警",
+        "抱闸/IO/其他",
+    ];
 
     private readonly ParameterService _service;
     private readonly IUiDispatcher    _dispatcher;
@@ -96,12 +118,25 @@ public partial class ParameterViewModel : ObservableObject
     [ObservableProperty] private int    _progressMax = 1;
     [ObservableProperty] private bool   _isBusy;
     [ObservableProperty] private string _filterText  = "";
+    [ObservableProperty] private bool _isServoPageSelected = true;
+    [ObservableProperty] private bool _isExternalSettingsPageSelected;
+
+    partial void OnIsServoPageSelectedChanged(bool value)
+    {
+        if (value) IsExternalSettingsPageSelected = false;
+    }
+
+    partial void OnIsExternalSettingsPageSelectedChanged(bool value)
+    {
+        if (value) IsServoPageSelected = false;
+    }
 
     private byte _nodeId = 1;
     private CancellationTokenSource? _cts;
 
     public ObservableCollection<ParameterItem> Items { get; } = [];
-    public ICollectionView FilteredItems { get; }
+    public ObservableCollection<ParameterCategoryGroup> Categories { get; } = [];
+    public ModbusViewModel ModbusVm { get; }
 
     public ParameterViewModel(
         ParameterService service,
@@ -111,7 +146,8 @@ public partial class ParameterViewModel : ObservableObject
         ITpdoConfigurator tpdoConfig,
         IRpdoConfigurator rpdoConfig,
         ISdoClient sdo,
-        INmtService nmt)
+        INmtService nmt,
+        ModbusViewModel modbusVm)
     {
         _service    = service;
         _dispatcher = dispatcher;
@@ -121,9 +157,16 @@ public partial class ParameterViewModel : ObservableObject
         _rpdoConfig = rpdoConfig;
         _sdo        = sdo;
         _nmt        = nmt;
+        ModbusVm    = modbusVm;
+
+        foreach (var name in CategoryOrder)
+        {
+            var group = new ParameterCategoryGroup(name);
+            group.ItemsView.Filter = FilterParameter;
+            Categories.Add(group);
+        }
+
         LoadDefinitions(ParameterRegistry.Current);
-        FilteredItems = CollectionViewSource.GetDefaultView(Items);
-        FilteredItems.Filter = FilterParameter;
     }
 
     private bool FilterParameter(object obj)
@@ -137,14 +180,23 @@ public partial class ParameterViewModel : ObservableObject
 
     partial void OnFilterTextChanged(string value)
     {
-        FilteredItems.Refresh();
+        foreach (var group in Categories)
+            group.ItemsView.Refresh();
     }
 
     private void LoadDefinitions(IReadOnlyList<ParameterDefinition> defs)
     {
         Items.Clear();
-        foreach (var d in defs)
-            Items.Add(new ParameterItem(d));
+        foreach (var group in Categories)
+            group.Items.Clear();
+
+        foreach (var d in defs.OrderBy(d => d.Index).ThenBy(d => d.SubIndex))
+        {
+            var item = new ParameterItem(d);
+            Items.Add(item);
+            var category = CategoryOrder.Contains(d.Category) ? d.Category : CategoryOrder[^1];
+            Categories.First(g => g.Name == category).Items.Add(item);
+        }
     }
 
     // ── 节点切换 ────────────────────────────────────────────
@@ -396,11 +448,19 @@ public partial class ParameterViewModel : ObservableObject
                 return;
             }
 
+            // 零点偏移值(0x2006)由电机找零过程维护，参数导入时跳过，避免覆盖已学习零点。
+            var skippedZeroOffset = allRows.Count(r => r.Index == 0x2006);
             // 导入文件允许是参数全集的子集；同地址重复时按最后一行生效。
             var rows = allRows
+                .Where(r => r.Index != 0x2006)
                 .GroupBy(r => (r.Index, r.SubIndex))
                 .Select(g => g.Last())
                 .ToList();
+            if (rows.Count == 0)
+            {
+                StatusText = "导入失败: CSV 中没有可导入参数行（已跳过 0x2006 零点偏移值）";
+                return;
+            }
 
             ProgressMax = rows.Count;
             Progress = 0;
@@ -461,7 +521,8 @@ public partial class ParameterViewModel : ObservableObject
                 + $"写入失败({writeFail})[{FormatAddressList(writeFailAddresses)}]；"
                 + $"值无效({invalidValue})[{FormatAddressList(invalidValueAddresses)}]；"
                 + $"未匹配({notFound})[{FormatAddressList(notFoundAddresses)}]；"
-                + $"只读跳过 {readOnly}。未导入的其他参数保持不变";
+                + $"只读跳过 {readOnly}。未导入的其他参数保持不变"
+                + (skippedZeroOffset > 0 ? $"（已跳过 0x2006 零点偏移值 {skippedZeroOffset} 项）" : "");
         }
         catch (Exception ex)
         {

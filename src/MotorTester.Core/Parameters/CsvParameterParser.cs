@@ -70,9 +70,10 @@ public static class CsvParameterParser
         string dataTypeText = GetColumn(cols, 3).Trim();
         string accessText = GetColumn(cols, 4).Trim();
         string effectText = GetColumn(cols, 5).Trim();
+        string category = GetColumn(cols, 10).Trim();
 
-        string remark = cols.Length > 10
-            ? string.Join(",", cols.Skip(10)).Trim()
+        string remark = cols.Length > 11
+            ? string.Join(",", cols.Skip(11)).Trim()
             : "";
 
         return new ParameterDefinition
@@ -87,6 +88,7 @@ public static class CsvParameterParser
             MaxValue     = ParseOptionalLong(GetColumn(cols, 7)),
             DefaultValue = ParseOptionalLong(GetColumn(cols, 8)),
             Unit         = GetColumn(cols, 9).Trim(),
+            Category     = category,
             Remark       = remark,
         };
     }

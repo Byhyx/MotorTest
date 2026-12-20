@@ -77,11 +77,22 @@ MotorTester.Core.Tests/     — unit tests
 
 ## Configuration Files
 
-- `appsettings.yaml` — main settings (connection, protocol, motor control defaults, mileage calculation)
-- `tpdo-mapping.json` — TPDO1-4 default mappings (loaded on node startup)
-- `parameters.csv` — 73 object dictionary parameters (editable, loaded at startup)
-- `pdo_mappable_objects.csv` — 56 mappable objects for PDO configuration UI
-- `kilometer.csv` — mileage persistence (auto-saved on exit)
+All configuration/data/persistence files live under three output directories (same layout in `src/MotorTester.Wpf/`):
+
+- `config/appsettings.yaml` — main settings (connection, protocol, motor control defaults, mileage calculation)
+- `config/AlarmCode.csv` — alarm code description table
+- `data/parameters.csv` — object dictionary parameters (editable, loaded at startup)
+- `data/pdo_mappable_objects.csv` — mappable objects for PDO configuration UI
+- `data/mapping/tpdo-mapping.json` — TPDO1-4 mapping reference (currently unused at runtime; mappings live in `appsettings.yaml` → `TpdoMapping`)
+- `data/MotorParams/` — firmware parameter CSV sets by reduction ratio / station
+- `data/DynamometerTables/` — dynamometer torque range tables
+- `persist/kilometer.csv` — mileage persistence (auto-saved on exit)
+- `persist/nodes/modbus_node_{id}.yaml` — per-node Modbus peripheral settings
+- `persist/nodes/test_sequence_node_{id}.yaml` — per-node durability test settings
+- `persist/TestData/` — default test record files
+- `persist/logs/` — application logs
+
+`LegacyLayoutMigrator` moves any legacy root-level files into the new layout on startup (only when the target does not already exist); `publish.bat` mirrors the same layout in the publish folder.
 
 ## Important Implementation Notes
 

@@ -5,6 +5,7 @@ using System.IO;
 using MotorTester.Core.Abstractions;
 using MotorTester.Core.Settings;
 using MotorTester.Wpf.Concurrency;
+using MotorTester.Wpf.Services;
 
 namespace MotorTester.Wpf.ViewModels;
 
@@ -24,6 +25,40 @@ public partial class MultiNodeLinkageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _selectedJogAxis;
     [ObservableProperty] private int _selectedControlAxis;
     [ObservableProperty] private string _log = "";
+    [ObservableProperty] private bool _isRecordingLog;
+    [ObservableProperty] private string _logFilePath = "";
+    private LogFileRecorder? _logRecorder;
+
+    partial void OnIsRecordingLogChanged(bool value)
+    {
+        if (value)
+        {
+            if (_logRecorder is not null)
+                return;
+            _logRecorder = new LogFileRecorder("多节点联动日志", null, DateTime.Now);
+            _logRecorder.FileChanged += OnLogFileChanged;
+            _logRecorder.SetBaseline(Log);
+            OnLogFileChanged(_logRecorder.Start());
+        }
+        else
+        {
+            StopLogRecorder();
+        }
+    }
+
+    partial void OnLogChanged(string value) => _logRecorder?.WriteDelta(value);
+
+    private void OnLogFileChanged(string path) => LogFilePath = path;
+
+    private void StopLogRecorder()
+    {
+        if (_logRecorder is null)
+            return;
+        _logRecorder.FileChanged -= OnLogFileChanged;
+        _logRecorder.Dispose();
+        _logRecorder = null;
+        LogFilePath = string.Empty;
+    }
 
     public ObservableCollection<AxisMappingItem> AxisMappings { get; } = new();
     public ObservableCollection<PositionRow> PositionList { get; } = new();
@@ -149,9 +184,6 @@ public partial class MultiNodeLinkageViewModel : ObservableObject, IDisposable
             Log = string.Join('\n', lines);
         });
     }
-
-    [RelayCommand]
-    private void ClearLog() => Log = string.Empty;
 
     [RelayCommand]
     private void ClearAxisMapping()
@@ -341,7 +373,11 @@ public partial class MultiNodeLinkageViewModel : ObservableObject, IDisposable
         catch (Exception ex) { AppendLog($"导出失败: {ex.Message}"); }
     }
 
-    public void Dispose() => (_coordinator as IDisposable)?.Dispose();
+    public void Dispose()
+    {
+        StopLogRecorder();
+        (_coordinator as IDisposable)?.Dispose();
+    }
 }
 
 public partial class AxisMappingItem : ObservableObject

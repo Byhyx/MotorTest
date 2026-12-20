@@ -22,6 +22,7 @@ public class ParameterDefinition
     public long?  MaxValue    { get; init; }
     public long?  DefaultValue{ get; init; }
     public string Unit        { get; init; } = "";
+    public string Category    { get; init; } = "";
     public string Remark      { get; init; } = "";
 
     /// <summary>地址字符串，如 0x2000/0x00</summary>

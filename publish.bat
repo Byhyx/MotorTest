@@ -42,14 +42,34 @@ dotnet publish src/MotorTester.Wpf/MotorTester.Wpf.csproj -c Release -r %RUNTIME
 if errorlevel 1 goto :fail
 
 echo [5/7] Copy runtime config files...
-call :copy_required "%APP_ASSET_DIR%\appsettings.yaml" "%OUTPUT_DIR%\appsettings.yaml"
+if not exist "%OUTPUT_DIR%\config" mkdir "%OUTPUT_DIR%\config"
+if not exist "%OUTPUT_DIR%\data\mapping" mkdir "%OUTPUT_DIR%\data\mapping"
+if not exist "%OUTPUT_DIR%\persist\nodes" mkdir "%OUTPUT_DIR%\persist\nodes"
+call :copy_required "%APP_ASSET_DIR%\config\appsettings.yaml" "%OUTPUT_DIR%\config\appsettings.yaml"
 if errorlevel 1 goto :fail
-call :copy_required "%APP_ASSET_DIR%\AlarmCode.csv" "%OUTPUT_DIR%\AlarmCode.csv"
+call :copy_required "%APP_ASSET_DIR%\config\AlarmCode.csv" "%OUTPUT_DIR%\config\AlarmCode.csv"
 if errorlevel 1 goto :fail
-call :copy_required "%APP_ASSET_DIR%\parameters.csv" "%OUTPUT_DIR%\parameters.csv"
+call :copy_required "%APP_ASSET_DIR%\data\parameters.csv" "%OUTPUT_DIR%\data\parameters.csv"
 if errorlevel 1 goto :fail
-call :copy_required "%APP_ASSET_DIR%\pdo_mappable_objects.csv" "%OUTPUT_DIR%\pdo_mappable_objects.csv"
+call :copy_required "%APP_ASSET_DIR%\data\pdo_mappable_objects.csv" "%OUTPUT_DIR%\data\pdo_mappable_objects.csv"
 if errorlevel 1 goto :fail
+call :copy_required "%APP_ASSET_DIR%\data\mapping\tpdo-mapping.json" "%OUTPUT_DIR%\data\mapping\tpdo-mapping.json"
+if errorlevel 1 goto :fail
+
+rem 兼容旧布局：将发布目录根下遗留文件移动到新目录（目标已存在则不覆盖）
+call :move_if_missing "%OUTPUT_DIR%\appsettings.yaml" "%OUTPUT_DIR%\config\appsettings.yaml"
+call :move_if_missing "%OUTPUT_DIR%\AlarmCode.csv" "%OUTPUT_DIR%\config\AlarmCode.csv"
+call :move_if_missing "%OUTPUT_DIR%\parameters.csv" "%OUTPUT_DIR%\data\parameters.csv"
+call :move_if_missing "%OUTPUT_DIR%\pdo_mappable_objects.csv" "%OUTPUT_DIR%\data\pdo_mappable_objects.csv"
+call :move_if_missing "%OUTPUT_DIR%\tpdo-mapping.json" "%OUTPUT_DIR%\data\mapping\tpdo-mapping.json"
+call :move_if_missing "%OUTPUT_DIR%\kilometer.csv" "%OUTPUT_DIR%\persist\kilometer.csv"
+call :move_if_missing "%OUTPUT_DIR%\MotorParams" "%OUTPUT_DIR%\data\MotorParams"
+call :move_if_missing "%OUTPUT_DIR%\DynamometerTables" "%OUTPUT_DIR%\data\DynamometerTables"
+call :move_if_missing "%OUTPUT_DIR%\TestData" "%OUTPUT_DIR%\persist\TestData"
+call :move_if_missing "%OUTPUT_DIR%\logs" "%OUTPUT_DIR%\persist\logs"
+for %%F in ("%OUTPUT_DIR%\modbus_node_*.yaml" "%OUTPUT_DIR%\test_sequence_node_*.yaml") do (
+    if exist "%%~fF" call :move_if_missing "%%~fF" "%OUTPUT_DIR%\persist\nodes\%%~nxF"
+)
 
 echo [6/7] Copy user manual HTML...
 python "%MANUAL_CONVERTER%" --copy-to "%OUTPUT_DIR%"
@@ -74,6 +94,13 @@ if errorlevel 1 (
     echo [Error] Failed to copy file: %~1
     exit /b 1
 )
+exit /b 0
+
+:move_if_missing
+if not exist "%~1" exit /b 0
+if exist "%~2" exit /b 0
+for %%D in ("%~2") do if not exist "%%~dpD" mkdir "%%~dpD"
+move /y "%~1" "%~2" >nul
 exit /b 0
 
 :fail

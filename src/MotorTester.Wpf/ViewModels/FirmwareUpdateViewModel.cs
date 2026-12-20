@@ -7,9 +7,12 @@ using MotorTester.Core.Models;
 using MotorTester.Core.Parameters;
 using MotorTester.Core.Protocols;
 using MotorTester.Core.Settings;
+using MotorTester.Wpf.Services;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Windows;
 
 namespace MotorTester.Wpf.ViewModels;
@@ -23,6 +26,7 @@ public partial class NodeItem : ObservableObject
     [ObservableProperty] private string _version = "未读取";
     [ObservableProperty] private int _progress;
     [ObservableProperty] private string _status = "就绪";
+    public bool IsUpgradeCompleted { get; set; }
     [ObservableProperty] private string? _paramFilePath;
     [ObservableProperty] private bool _paramFileIsManual;
 
@@ -109,6 +113,47 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
     private string _connectionStatus = string.Empty;
     [ObservableProperty]
     private string _versionStatusText = "固件版本: 未读取";
+    [ObservableProperty]
+    private string _operationLog = string.Empty;
+    [ObservableProperty]
+    private bool _isRecordingOperationLog;
+    [ObservableProperty]
+    private string _operationLogFilePath = string.Empty;
+    private LogFileRecorder? _logRecorder;
+
+    partial void OnIsRecordingOperationLogChanged(bool value)
+    {
+        if (value)
+        {
+            if (_logRecorder is not null)
+                return;
+            _logRecorder = new LogFileRecorder("固件升级日志", null, DateTime.Now);
+            _logRecorder.FileChanged += OnOperationLogFileChanged;
+            _logRecorder.SetBaseline(OperationLog);
+            OnOperationLogFileChanged(_logRecorder.Start());
+        }
+        else
+        {
+            StopLogRecorder();
+        }
+    }
+
+    partial void OnOperationLogChanged(string value) => _logRecorder?.WriteDelta(value);
+
+    private void OnOperationLogFileChanged(string path) => OperationLogFilePath = path;
+
+    private void StopLogRecorder()
+    {
+        if (_logRecorder is null)
+            return;
+        _logRecorder.FileChanged -= OnOperationLogFileChanged;
+        _logRecorder.Dispose();
+        _logRecorder = null;
+        OperationLogFilePath = string.Empty;
+    }
+
+    private const int MaxOperationLogLines = 2000;
+    private readonly Queue<string> _operationLogLines = new();
 
     // Bootloader 通信参数：部分驱动器 Bootloader 使用固定站号/波特率，
     // 与应用层参数无关。默认按现场验证结果使用 2 号站 + 500K。
@@ -119,10 +164,6 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
     private byte _bootloaderNodeId = 2;
     [ObservableProperty]
     private string _selectedBootloaderBaud = "500K";
-
-    // 多个轴共用同一 Bootloader 站号时，可广播同时擦写，总耗时接近单轴
-    [ObservableProperty]
-    private bool _useBroadcastUpgrade = true;
 
     public bool IsOperationBusy => IsUpdating || IsParamBusy || IsConnectingBusy;
     public bool IsF503Selected => SelectedUpgradeType == UpgradeTypeF503;
@@ -166,7 +207,7 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
         _nmtService = nmtService;
         _settings = settings;
         _paramFileResolver = new MotorParamFileResolver(
-            paramRootDirectory ?? Path.Combine(AppContext.BaseDirectory, "MotorParams"));
+            paramRootDirectory ?? Path.Combine(AppContext.BaseDirectory, "data", "MotorParams"));
 
         var currentBaud = Enum.TryParse<BaudRate>(_settings.Current.Connection.BaudRate, out var parsedBaud)
             ? parsedBaud
@@ -184,9 +225,18 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedUpgradeTypeChanged(string value)
     {
+        foreach (var node in Nodes)
+            node.IsUpgradeCompleted = false;
+
         OnPropertyChanged(nameof(IsF503Selected));
         SendDirectionClearCommand.NotifyCanExecuteChanged();
         ImportParametersCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnFilePathChanged(string value)
+    {
+        foreach (var node in Nodes)
+            node.IsUpgradeCompleted = false;
     }
 
     partial void OnIsUpdatingChanged(bool value) => OnPropertyChanged(nameof(IsOperationBusy));
@@ -275,9 +325,11 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
                 : BootloaderNodeId;
 
             ConnectionStatus = "正在发送 Bootloader 退出命令...";
+            AppendOperationLog($"[恢复] 发送 Bootloader 退出命令：节点 0x{bootloaderNode:X2}，Bootloader波特率={SelectedBootloaderBaud}");
             await _updateService.TryExitBootloaderAsync(
                 bootloaderNode, ParseBootloaderBaud(), activeConfig,
-                msg => Serilog.Log.Debug("[F503] {Message}", msg));
+                WriteF503Trace);
+            AppendOperationLog("[恢复] 退出命令发送完成，开始重新扫描节点");
 
             ConnectionStatus = "已发送退出命令，正在重新扫描...";
             await ScanAndMergeNodesAsync();
@@ -299,6 +351,7 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
         if (ids.Count == 0)
         {
             ConnectionStatus = $"未扫描到节点（当前 {SelectedBaudOption?.Display}）。若刚升级失败，设备可能停留在 Bootloader，请点『退出 Bootloader』或给电机断电重启";
+            AppendOperationLog($"[扫描] 未扫描到节点（当前波特率 {SelectedBaudOption?.Display}）");
             return;
         }
 
@@ -311,6 +364,7 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
 
         SelectedNode ??= Nodes.FirstOrDefault(n => ids.Contains(n.NodeId));
         ConnectionStatus = $"扫描到 {ids.Count} 个节点（{SelectedBaudOption?.Display}）：{string.Join(", ", ids.Select(i => $"ID{i}"))}";
+        AppendOperationLog($"[扫描] 扫描到 {ids.Count} 个节点（{SelectedBaudOption?.Display}）：{string.Join(", ", ids.Select(i => $"0x{i:X2}"))}");
     }
 
     private bool CanRunConnectionOperation() => !IsOperationBusy;
@@ -484,90 +538,84 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
 
         var bootloaderNodeId = UseApplicationNodeForBootloader ? (byte?)null : BootloaderNodeId;
         var bootloaderBaud = ParseBootloaderBaud();
-        var willSwitchBaud = bootloaderBaud.HasValue && bootloaderBaud.Value != activeBaud;
-        // Bootloader 固定站号/需要切换波特率时，多轴必须逐台顺序升级（同时升级会争用 2 号）
-        var sequentialF503 = !UseApplicationNodeForBootloader || willSwitchBaud;
 
         IsUpdating = true;
         foreach (var node in targetNodes)
         {
             node.Progress = 0;
-            node.Status = "升级中...";
+            node.Status = "队列等待";
+            node.IsUpgradeCompleted = false;
         }
 
         using var cts = new CancellationTokenSource();
         _operationCts = cts;
+        var totalSw = Stopwatch.StartNew();
 
         try
         {
             var data = await File.ReadAllBytesAsync(FilePath, cts.Token);
             var isF503 = SelectedUpgradeType == UpgradeTypeF503;
+            AppendOperationLog("========== 开始固件升级 ==========");
+            AppendOperationLog($"类型={SelectedUpgradeType}，固件={Path.GetFileName(FilePath)}（{data.Length} 字节），" +
+                               $"目标节点=[{string.Join(",", targetNodes.Select(n => $"0x{n.NodeId:X2}"))}]");
+            AppendOperationLog($"CAN 设备={connection.DeviceIndex}/{connection.Channel}，应用波特率={activeBaud}，" +
+                               $"Bootloader站号={(UseApplicationNodeForBootloader ? "跟随应用" : $"0x{BootloaderNodeId:X2}")}，" +
+                               $"Bootloader波特率={SelectedBootloaderBaud}");
 
             List<(byte NodeId, bool Success)> results;
 
-            var useBroadcast = isF503 && targetNodes.Count > 1 && UseBroadcastUpgrade
-                               && !UseApplicationNodeForBootloader;
-
-            if (useBroadcast)
+            if (isF503)
             {
-                // 广播升级：所有 Bootloader 同站号，先全部切入 Bootloader，再同步擦写
-                var ids = targetNodes.Select(n => n.NodeId).ToList();
-                var pauseIds = Nodes.Where(n => !ids.Contains(n.NodeId))
-                    .Select(n => n.NodeId)
-                    .ToList();
-
-                foreach (var node in targetNodes)
-                {
-                    node.Progress = 0;
-                    node.Status = "广播升级中...";
-                }
-
-                var progress = new Progress<int>(p =>
-                {
-                    foreach (var node in targetNodes)
-                        node.Progress = p;
-                });
-
-                var upgraded = await _updateService.UpdateF503FirmwareBroadcastAsync(
-                    ids, data, progress, cts.Token,
-                    trace: msg => Serilog.Log.Debug("[F503] {Message}", msg),
-                    bootloaderNodeId: bootloaderNodeId,
-                    bootloaderBaudRate: bootloaderBaud,
-                    activeBusConfig: activeConfig,
-                    pauseNodeIds: pauseIds);
-
-                if (cts.IsCancellationRequested)
-                    throw new OperationCanceledException(cts.Token);
-
-                var ok = upgraded > 0;
-                foreach (var node in targetNodes)
-                    node.Status = ok ? "升级成功（广播）" : "升级失败";
-                results = targetNodes.Select(n => (n.NodeId, ok)).ToList();
-            }
-            else if (isF503 && sequentialF503 && targetNodes.Count > 1)
-            {
-                // 逐台升级：每台完成后 Bootloader 会复位，再处理下一台
+                // F503：严格队列逐台升级，当前节点升级成功后再进行下一个；失败则停止队列。
                 results = new List<(byte NodeId, bool Success)>(targetNodes.Count);
-                foreach (var node in targetNodes)
+                for (int i = 0; i < targetNodes.Count; i++)
                 {
                     cts.Token.ThrowIfCancellationRequested();
+                    var node = targetNodes[i];
                     node.Progress = 0;
                     node.Status = "升级中...";
+                    for (int j = i + 1; j < targetNodes.Count; j++)
+                        targetNodes[j].Status = "队列等待";
 
                     // 暂停其它已发现节点，避免其报文干扰 Bootloader 阶段
                     var pauseNodeIds = Nodes.Where(n => n.NodeId != node.NodeId)
                         .Select(n => n.NodeId)
                         .ToList();
+                    AppendOperationLog($"[队列] 节点 0x{node.NodeId:X2} 开始升级（{i + 1}/{targetNodes.Count}），" +
+                                       $"暂停其它节点=[{string.Join(",", pauseNodeIds.Select(id => $"0x{id:X2}"))}]");
 
-                    results.Add(await UpgradeSingleNodeAsync(
-                        node, data, isF503, cts.Token, bootloaderNodeId, bootloaderBaud, activeConfig, pauseNodeIds));
+                    var result = await UpgradeSingleNodeAsync(
+                        node, data, isF503: true, cts.Token, bootloaderNodeId, bootloaderBaud, activeConfig, pauseNodeIds);
+                    results.Add(result);
+                    AppendOperationLog($"[队列] 节点 0x{node.NodeId:X2} 升级{(result.Success ? "成功" : "失败")}");
+
+                    if (!result.Success)
+                    {
+                        var remainingNodes = targetNodes.Skip(i + 1).ToList();
+                        foreach (var remaining in remainingNodes)
+                            remaining.Status = "未升级（前序节点失败）";
+                        AppendOperationLog($"[队列] 节点 0x{node.NodeId:X2} 失败，停止后续升级；" +
+                                           $"未升级节点=[{string.Join(",", remainingNodes.Select(n => $"0x{n.NodeId:X2}"))}]");
+                        Serilog.Log.Warning("[F503] 节点 {NodeId} 升级失败，停止队列，剩余 {Remaining} 个节点未升级",
+                            node.NodeId, targetNodes.Count - i - 1);
+                        break;
+                    }
                 }
             }
             else
             {
+                foreach (var node in targetNodes)
+                {
+                    node.Progress = 0;
+                    node.Status = "升级中...";
+                }
+
+                AppendOperationLog($"[标准升级] 并行升级 {targetNodes.Count} 个节点");
                 results = (await Task.WhenAll(targetNodes.Select(node => UpgradeSingleNodeAsync(
                     node, data, isF503, cts.Token, bootloaderNodeId, bootloaderBaud, activeConfig, null)))).ToList();
             }
+
+            AppendOperationLog($"升级队列结束，总耗时 {totalSw.Elapsed.TotalSeconds:F1}s");
 
             if (cts.IsCancellationRequested)
                 throw new OperationCanceledException(cts.Token);
@@ -581,9 +629,9 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
                 "3. Bootloader 站号应为 2、波特率 500K（除非确认设备使用跟随应用参数）；\n" +
                 "4. 失败后可点『退出 Bootloader』尝试恢复，仍检测不到请断电重启电机。";
 
-            if (results.Count == 1)
+            if (targetNodes.Count == 1)
             {
-                var success = results[0].Success;
+                var success = results.Count > 0 && results[0].Success;
                 var message = success ? "升级成功" : "升级失败" + failureHint;
                 _dispatcher.Invoke(() => MessageBox.Show(message, "提示", MessageBoxButton.OK,
                     success ? MessageBoxImage.Information : MessageBoxImage.Error));
@@ -592,22 +640,31 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
             {
                 var succeeded = results.Where(r => r.Success).Select(r => r.NodeId).ToList();
                 var failed = results.Where(r => !r.Success).Select(r => r.NodeId).ToList();
-                var summary = failed.Count == 0
+                var skipped = targetNodes.Where(n => n.Status.StartsWith("未升级")).Select(n => n.NodeId).ToList();
+                var summary = failed.Count == 0 && skipped.Count == 0
                     ? $"全部 {succeeded.Count} 个节点升级成功（ID: {string.Join(", ", succeeded)}）"
-                    : $"多节点升级完成：成功 {succeeded.Count} 个，失败 {failed.Count} 个\n失败节点 ID: {string.Join(", ", failed)}{failureHint}";
+                    : $"多节点升级结束：成功 {succeeded.Count} 个（{string.Join(", ", succeeded)}），失败 {failed.Count} 个" +
+                      (failed.Count > 0 ? $"（{string.Join(", ", failed)}）" : "") +
+                      (skipped.Count > 0 ? $"，未升级 {skipped.Count} 个（{string.Join(", ", skipped)}）" : "") +
+                      failureHint;
                 _dispatcher.Invoke(() => MessageBox.Show(summary, "提示", MessageBoxButton.OK,
-                    failed.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning));
+                    failed.Count == 0 && skipped.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning));
             }
         }
         catch (OperationCanceledException)
         {
+            AppendOperationLog($"升级已停止（用户取消），耗时 {totalSw.Elapsed.TotalSeconds:F1}s");
             foreach (var node in targetNodes.Where(n => n.Status == "升级中..."))
                 node.Status = "已停止";
+            foreach (var node in targetNodes.Where(n => n.Status == "队列等待"))
+                node.Status = "未升级（已停止）";
             if (!_disposed)
                 _dispatcher.Invoke(() => MessageBox.Show("升级已停止", "提示", MessageBoxButton.OK, MessageBoxImage.Warning));
         }
         catch (Exception ex)
         {
+            AppendOperationLog($"升级异常（耗时 {totalSw.Elapsed.TotalSeconds:F1}s）：{ex}");
+            Serilog.Log.Error(ex, "[Firmware] 固件升级异常");
             if (!_disposed)
                 _dispatcher.Invoke(() => MessageBox.Show($"升级异常: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error));
         }
@@ -623,32 +680,72 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
         byte? bootloaderNodeId, BaudRate? bootloaderBaud, CanBusConfig activeConfig,
         IReadOnlyList<byte>? pauseNodeIds)
     {
+        var nodeSw = Stopwatch.StartNew();
+        var modeText = isF503 ? "F503" : "标准";
+        AppendOperationLog($"[节点 0x{node.NodeId:X2}] 开始 {modeText} 升级");
         try
         {
             var progress = new Progress<int>(p => _dispatcher.Invoke(() => node.Progress = p));
             var success = isF503
                 ? await _updateService.UpdateF503FirmwareAsync(node.NodeId, data, progress, ct,
-                    trace: msg => Serilog.Log.Debug("[F503] {Message}", msg),
+                    trace: WriteF503Trace,
                     bootloaderNodeId: bootloaderNodeId,
                     bootloaderBaudRate: bootloaderBaud,
                     activeBusConfig: activeConfig,
                     pauseNodeIds: pauseNodeIds)
                 : await _updateService.UpdateFirmwareAsync(node.NodeId, data, progress, ct);
 
-            _dispatcher.Invoke(() => node.Status = success ? "升级成功" : "升级失败");
+            _dispatcher.Invoke(() =>
+            {
+                node.Status = success ? "升级成功" : "升级失败";
+                node.IsUpgradeCompleted = success && isF503;
+            });
+            AppendOperationLog($"[节点 0x{node.NodeId:X2}] {modeText} 升级{(success ? "成功" : "失败")}，耗时 {nodeSw.Elapsed.TotalSeconds:F1}s");
             return (node.NodeId, success);
         }
         catch (OperationCanceledException)
         {
-            _dispatcher.Invoke(() => node.Status = "已停止");
+            AppendOperationLog($"[节点 0x{node.NodeId:X2}] 升级已停止，耗时 {nodeSw.Elapsed.TotalSeconds:F1}s");
+            _dispatcher.Invoke(() =>
+            {
+                node.Status = "已停止";
+                node.IsUpgradeCompleted = false;
+            });
             return (node.NodeId, false);
         }
         catch (Exception ex)
         {
+            AppendOperationLog($"[节点 0x{node.NodeId:X2}] 升级异常（耗时 {nodeSw.Elapsed.TotalSeconds:F1}s）：{ex.Message}");
             Serilog.Log.Error(ex, "[Firmware] 节点 {NodeId} 升级异常", node.NodeId);
-            _dispatcher.Invoke(() => node.Status = $"异常: {ex.Message}");
+            _dispatcher.Invoke(() =>
+            {
+                node.Status = $"异常: {ex.Message}";
+                node.IsUpgradeCompleted = false;
+            });
             return (node.NodeId, false);
         }
+    }
+
+    private void WriteF503Trace(string message)
+    {
+        Serilog.Log.Debug("[F503] {Message}", message);
+        AppendOperationLog(message);
+    }
+
+    private void AppendOperationLog(string message)
+    {
+        if (_disposed)
+            return;
+
+        var line = $"{DateTime.Now:HH:mm:ss.fff} {message}";
+        _dispatcher.Invoke(() =>
+        {
+            if (_disposed) return;
+            _operationLogLines.Enqueue(line);
+            while (_operationLogLines.Count > MaxOperationLogLines)
+                _operationLogLines.Dequeue();
+            OperationLog = string.Join('\n', _operationLogLines);
+        });
     }
 
     private bool CanUpdate() => !IsOperationBusy && Nodes.Any(n => n.IsSelected) && !string.IsNullOrEmpty(FilePath);
@@ -714,6 +811,9 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (!EnsureSelectedNodesUpgraded(targets, "下发方向设置"))
+            return;
+
         IsParamBusy = true;
         using var cts = new CancellationTokenSource();
         _operationCts = cts;
@@ -758,6 +858,9 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
             ShowMessage("请先勾选需要导入参数的 CAN 站号。");
             return;
         }
+
+        if (!EnsureSelectedNodesUpgraded(targets, "多轴批量导入并保存参数"))
+            return;
 
         var missing = targets
             .Where(n => string.IsNullOrWhiteSpace(n.ParamFilePath) || !File.Exists(n.ParamFilePath))
@@ -820,6 +923,18 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
 
     private bool CanRunParamOperation() => IsF503Selected && !IsOperationBusy;
 
+    private bool EnsureSelectedNodesUpgraded(IReadOnlyList<NodeItem> targets, string actionName)
+    {
+        var pending = targets.Where(n => !n.IsUpgradeCompleted).Select(n => n.NodeId).ToList();
+        if (pending.Count == 0)
+            return true;
+
+        ShowMessage(
+            $"请先完成所有勾选节点的固件升级后再{actionName}。\n未完成升级的站号：{string.Join(", ", pending.Select(id => $"0x{id:X2}"))}",
+            MessageBoxImage.Warning);
+        return false;
+    }
+
     private void UpdateNodeStatus(byte nodeId, string message)
     {
         var node = Nodes.FirstOrDefault(n => n.NodeId == nodeId);
@@ -840,6 +955,7 @@ public partial class FirmwareUpdateViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        StopLogRecorder();
         _disposed = true;
         _operationCts?.Cancel();
         foreach (var node in Nodes)

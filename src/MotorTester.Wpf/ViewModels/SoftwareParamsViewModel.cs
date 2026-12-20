@@ -38,6 +38,15 @@ public partial class SoftwareParamsViewModel : ObservableObject
     private readonly ISettingsService _settings;
     private readonly INodeWorkspaceManager _workspaceManager;
 
+    /// <summary>软件参数页仅展示内部运行参数，业务默认项与界面偏好由对应页面维护。</summary>
+    private static readonly HashSet<string> VisibleTopLevelSections = new(StringComparer.Ordinal)
+    {
+        nameof(AppSettings.Protocol),
+        nameof(AppSettings.SdoTelemetry),
+        nameof(AppSettings.Mileage),
+        nameof(AppSettings.ProtocolTimings)
+    };
+
     public ObservableCollection<SoftwareParamItem> Parameters { get; } = [];
 
     [ObservableProperty] private string _statusText = "";
@@ -65,6 +74,7 @@ public partial class SoftwareParamsViewModel : ObservableObject
         foreach (var prop in obj.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (!prop.CanRead || !prop.CanWrite) continue;
+            if (string.IsNullOrEmpty(prefix) && !VisibleTopLevelSections.Contains(prop.Name)) continue;
 
             var value = prop.GetValue(obj);
             var type = prop.PropertyType;
@@ -217,12 +227,15 @@ public partial class SoftwareParamsViewModel : ObservableObject
         var current = _settings.Current;
         current.Connection = imported.Connection ?? new();
         current.Protocol = imported.Protocol ?? new();
+        current.SdoTelemetry = imported.SdoTelemetry ?? new();
         current.Mileage = imported.Mileage ?? new();
         current.Peripheral = imported.Peripheral ?? new();
         current.Ui = imported.Ui ?? new();
         current.MotorControl = imported.MotorControl ?? new();
         current.MultiNodeLinkage = imported.MultiNodeLinkage ?? new();
         current.ProtocolTimings = imported.ProtocolTimings ?? new();
+        current.TpdoMapping = imported.TpdoMapping ?? new();
+        current.StallTest = imported.StallTest ?? new();
     }
 
     private static object? ConvertValue(string value, Type targetType)

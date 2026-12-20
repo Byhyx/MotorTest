@@ -102,7 +102,7 @@
 
         <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch"/>
 
-        <!-- 右列：原始帧监控 / 看门狗 Tab 切换 -->
+        <!-- 右列：原始帧监控（CANopen 页底部含看门狗） -->
         <Grid Grid.Column="2">
             <TabControl Margin="0,0,0,4">
                 <!-- ═══ CANopen 原始帧 ═══ -->
@@ -111,6 +111,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
@@ -169,6 +170,54 @@
                                         Style="{StaticResource BtnSecondary}" Width="64"/>
                             </StackPanel>
                         </Border>
+
+                        <!-- 底部：看门狗 -->
+                        <GroupBox Grid.Row="3" Header="看门狗" Margin="0,4,0,0"
+                                  DataContext="{Binding DataContext.CanOpenDiag, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                                    <TextBlock Text="主站 ID" Style="{StaticResource FieldLabel}" Width="52"/>
+                                    <TextBox Text="{Binding WatchdogMasterIdText, UpdateSourceTrigger=PropertyChanged}"
+                                             Width="50" FontFamily="{StaticResource FontMono}" Margin="0,0,12,0"/>
+                                    <TextBlock Text="超时" Style="{StaticResource FieldLabel}" Width="32"/>
+                                    <TextBox Text="{Binding WatchdogTimeoutText, UpdateSourceTrigger=PropertyChanged}"
+                                             Width="80" FontFamily="{StaticResource FontMono}"/>
+                                    <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
+                                    <Button Content="开启看门狗" Command="{Binding StartWatchdogCommand}"
+                                            Style="{StaticResource BtnSuccess}" Width="94" Margin="12,0,4,0"/>
+                                    <Button Content="停止看门狗" Command="{Binding StopWatchdogCommand}"
+                                            Style="{StaticResource BtnDanger}" Width="94
+                                            "/>
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="累计里程" Style="{StaticResource FieldLabel}" Width="52"/>
+                                    <TextBlock Text="{Binding CurrentMileageText}"
+                                               FontFamily="{StaticResource FontMono}" FontSize="14"
+                                               Foreground="{StaticResource AccentBlue}" Margin="0,0,12,0"/>
+                                    <Button Content="清零" Command="{Binding ResetCurrentMileageCommand}"
+                                            Style="{StaticResource BtnDanger}" Width="52" Margin="0,0,16,0"/>
+                                    <CheckBox Content="后台记录看门狗日志到文件"
+                                              IsChecked="{Binding IsRecordingWatchdogLog, Mode=TwoWay}"
+                                              VerticalAlignment="Center"/>
+                                </StackPanel>
+
+                                <TextBlock Text="{Binding WatchdogLogFilePath}"
+                                           Margin="0,6,0,0"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding WatchdogLogFilePath}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding WatchdogLogFilePath}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </GroupBox>
                     </Grid>
                 </TabItem>
 
@@ -219,70 +268,6 @@
                                 <DataGridTextColumn Header="数据" Binding="{Binding DataStr}" Width="*"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                    </Grid>
-                </TabItem>
-
-                <!-- ═══ 看门狗 ═══ -->
-                <TabItem Header="看门狗">
-                    <Grid DataContext="{Binding CanOpenDiag}">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-
-                        <!-- 上方：看门狗参数设置 -->
-                        <GroupBox Grid.Row="0" Header="看门狗参数设置" Margin="0,0,0,6">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <TextBlock Text="主站 ID" Style="{StaticResource FieldLabel}" Width="52"/>
-                                    <TextBox Text="{Binding WatchdogMasterIdText, UpdateSourceTrigger=PropertyChanged}"
-                                             Width="50" FontFamily="{StaticResource FontMono}" Margin="0,0,12,0"/>
-                                    <TextBlock Text="超时" Style="{StaticResource FieldLabel}" Width="32"/>
-                                    <TextBox Text="{Binding WatchdogTimeoutText, UpdateSourceTrigger=PropertyChanged}"
-                                             Width="80" FontFamily="{StaticResource FontMono}"/>
-                                    <TextBlock Text="ms" Style="{StaticResource UnitSuffix}"/>
-                                </StackPanel>
-                                <UniformGrid Rows="1" Columns="2">
-                                    <Button Content="开启看门狗" Command="{Binding StartWatchdogCommand}"
-                                            Style="{StaticResource BtnSuccess}" Margin="0,0,4,0"/>
-                                    <Button Content="停止看门狗" Command="{Binding StopWatchdogCommand}"
-                                            Style="{StaticResource BtnDanger}"/>
-                                </UniformGrid>
-
-                                <Separator Margin="0,8,0,8"/>
-
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="累计里程" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
-                                    <TextBlock Text="{Binding CurrentMileageText}"
-                                               FontFamily="{StaticResource FontMono}" FontSize="14"
-                                               Foreground="{StaticResource AccentBlue}" Margin="0,0,12,0"/>
-                                    <Button Content="清零" Command="{Binding ResetCurrentMileageCommand}"
-                                            Style="{StaticResource BtnDanger}" Width="52"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </GroupBox>
-
-                        <!-- 下方：看门狗日志 -->
-                        <GroupBox Grid.Row="1" Header="看门狗日志">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                </Grid.RowDefinitions>
-
-                                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
-                                    <Button Content="导出日志" Command="{Binding ExportLogCommand}"
-                                            Style="{StaticResource BtnGhost}" Padding="8,2" Margin="0,0,8,0"/>
-                                    <Button Content="清空日志" Command="{Binding ClearWatchdogLogCommand}"
-                                            Style="{StaticResource BtnGhost}" Padding="8,2"/>
-                                </StackPanel>
-
-                                <TextBox Grid.Row="1" Text="{Binding WatchdogLog, Mode=OneWay}" IsReadOnly="True"
-                                         FontFamily="{StaticResource FontMono}" FontSize="11"
-                                         VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"
-                                         Background="{StaticResource BgInputDisabled}" BorderThickness="0"/>
-                            </Grid>
-                        </GroupBox>
                     </Grid>
                 </TabItem>
             </TabControl>

@@ -1,7 +1,7 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace MotorTester.Wpf.ViewModels;
-  
+
 public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
 {
     public byte NodeId { get; }
@@ -9,6 +9,15 @@ public partial class NodeWorkspaceViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private bool _isOnline = true;
     [ObservableProperty] private int _selectedTabIndex;
+
+    private const int ParameterTabIndex = 4;
+
+    partial void OnSelectedTabIndexChanged(int value)
+    {
+        // 切换到“参数管理”页签时自动读取一次全部参数
+        if (value == ParameterTabIndex)
+            Parameter.ReadAllCommand.Execute(null);
+    }
 
     public MotorControlViewModel MotorControl { get; }
     public ParameterViewModel Parameter { get; }

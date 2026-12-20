@@ -371,7 +371,11 @@
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="软件版本 v1.0.14" Foreground="#ADB5C4" Margin="0,0,16,0"/>
                     <TextBlock Text="{Binding SelectedWorkspace.MotorControl.FirmwareVersion, Mode=OneWay}"
-                               Foreground="#ADB5C4"/>
+                               Foreground="#ADB5C4"
+                               Background="Transparent"
+                               Cursor="Hand"
+                               ToolTip="点击重新读取伺服软件版本"
+                               MouseLeftButtonDown="FirmwareVersion_MouseLeftButtonDown"/>
                 </StackPanel>
             </StatusBarItem>
             <StatusBarItem Padding="12,0">

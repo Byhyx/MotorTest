@@ -108,6 +108,7 @@
                                         <ComboBoxItem Content="速度模式" Tag="Velocity"/>
                                         <ComboBoxItem Content="位置模式" Tag="Position"/>
                                         <ComboBoxItem Content="力矩模式" Tag="Torque"/>
+                                        <ComboBoxItem Content="EEPROM 测试" Tag="Eeprom"/>
                                     </ComboBox>
                                     <TextBlock Grid.Row="1" Grid.Column="0" Text="运行时长" Style="{StaticResource FieldLabel}" Margin="0,4"/>
                                     <TextBox Grid.Row="1" Grid.Column="1"
@@ -268,6 +269,86 @@
                                                  IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
                                         <TextBlock Grid.Row="2" Grid.Column="2" Text="ms" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
                                     </Grid>
+
+                                    <Grid Visibility="{Binding SelectedMode, Converter={StaticResource TestModeVisConverter}, ConverterParameter=Eeprom}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="测试方式" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                                        <StackPanel Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2"
+                                                    Orientation="Horizontal" Margin="0,4">
+                                            <CheckBox Content="写入指定参数"
+                                                      IsChecked="{Binding EepromWriteParamsEnabled, Mode=TwoWay}"
+                                                      IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                                      Margin="0,0,16,0"/>
+                                            <CheckBox Content="记录零点"
+                                                      IsChecked="{Binding EepromZeroTestEnabled, Mode=TwoWay}"
+                                                      IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"/>
+                                        </StackPanel>
+
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="参数 CSV" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                                        <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                                              IsEnabled="{Binding EepromWriteParamsEnabled}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0"
+                                                     Text="{Binding EepromCsvPath, Mode=OneWay}"
+                                                     IsReadOnly="True"
+                                                     IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                                     Margin="0,4"/>
+                                            <Button Grid.Column="1" Content="选择文件"
+                                                    Click="BrowseEepromCsv_Click"
+                                                    Style="{StaticResource BtnSecondary}" Width="80" Margin="6,4,0,4"
+                                                    IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"/>
+                                        </Grid>
+
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="循环次数" Style="{StaticResource FieldLabel}" Margin="0,4"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1"
+                                                 Text="{Binding EepromLoopCount, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                                 Margin="0,4"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="2" Text="0=无限" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+
+                                        <Grid Grid.Row="3" Grid.ColumnSpan="3"
+                                              Visibility="{Binding EepromZeroTestEnabled, Converter={StaticResource BoolToVisConverter}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="90"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="误差(±)" Style="{StaticResource FieldLabel}" Margin="0,4"
+                                                       ToolTip="上电回读 0x6064 的允许误差范围（counts）"/>
+                                            <TextBox Grid.Column="1"
+                                                     Text="{Binding EepromZeroTolerance, UpdateSourceTrigger=PropertyChanged}"
+                                                     IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                                     Margin="0,4"/>
+                                            <TextBlock Grid.Column="2" Text="counts" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+                                        </Grid>
+
+                                        <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3"
+                                                   Text="写入参数流程：写入参数 → 保存参数(0x1010:01) → 断电 → 上电 → 回读对比"
+                                                   Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                        <TextBlock Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3"
+                                                   Text="记录零点流程：记录当前位置为零点(0x6098=0x23) → 断电 → 上电 → 回读 0x6064 判定 |位置| ≤ 误差"
+                                                   Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3"
+                                                   Text="两种方式可同时勾选，同轮串行执行；需启用继电器模块并连接 Modbus；0x2006 零点偏移值自动跳过。"
+                                                   Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    </Grid>
                                 </Grid>
                             </Grid>
                         </ScrollViewer>
@@ -276,53 +357,95 @@
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <Grid Margin="8,6,8,8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="90"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="44"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="电流阈值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding CurrentThreshold, UpdateSourceTrigger=PropertyChanged}"
-                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
-                                <TextBlock Grid.Row="0" Grid.Column="2" Text="A" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="转矩阈值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TorqueThreshold, UpdateSourceTrigger=PropertyChanged}"
-                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
-                                <TextBlock Grid.Row="1" Grid.Column="2" Text="%" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+                                <!-- 左列 -->
+                                <StackPanel Grid.Column="0">
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="86"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="电流阈值" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Column="1" Text="{Binding CurrentThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,0,4,0"/>
+                                        <TextBlock Grid.Column="2" Text="A" Style="{StaticResource LabelText}"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="86"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="转矩阈值" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Column="1" Text="{Binding TorqueThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,0,4,0"/>
+                                        <TextBlock Grid.Column="2" Text="%" Style="{StaticResource LabelText}"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="86"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="线圈温度阈值" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Column="1" Text="{Binding CoilTemperatureThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,0,4,0"/>
+                                        <TextBlock Grid.Column="2" Text="℃" Style="{StaticResource LabelText}"/>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="86"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="模块温度阈值" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Column="1" Text="{Binding ModuleTemperatureThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,0,4,0"/>
+                                        <TextBlock Grid.Column="2" Text="℃" Style="{StaticResource LabelText}"/>
+                                    </Grid>
+                                </StackPanel>
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="线圈温度阈值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding CoilTemperatureThreshold, UpdateSourceTrigger=PropertyChanged}"
-                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
-                                <TextBlock Grid.Row="2" Grid.Column="2" Text="℃" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
-
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="模块温度阈值" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ModuleTemperatureThreshold, UpdateSourceTrigger=PropertyChanged}"
-                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
-                                <TextBlock Grid.Row="3" Grid.Column="2" Text="℃" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
-
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="电压最小" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding VoltageMinThreshold, UpdateSourceTrigger=PropertyChanged}"
-                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
-                                <TextBlock Grid.Row="4" Grid.Column="2" Text="V" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
-
-                                <TextBlock Grid.Row="5" Grid.Column="0" Text="电压最大" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding VoltageMaxThreshold, UpdateSourceTrigger=PropertyChanged}"
-                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
-                                <TextBlock Grid.Row="5" Grid.Column="2" Text="V" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
-
-                                <TextBlock Grid.Row="6" Grid.Column="0" Text="恢复重试次数" Style="{StaticResource FieldLabel}" Margin="0,4"/>
-                                <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding PowerRecoverRetryCount, UpdateSourceTrigger=PropertyChanged}"
-                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,4"/>
-                                <TextBlock Grid.Row="6" Grid.Column="2" Text="次" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+                                <!-- 右列 -->
+                                <StackPanel Grid.Column="2">
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="86"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="电压最小" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Column="1" Text="{Binding VoltageMinThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,0,4,0"/>
+                                        <TextBlock Grid.Column="2" Text="V" Style="{StaticResource LabelText}"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="86"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="电压最大" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Column="1" Text="{Binding VoltageMaxThreshold, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,0,4,0"/>
+                                        <TextBlock Grid.Column="2" Text="V" Style="{StaticResource LabelText}"/>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="86"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="恢复重试次数" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Column="1" Text="{Binding PowerRecoverRetryCount, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}" Margin="0,0,4,0"/>
+                                        <TextBlock Grid.Column="2" Text="次" Style="{StaticResource LabelText}"/>
+                                    </Grid>
+                                </StackPanel>
                             </Grid>
                         </ScrollViewer>
                         </TabItem>
@@ -330,22 +453,65 @@
                         <TabItem Header="记录字段">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <Grid Margin="8,6,8,8">
-                                <DataGrid ItemsSource="{Binding RecordFields}"
-                                          AutoGenerateColumns="False"
-                                          CanUserAddRows="False"
-                                          HeadersVisibility="Column"
-                                          IsReadOnly="False"
-                                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}">
-                                    <DataGrid.Columns>
-                                        <DataGridCheckBoxColumn Header="记录"
-                                                                Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                                Width="60"/>
-                                        <DataGridCheckBoxColumn Header="上下电记录"
-                                                                Binding="{Binding IsPowerCycleSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                                Width="90"/>
-                                        <DataGridTextColumn Header="字段" Binding="{Binding DisplayName}" Width="*"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- 表头（左右两列） -->
+                                <Grid Grid.Row="0" Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Grid.Column="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="28"/>
+                                            <ColumnDefinition Width="82"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="记录" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Grid.Column="1" Text="上下电记录" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Grid.Column="2" Text="字段" Style="{StaticResource FieldLabel}"/>
+                                    </Grid>
+                                    <Grid Grid.Column="2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="28"/>
+                                            <ColumnDefinition Width="82"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="记录" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Grid.Column="1" Text="上下电记录" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Grid.Column="2" Text="字段" Style="{StaticResource FieldLabel}"/>
+                                    </Grid>
+                                </Grid>
+
+                                <!-- 两列排布 -->
+                                <ItemsControl Grid.Row="1" ItemsSource="{Binding RecordFields}"
+                                              IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="2"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,12,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="28"/>
+                                                    <ColumnDefinition Width="82"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                          VerticalAlignment="Center"/>
+                                                <CheckBox Grid.Column="1" IsChecked="{Binding IsPowerCycleSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                          VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding DisplayName}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </Grid>
                         </ScrollViewer>
                         </TabItem>
@@ -439,9 +605,6 @@
                                 </Grid>
                             </StackPanel>
                         </ScrollViewer>
-                        </TabItem>
-                        <TabItem Header="外设设置">
-                            <views:ModbusView DataContext="{Binding ModbusVm}"/>
                         </TabItem>
                     </TabControl>
                 </Grid>

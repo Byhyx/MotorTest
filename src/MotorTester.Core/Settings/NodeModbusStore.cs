@@ -23,7 +23,7 @@ public class NodeModbusStore
 
     public NodeModbusStore(byte nodeId, PeripheralSettings fallback)
     {
-        _filePath = Path.Combine(AppContext.BaseDirectory, $"modbus_node_{nodeId}.yaml");
+        _filePath = Path.Combine(AppContext.BaseDirectory, "persist", "nodes", $"modbus_node_{nodeId}.yaml");
         _fallback = fallback;
     }
 
@@ -56,6 +56,9 @@ public class NodeModbusStore
 
     private void SaveAtomic(NodeModbusSettings settings)
     {
+        var dir = Path.GetDirectoryName(_filePath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
         var tmp = _filePath + ".tmp";
         var yaml = _serializer.Serialize(settings);
         File.WriteAllText(tmp, yaml);

@@ -178,30 +178,33 @@ public class FirmwareUpdateService
     private static readonly byte[] F503EraseCommand = [0x52, 0x00, 0x00, 0x00, 0x73, 0x61, 0x72, 0x65];
     private static readonly byte[] F503FinishCommand = [0x54, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
 
-    internal TimeSpan F503StartDelay { get; set; } = TimeSpan.FromMilliseconds(300);
-    internal TimeSpan F503FinishResponseWait { get; set; } = TimeSpan.FromMilliseconds(1500);
+    internal TimeSpan F503StartDelay { get; set; } = TimeSpan.FromMilliseconds(200);
+    internal TimeSpan F503FinishResponseWait { get; set; } = TimeSpan.FromMilliseconds(600);
 
-    // 擦除可能持续十几秒；只发送一次并长时间等待，避免重发打断擦除
-    internal TimeSpan F503EraseResponseWait { get; set; } = TimeSpan.FromSeconds(30);
+    // 擦除可能持续较长时间（慢速 FLASH 可能超过 30 秒）；只发送一次并长时间等待，避免重发打断擦除
+    internal TimeSpan F503EraseResponseWait { get; set; } = TimeSpan.FromSeconds(90);
+
+    // 握手成功设备刚进入 Bootloader 擦除就绪状态，稍作等待再发送擦除命令
+    internal TimeSpan F503HandshakeToEraseDelay { get; set; } = TimeSpan.FromMilliseconds(80);
 
     // 握手阶段：设备从应用跳转到 Bootloader 需要时间，期间可能返回 SDO abort 或超时，
     // 必须重试并周期性重发启动命令，不能把 abort 直接当作最终失败。
     internal int F503StartAttempts { get; set; } = 3;
     internal int F503HandshakeAttempts { get; set; } = 10;
     internal int F503HandshakeTimeoutMs { get; set; } = 600;
-    internal TimeSpan F503HandshakeRetryDelay { get; set; } = TimeSpan.FromMilliseconds(150);
+    internal TimeSpan F503HandshakeRetryDelay { get; set; } = TimeSpan.FromMilliseconds(80);
 
     // 写入窗口：同时在途的写入帧数。起始值较小以适应 1000K 下设备接收缓冲，
     // 连续成功后再自适应放大；超时则批量重发并把窗口减半。
-    internal int F503WriteWindow { get; set; } = 4;
-    internal int F503WriteWindowMax { get; set; } = 32;
+    internal int F503WriteWindow { get; set; } = 8;
+    internal int F503WriteWindowMax { get; set; } = 48;
     internal int F503BlockTimeoutMs { get; set; } = 300;
     internal int F503BlockMaxAttempts { get; set; } = 5;
     internal int F503MaxWriteErrors { get; set; } = 3;
 
     // 整台设备失败后自动清理并重试的次数（应对残留 Bootloader / 总线干扰）
     internal int F503SessionAttempts { get; set; } = 2;
-    internal TimeSpan F503SessionRetryDelay { get; set; } = TimeSpan.FromSeconds(1);
+    internal TimeSpan F503SessionRetryDelay { get; set; } = TimeSpan.FromMilliseconds(500);
 
     /// <param name="bootloaderNodeId">
     /// Bootloader 通信站号；null/0 表示跟随应用站号。部分驱动器 Bootloader 使用固定站号（如 2）。
@@ -223,12 +226,26 @@ public class FirmwareUpdateService
     {
         for (var attempt = 1; attempt <= F503SessionAttempts; attempt++)
         {
+            var attemptStart = Stopwatch.GetTimestamp();
             trace?.Invoke($"[Node {nodeId}] 升级流程尝试 {attempt}/{F503SessionAttempts}");
             progress?.Report(0);
 
-            if (await RunF503SessionAsync(nodeId, firmwareData, progress, ct, eraseWait, trace,
-                    bootloaderNodeId, bootloaderBaudRate, activeBusConfig, pauseNodeIds))
+            var outcome = await RunF503SessionAsync(nodeId, firmwareData, progress, ct, eraseWait, trace,
+                    bootloaderNodeId, bootloaderBaudRate, activeBusConfig, pauseNodeIds);
+            if (outcome == F503SessionOutcome.Success)
+            {
+                trace?.Invoke($"[Node {nodeId}] 升级流程成功（第 {attempt} 次尝试，耗时 {Stopwatch.GetElapsedTime(attemptStart).TotalSeconds:F1}s）");
                 return true;
+            }
+
+            trace?.Invoke($"[Node {nodeId}] 升级流程失败（第 {attempt} 次尝试，耗时 {Stopwatch.GetElapsedTime(attemptStart).TotalSeconds:F1}s）");
+
+            if (outcome == F503SessionOutcome.EraseTimeout)
+            {
+                // 擦除期间复位/重试会打断设备擦除，交给用户等待后重新发起
+                trace?.Invoke($"[Node {nodeId}] 擦除应答超时，设备可能仍在擦除，跳过自动重试以避免打断擦除");
+                return false;
+            }
 
             if (attempt < F503SessionAttempts)
             {
@@ -241,7 +258,9 @@ public class FirmwareUpdateService
         return false;
     }
 
-    private async Task<bool> RunF503SessionAsync(
+    private enum F503SessionOutcome { Success, Failed, EraseTimeout }
+
+    private async Task<F503SessionOutcome> RunF503SessionAsync(
         byte nodeId, byte[] firmwareData, IProgress<int>? progress, CancellationToken ct,
         TimeSpan? eraseWait, Action<string>? trace,
         byte? bootloaderNodeId, BaudRate? bootloaderBaudRate,
@@ -251,11 +270,17 @@ public class FirmwareUpdateService
         var switchBaud = bootloaderBaudRate.HasValue && activeBusConfig is not null
                          && bootloaderBaudRate.Value != activeBusConfig.BaudRate;
 
+        trace?.Invoke($"[Node {nodeId}] 会话开始：固件={firmwareData.Length}字节/{((firmwareData.Length + 3) / 4)}帧，" +
+                      $"应用站号=0x{nodeId:X2}，Bootloader站号=0x{transferNodeId:X2}，切换波特率={switchBaud}，" +
+                      $"应用波特率={activeBusConfig?.BaudRate.ToString() ?? "未知"}，Bootloader波特率={bootloaderBaudRate?.ToString() ?? "跟随当前"}，" +
+                      $"暂停其它节点=[{string.Join(",", pauseNodeIds ?? [])}]");
+
         // 0. 预清理：Bootloader 波特率与应用不同时，先切到 Bootloader 波特率，
         //    复位可能残留在 2 号的 Bootloader（上一台设备失败/完成后未退出），
         //    再切回应用波特率发送启动命令。
         if (switchBaud && bootloaderBaudRate is { } cleanBaud && activeBusConfig is { } appConfig)
         {
+            var cleanStart = Stopwatch.GetTimestamp();
             try
             {
                 trace?.Invoke($"[Node {nodeId}] 清理残留 Bootloader（{transferNodeId} 号 @ {cleanBaud}）");
@@ -270,9 +295,10 @@ public class FirmwareUpdateService
                 _canBus.Send(new CanFrame(0x000u, [0x81, transferNodeId]));
                 await Task.Delay(100, ct);
                 _canBus.Send(new CanFrame(0x600u + transferNodeId, F503FinishCommand));
-                await Task.Delay(500, ct);
+                await Task.Delay(200, ct);
                 await _canBus.OpenAsync(appConfig);
-                await Task.Delay(150, ct);
+                await Task.Delay(80, ct);
+                trace?.Invoke($"[Node {nodeId}] 预清理完成，耗时 {Stopwatch.GetElapsedTime(cleanStart).TotalMilliseconds:F0}ms");
             }
             catch (Exception ex)
             {
@@ -282,11 +308,13 @@ public class FirmwareUpdateService
 
         // 1. 启动烧写（始终发送到应用站号/应用波特率），并记录设备应答
         trace?.Invoke($"[Node {nodeId}] [1/5] 发送启动烧写命令（应用站号 {nodeId}）");
+        var startStart = Stopwatch.GetTimestamp();
         var startResponse = await SendF503StartAndListenAsync(nodeId, ct, trace);
+        var startElapsedMs = Stopwatch.GetElapsedTime(startStart).TotalMilliseconds;
         if (startResponse is not null)
-            trace?.Invoke($"[Node {nodeId}] 启动命令应答: {FormatHex(startResponse)}");
+            trace?.Invoke($"[Node {nodeId}] 启动命令应答: {FormatHex(startResponse)}（耗时 {startElapsedMs:F0}ms）");
         else
-            trace?.Invoke($"[Node {nodeId}] 启动命令无应答（设备可能已进入 Bootloader）");
+            trace?.Invoke($"[Node {nodeId}] 启动命令无应答（等待 {startElapsedMs:F0}ms，设备可能已进入 Bootloader）");
 
         // 暂停其它节点：避免其心跳/PDO 在原波特率上干扰 Bootloader 阶段的通信
         var pausedOthers = pauseNodeIds is { Count: > 0 };
@@ -300,6 +328,7 @@ public class FirmwareUpdateService
 
         var switchedBaud = false;
         var succeeded = false;
+        var eraseTimedOut = false;
         try
         {
             if (switchBaud && bootloaderBaudRate is { } targetBaudRate && activeBusConfig is { } targetConfig)
@@ -313,39 +342,55 @@ public class FirmwareUpdateService
                     ListenOnly = false
                 });
                 switchedBaud = true;
-                await Task.Delay(150, ct);
+                await Task.Delay(80, ct);
             }
 
             // 2. 握手确认（使用 Bootloader 站号）
-            if (!await HandshakeF503Async(transferNodeId, ct, trace)) return false;
+            if (!await HandshakeF503Async(transferNodeId, ct, trace)) return F503SessionOutcome.Failed;
 
-            // 3. 擦除 FLASH：只发送一次，最长等待 30 秒。擦除期间重发会打断设备，必须避免。
-            trace?.Invoke($"[Node {transferNodeId}] [3/5] 擦除 FLASH（等待设备擦除完成）");
+            // 3. 擦除 FLASH：只发送一次，最长等待 90 秒。擦除期间重发会打断设备，必须避免。
+            trace?.Invoke($"[Node {transferNodeId}] [3/5] 擦除 FLASH（等待设备擦除完成，最长 {F503EraseResponseWait.TotalSeconds:F0}s）");
+            if (F503HandshakeToEraseDelay > TimeSpan.Zero)
+                await Task.Delay(F503HandshakeToEraseDelay, ct);
             var eraseStart = Stopwatch.GetTimestamp();
-            if (!await SendF503AndWaitEchoAsync(transferNodeId, F503EraseCommand,
-                    (int)F503EraseResponseWait.TotalMilliseconds, 0, ct, trace))
-                return false;
+            var eraseResult = await SendF503FrameAsync(transferNodeId, F503EraseCommand,
+                (int)F503EraseResponseWait.TotalMilliseconds, ct, trace);
+            if (eraseResult == F503FrameResult.Error)
+            {
+                trace?.Invoke($"[Node {transferNodeId}] 擦除命令返回错误应答");
+                return F503SessionOutcome.Failed;
+            }
+            if (eraseResult == F503FrameResult.Timeout)
+            {
+                eraseTimedOut = true;
+                trace?.Invoke($"[Node {transferNodeId}] 擦除应答超时（等待 {F503EraseResponseWait.TotalSeconds:F0}s），设备可能仍在擦除，不发送 NMT 复位");
+                return F503SessionOutcome.EraseTimeout;
+            }
             var minEraseWait = eraseWait ?? TimeSpan.FromMilliseconds(2500);
             var remainingEraseWait = minEraseWait - Stopwatch.GetElapsedTime(eraseStart);
             if (remainingEraseWait > TimeSpan.Zero)
                 await Task.Delay(remainingEraseWait, ct);
+            trace?.Invoke($"[Node {transferNodeId}] 擦除完成，耗时 {Stopwatch.GetElapsedTime(eraseStart).TotalMilliseconds:F0}ms");
 
             // 4. 逐 4 字节写入，偏移地址从 0 开始，每条偏移增加 4
             trace?.Invoke($"[Node {transferNodeId}] [4/5] 写入 FLASH");
-            if (!await WriteF503BlocksAsync(transferNodeId, firmwareData, progress, ct, trace)) return false;
+            if (!await WriteF503BlocksAsync(transferNodeId, firmwareData, progress, ct, trace)) return F503SessionOutcome.Failed;
 
             // 5. 结束烧写。部分引导程序写入完成后会立即重启或回复非标准报文，
             //    因此此处只要没有收到错误应答即视为成功（无应答也视为成功）。
             trace?.Invoke($"[Node {transferNodeId}] [5/5] 结束烧写");
+            var finishStart = Stopwatch.GetTimestamp();
             succeeded = await SendF503AndWaitEchoAsync(transferNodeId, F503FinishCommand, (int)F503FinishResponseWait.TotalMilliseconds, 0, ct, trace,
                 acceptAnyResponse: true, noResponseIsSuccess: true);
-            return succeeded;
+            trace?.Invoke($"[Node {transferNodeId}] 结束烧写{(succeeded ? "成功" : "失败")}，耗时 {Stopwatch.GetElapsedTime(finishStart).TotalMilliseconds:F0}ms");
+            return succeeded ? F503SessionOutcome.Success : F503SessionOutcome.Failed;
         }
         finally
         {
             // 失败时总是复位；成功时若 Bootloader 波特率与应用不同（此时总线上只有 Bootloader）
             // 也复位，确保设备退出 2 号 Bootloader，避免影响下一台设备升级。
-            if (!succeeded || switchedBaud)
+            // 擦除超时例外：设备可能仍在擦除，此时复位会打断擦除。
+            if (!eraseTimedOut && (!succeeded || switchedBaud))
             {
                 try
                 {
@@ -353,7 +398,7 @@ public class FirmwareUpdateService
                     _canBus.Send(new CanFrame(0x000u, [0x81, transferNodeId]));
                     await Task.Delay(100, CancellationToken.None);
                     _canBus.Send(new CanFrame(0x600u + transferNodeId, F503FinishCommand));
-                    await Task.Delay(300, CancellationToken.None);
+                    await Task.Delay(150, CancellationToken.None);
                 }
                 catch (Exception ex)
                 {
@@ -426,9 +471,9 @@ public class FirmwareUpdateService
                 _canBus.Send(new CanFrame(0x000u, [0x81, transferNodeId]));
                 await Task.Delay(100, ct);
                 _canBus.Send(new CanFrame(0x600u + transferNodeId, F503FinishCommand));
-                await Task.Delay(500, ct);
+                await Task.Delay(200, ct);
                 await _canBus.OpenAsync(appConfig);
-                await Task.Delay(150, ct);
+                await Task.Delay(80, ct);
             }
             catch (Exception ex)
             {
@@ -473,7 +518,9 @@ public class FirmwareUpdateService
             if (!await HandshakeF503Async(transferNodeId, ct, trace)) return 0;
 
             // 3. 广播擦除：所有在 Bootloader 的设备同时擦除
-            trace?.Invoke($"[广播] [3/5] 擦除 FLASH（{appNodeIds.Count} 轴同步，等待擦除完成）");
+            trace?.Invoke($"[广播] [3/5] 擦除 FLASH（{appNodeIds.Count} 轴同步，等待擦除完成，最长 {F503EraseResponseWait.TotalSeconds:F0}s）");
+            if (F503HandshakeToEraseDelay > TimeSpan.Zero)
+                await Task.Delay(F503HandshakeToEraseDelay, ct);
             var eraseStart = Stopwatch.GetTimestamp();
             if (!await SendF503AndWaitEchoAsync(transferNodeId, F503EraseCommand,
                     (int)F503EraseResponseWait.TotalMilliseconds, 0, ct, trace))
@@ -565,7 +612,7 @@ public class FirmwareUpdateService
             _canBus.Send(new CanFrame(0x000u, [0x81, bootloaderNodeId]));
             await Task.Delay(100, ct);
             _canBus.Send(new CanFrame(0x600u + bootloaderNodeId, F503FinishCommand));
-            await Task.Delay(500, ct);
+            await Task.Delay(300, ct);
             return true;
         }
         catch (Exception ex)
@@ -639,7 +686,10 @@ public class FirmwareUpdateService
 
                 var result = await SendF503FrameAsync(nodeId, F503HandshakeCommand, F503HandshakeTimeoutMs, ct, trace);
                 if (result == F503FrameResult.Echo)
+                {
+                    trace?.Invoke($"[Node {nodeId}] 握手成功（第 {startAttempt + 1}/{F503StartAttempts} 轮，第 {attempt + 1} 次尝试）");
                     return true;
+                }
 
                 if (result == F503FrameResult.Error)
                     trace?.Invoke($"[Node {nodeId}] 握手收到错误应答，稍后重试");
@@ -716,6 +766,7 @@ public class FirmwareUpdateService
         var totalChunks = (firmwareData.Length + 3) / 4;
         if (totalChunks == 0) return true;
 
+        var writeStart = Stopwatch.GetTimestamp();
         var pending = new LinkedList<F503WriteBlock>();
         var pendingKeys = new HashSet<ulong>();
         var earlyEchoes = new HashSet<ulong>();
@@ -723,14 +774,24 @@ public class FirmwareUpdateService
         using var gate = new SemaphoreSlim(0);
         var completed = 0;
         var lastPercent = -1;
+        var lastLoggedDecile = -1;
         var window = Math.Clamp(F503WriteWindow, 1, F503WriteWindowMax);
         var successStreak = 0;
+        var unexpectedFrames = 0;
+
+        trace?.Invoke($"[Node {nodeId}] 开始写入 FLASH：{totalChunks} 帧，初始窗口={window}，最大窗口={F503WriteWindowMax}");
 
         _nodeHandlers[nodeId] = frame =>
         {
             if (frame.DataLength < 1) return;
             var cmd = frame.GetByte(0);
-            if (cmd != 0x51 && cmd != 0x80) return;
+            if (cmd != 0x51 && cmd != 0x80)
+            {
+                // 写入阶段收到非回显/非写入应答帧，记录少量原始帧便于排查
+                if (unexpectedFrames++ < 20)
+                    trace?.Invoke($"[Node {nodeId}] RX 0x{frame.Id:X3}: {FormatHex(frame.ToArray())}（写入阶段非预期帧）");
+                return;
+            }
             inbound.Enqueue(PackFramePayload(frame));
             gate.Release();
         };
@@ -786,6 +847,13 @@ public class FirmwareUpdateService
                             lastPercent = percent;
                             progress?.Report(percent);
                         }
+                        var decile = percent / 10;
+                        if (decile != lastLoggedDecile)
+                        {
+                            lastLoggedDecile = decile;
+                            trace?.Invoke($"[Node {nodeId}] 写入进度 {percent}%（{completed}/{totalChunks} 帧，窗口={window}，" +
+                                          $"耗时 {Stopwatch.GetElapsedTime(writeStart).TotalSeconds:F1}s）");
+                        }
                     }
                 }
 
@@ -823,10 +891,12 @@ public class FirmwareUpdateService
                 {
                     // 有进展：重置所有在途帧的超时基准，并在稳定后逐步增大窗口
                     successStreak += acked;
-                    if (successStreak >= Math.Max(16, window * 2) && window < F503WriteWindowMax)
+                    if (successStreak >= Math.Max(8, window) && window < F503WriteWindowMax)
                     {
+                        var oldWindow = window;
                         window = Math.Min(window * 2, F503WriteWindowMax);
                         successStreak = 0;
+                        trace?.Invoke($"[Node {nodeId}] 写入窗口扩大 {oldWindow}->{window}");
                     }
 
                     var now = Stopwatch.GetTimestamp();
@@ -866,6 +936,9 @@ public class FirmwareUpdateService
                 trace?.Invoke($"[Node {nodeId}] 写入超时，批量重发 {pending.Count} 帧，窗口调整为 {window}");
             }
 
+            var writeSeconds = Math.Max(0.001, Stopwatch.GetElapsedTime(writeStart).TotalSeconds);
+            trace?.Invoke($"[Node {nodeId}] 写入完成：{totalChunks} 帧，耗时 {writeSeconds:F1}s，" +
+                          $"平均 {totalChunks / writeSeconds:F0} 帧/s");
             return true;
         }
         finally
@@ -886,7 +959,15 @@ public class FirmwareUpdateService
         {
             var data = frame.ToArray();
             if (acceptAnyResponse || IsF503Error(data) || IsEcho(data, request))
+            {
+                trace?.Invoke($"[Node {nodeId}] RX 0x{frame.Id:X3}: {FormatHex(data)}");
                 tcs.TrySetResult(data);
+            }
+            else
+            {
+                // 非回显/错误帧也打印出来，便于排查设备实际返回内容
+                trace?.Invoke($"[Node {nodeId}] RX 0x{frame.Id:X3}: {FormatHex(data)}（非预期应答，继续等待）");
+            }
         };
 
         try
@@ -908,7 +989,6 @@ public class FirmwareUpdateService
                 return F503FrameResult.Timeout;
             }
 
-            trace?.Invoke($"[Node {nodeId}] RX 0x{0x580u + nodeId:X3}: {FormatHex(response)}");
             return IsF503Error(response) ? F503FrameResult.Error : F503FrameResult.Echo;
         }
         finally

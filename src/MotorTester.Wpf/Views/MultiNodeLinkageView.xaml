@@ -12,6 +12,10 @@
 
         <!-- 左侧 -->
         <Grid Grid.Column="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="0*"/>
+            </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -55,8 +59,8 @@
             </Border>
 
             <!-- 控制面板 -->
-            <Border Grid.Row="1" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
-                    BorderThickness="1" CornerRadius="3" Padding="10" Margin="0,0,0,6">
+            <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
+                    BorderThickness="1" CornerRadius="3" Padding="10" Margin="0,51,0,6" Grid.RowSpan="2">
                 <StackPanel>
                     <TextBlock Text="控制面板" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8"/>
                     <Grid>
@@ -104,8 +108,8 @@
             </Border>
 
             <!-- 位置序列 -->
-            <Border Grid.Row="3" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
-                    BorderThickness="1" CornerRadius="3" Padding="10" Margin="0,0,0,6">
+            <Border Grid.Row="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
+                    BorderThickness="1" CornerRadius="3" Padding="10" Margin="0,87,0,6" Grid.RowSpan="2">
                 <StackPanel>
                     <TextBlock Text="位置序列" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8"/>
                     <Grid Margin="0,0,0,6">
@@ -146,26 +150,28 @@
                 </StackPanel>
             </Border>
 
-            <!-- 操作日志 -->
-            <Border Grid.Row="4" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
-                    BorderThickness="1" CornerRadius="3" Padding="10">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                        <Button Content="清空日志"
-                                Command="{Binding ClearLogCommand}"
-                                Style="{StaticResource BtnGhost}"
-                                DockPanel.Dock="Right"
-                                Padding="8,2"/>
-                        <TextBlock Text="操作日志" FontWeight="Bold" Foreground="{StaticResource AccentBlue}"/>
-                    </DockPanel>
-                    <TextBox Grid.Row="1" Text="{Binding Log, Mode=OneWay}" IsReadOnly="True"
-                             VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource FontMono}" FontSize="11"
-                             Background="{StaticResource BgInput}"/>
-                </Grid>
+            <!-- 操作日志：后台记录到文件 -->
+            <Border Grid.Row="3" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
+                    BorderThickness="1" CornerRadius="3" Padding="10" Margin="0,60,0,0" Grid.RowSpan="2">
+                <StackPanel>
+                    <CheckBox Content="后台记录多节点联动日志到文件"
+                              IsChecked="{Binding IsRecordingLog, Mode=TwoWay}"
+                              VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding LogFilePath}"
+                               Margin="0,6,0,0"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding LogFilePath}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LogFilePath}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
             </Border>
         </Grid>
 

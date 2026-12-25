@@ -41,6 +41,8 @@ public class TestSequenceSettings
     public bool EepromWriteParamsEnabled { get; set; } = true;
     public bool EepromZeroTestEnabled { get; set; } = false;
     public int EepromZeroTolerance { get; set; } = 100;
+    public int EepromMoveVelocity { get; set; } = 100;
+    public int EepromMoveDurationMs { get; set; } = 2000;
 
     // 阈值参数
     public double CurrentThreshold { get; set; } = 10.0;

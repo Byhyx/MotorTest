@@ -150,6 +150,10 @@ public partial class MainViewModel : ObservableObject
         SelectedWorkspace = value.NodeId == 0
             ? null
             : _workspaceManager.GetOrAdd(value.NodeId);
+
+        // 用户通过顶部节点下拉栏切换节点时，自动跳转到工作区页面
+        if (value.NodeId != 0)
+            CurrentView = ViewType.NodeWorkspace;
     }
 
     partial void OnSelectedWorkspaceChanged(NodeWorkspaceViewModel? value)

@@ -87,6 +87,12 @@ public class TestConfig
     /// <summary>EEPROM 记录零点测试允许的位置误差（±counts）。</summary>
     public int EepromZeroTolerance { get; set; } = 100;
 
+    /// <summary>EEPROM 记录零点测试：零点校验通过后速度移动的转速 (rpm)。</summary>
+    public int EepromMoveVelocity { get; set; } = 100;
+
+    /// <summary>EEPROM 记录零点测试：速度移动时长 (ms)。</summary>
+    public int EepromMoveDurationMs { get; set; } = 2000;
+
     // ── 阈值参数 ────────────────────────────────────────────
     /// <summary>电流阈值 (A)</summary>
     public double CurrentThreshold { get; set; } = 10.0;

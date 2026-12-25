@@ -33,6 +33,30 @@ public sealed class ParameterCsvImportFileTests
     }
 
     [Fact]
+    public void Parse_SupportsOptionalSecondValueColumn_WithFallback()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path,
+                "地址,值,值2,名称\n0x2002,100,200,齿轮比分子\n0x2003,5,,齿轮比分母\n",
+                Encoding.UTF8);
+
+            var rows = ParameterCsvImportFile.Parse(path);
+
+            Assert.Equal(2, rows.Count);
+            Assert.Equal("200", rows[0].ValueText2);
+            Assert.Equal("200", rows[0].EffectiveValueText2);
+            Assert.Equal("", rows[1].ValueText2);
+            Assert.Equal("5", rows[1].EffectiveValueText2);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void TryParseValue_SupportsDecimalAndHex()
     {
         Assert.True(ParameterCsvImportFile.TryParseValue("123", out var dec));

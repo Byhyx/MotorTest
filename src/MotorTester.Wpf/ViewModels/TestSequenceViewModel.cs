@@ -87,6 +87,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _eepromWriteParamsEnabled = true;
     [ObservableProperty] private bool _eepromZeroTestEnabled;
     [ObservableProperty] private int _eepromZeroTolerance = 100;
+    [ObservableProperty] private int _eepromMoveVelocity = 100;
+    [ObservableProperty] private int _eepromMoveDurationMs = 2000;
 
     // ── 阈值参数 ───────────────────────────────────────────
     [ObservableProperty] private double _currentThreshold = 10.0;
@@ -234,6 +236,28 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         ScheduleSaveSettings();
     }
 
+    partial void OnEepromMoveVelocityChanged(int value)
+    {
+        if (value < 0)
+        {
+            EepromMoveVelocity = 0;
+            return;
+        }
+
+        ScheduleSaveSettings();
+    }
+
+    partial void OnEepromMoveDurationMsChanged(int value)
+    {
+        if (value < 0)
+        {
+            EepromMoveDurationMs = 0;
+            return;
+        }
+
+        ScheduleSaveSettings();
+    }
+
     partial void OnEepromCsvPathChanged(string value) => ScheduleSaveSettings();
 
     // ── 参数修改自动保存（500ms 防抖）─────────────────────────
@@ -292,6 +316,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         EepromWriteParamsEnabled = s.EepromWriteParamsEnabled;
         EepromZeroTestEnabled = s.EepromZeroTestEnabled;
         EepromZeroTolerance = Math.Max(0, s.EepromZeroTolerance);
+        EepromMoveVelocity = Math.Max(0, s.EepromMoveVelocity);
+        EepromMoveDurationMs = Math.Max(0, s.EepromMoveDurationMs);
         CurrentThreshold   = s.CurrentThreshold;
         TorqueThreshold    = s.TorqueThreshold;
 
@@ -561,6 +587,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
                 EepromWriteParamsEnabled = EepromWriteParamsEnabled,
                 EepromZeroTestEnabled = EepromZeroTestEnabled,
                 EepromZeroTolerance = Math.Max(0, EepromZeroTolerance),
+                EepromMoveVelocity = Math.Max(0, EepromMoveVelocity),
+                EepromMoveDurationMs = Math.Max(0, EepromMoveDurationMs),
                 CurrentThreshold  = CurrentThreshold,
                 TorqueThreshold   = TorqueThreshold,
                 CoilTemperatureThreshold = CoilTemperatureThreshold,
@@ -886,6 +914,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         EepromWriteParamsEnabled = EepromWriteParamsEnabled,
         EepromZeroTestEnabled = EepromZeroTestEnabled,
         EepromZeroTolerance = Math.Max(0, EepromZeroTolerance),
+        EepromMoveVelocity = Math.Max(0, EepromMoveVelocity),
+        EepromMoveDurationMs = Math.Max(0, EepromMoveDurationMs),
         CurrentThreshold     = CurrentThreshold,
         TorqueThreshold      = TorqueThreshold,
         CoilTemperatureThreshold = CoilTemperatureThreshold,
@@ -935,6 +965,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
         EepromWriteParamsEnabled = p.EepromWriteParamsEnabled;
         EepromZeroTestEnabled = p.EepromZeroTestEnabled;
         EepromZeroTolerance = Math.Max(0, p.EepromZeroTolerance);
+        EepromMoveVelocity = Math.Max(0, p.EepromMoveVelocity);
+        EepromMoveDurationMs = Math.Max(0, p.EepromMoveDurationMs);
         CurrentThreshold     = p.CurrentThreshold;
         TorqueThreshold      = p.TorqueThreshold;
 
@@ -980,6 +1012,8 @@ public partial class TestSequenceViewModel : ObservableObject, IDisposable
             EepromWriteParamsEnabled = EepromWriteParamsEnabled,
             EepromZeroTestEnabled = EepromZeroTestEnabled,
             EepromZeroTolerance = Math.Max(0, EepromZeroTolerance),
+            EepromMoveVelocity = Math.Max(0, EepromMoveVelocity),
+            EepromMoveDurationMs = Math.Max(0, EepromMoveDurationMs),
             CurrentThreshold   = CurrentThreshold,
             TorqueThreshold    = TorqueThreshold,
             CoilTemperatureThreshold = CoilTemperatureThreshold,

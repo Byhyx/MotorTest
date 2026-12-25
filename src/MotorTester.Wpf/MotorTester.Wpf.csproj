@@ -28,7 +28,7 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <ApplicationIcon>..\..\motor.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -38,6 +38,7 @@
     </Content>
     <Content Include="config\AlarmCode.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="data\parameters.csv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="data\eeprom_test_demo.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="data\pdo_mappable_objects.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="data\mapping\tpdo-mapping.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="data\MotorParams\**\*">

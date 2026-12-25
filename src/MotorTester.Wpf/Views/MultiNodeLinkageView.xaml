@@ -21,7 +21,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- 轴号映射 -->
@@ -59,8 +59,8 @@
             </Border>
 
             <!-- 控制面板 -->
-            <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
-                    BorderThickness="1" CornerRadius="3" Padding="10" Margin="0,51,0,6" Grid.RowSpan="2">
+            <Border Grid.Row="1" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
+                    BorderThickness="1" CornerRadius="3" Padding="10" Margin="0,0,0,6">
                 <StackPanel>
                     <TextBlock Text="控制面板" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8"/>
                     <Grid>
@@ -108,8 +108,8 @@
             </Border>
 
             <!-- 位置序列 -->
-            <Border Grid.Row="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
-                    BorderThickness="1" CornerRadius="3" Padding="10" Margin="0,87,0,6" Grid.RowSpan="2">
+            <Border Grid.Row="3" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
+                    BorderThickness="1" CornerRadius="3" Padding="10" Margin="0,0,0,6">
                 <StackPanel>
                     <TextBlock Text="位置序列" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8"/>
                     <Grid Margin="0,0,0,6">
@@ -151,8 +151,8 @@
             </Border>
 
             <!-- 操作日志：后台记录到文件 -->
-            <Border Grid.Row="3" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
-                    BorderThickness="1" CornerRadius="3" Padding="10" Margin="0,60,0,0" Grid.RowSpan="2">
+            <Border Grid.Row="4" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderLight}"
+                    BorderThickness="1" CornerRadius="3" Padding="10">
                 <StackPanel>
                     <CheckBox Content="后台记录多节点联动日志到文件"
                               IsChecked="{Binding IsRecordingLog, Mode=TwoWay}"
@@ -212,8 +212,12 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0" Margin="0,0,0,8">
-                        <TextBlock Text="位置列表" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Center"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="位置列表" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="导入" Command="{Binding ImportPositionsCommand}" Style="{StaticResource BtnSecondary}" Width="60" Margin="0,0,4,0"/>
                             <Button Content="导出" Command="{Binding ExportPositionsCommand}" Style="{StaticResource BtnSecondary}" Width="60"/>
                         </StackPanel>

@@ -30,9 +30,14 @@
                 BorderBrush="{StaticResource BorderLight}" BorderThickness="1"
                 CornerRadius="3" Padding="10,6" Margin="0,8,0,0">
             <Grid>
-                <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center"
-                           Foreground="{StaticResource TextSecondary}"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding StatusText}" VerticalAlignment="Center"
+                           Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"
+                           Margin="0,0,8,0"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="导入配置" Command="{Binding ImportConfigCommand}"
                             Style="{StaticResource BtnSecondary}" Padding="12,5" Margin="0,0,6,0"/>
                     <Button Content="导出配置" Command="{Binding ExportConfigCommand}"

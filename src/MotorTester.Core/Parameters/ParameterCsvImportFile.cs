@@ -3,12 +3,17 @@ using System.Text;
 
 namespace MotorTester.Core.Parameters;
 
-/// <summary>参数导入 CSV 中的一行（地址、子索引、原始值文本）。</summary>
-public readonly record struct ParameterCsvImportRow(ushort Index, byte SubIndex, string ValueText);
+/// <summary>参数导入 CSV 中的一行（地址、子索引、原始值文本、可选第二值文本）。</summary>
+public readonly record struct ParameterCsvImportRow(ushort Index, byte SubIndex, string ValueText, string ValueText2 = "")
+{
+    /// <summary>第二值列缺失或为空时回退使用第一值列。</summary>
+    public string EffectiveValueText2 => string.IsNullOrWhiteSpace(ValueText2) ? ValueText : ValueText2;
+}
 
 /// <summary>
 /// 参数导入 CSV 解析器（与参数管理页面导入格式一致）：
 /// - 表头必须包含“地址”和“值”列（忽略大小写，支持 address/value 别名）；
+/// - 可选“值2/value2”列用于 EEPROM 测试的双值交替写入；
 /// - 地址默认按十六进制解析，支持 0x 前缀、: 或 / 分隔子索引；
 /// - 值支持十进制与 0x 十六进制；
 /// - 自动识别 UTF-8 / GB18030 编码。
@@ -35,6 +40,7 @@ public static class ParameterCsvImportFile
         int valueCol = FindHeaderColumn(header, "值", "value");
         if (addrCol < 0 || valueCol < 0)
             throw new InvalidDataException("CSV 表头必须包含“地址”和“值”列");
+        int value2Col = FindHeaderColumn(header, "值2", "value2");
 
         var rows = new List<ParameterCsvImportRow>();
         for (int i = 1; i < lines.Count; i++)
@@ -42,6 +48,7 @@ public static class ParameterCsvImportFile
             var cols = ParseCsvLine(lines[i]);
             string addressText = GetColumn(cols, addrCol).Trim();
             string valueText = GetColumn(cols, valueCol).Trim();
+            string value2Text = value2Col >= 0 ? GetColumn(cols, value2Col).Trim() : "";
 
             if (string.IsNullOrWhiteSpace(addressText))
                 continue;
@@ -49,7 +56,7 @@ public static class ParameterCsvImportFile
             if (!TryParseAddress(addressText, out ushort index, out byte subIndex))
                 continue;
 
-            rows.Add(new ParameterCsvImportRow(index, subIndex, valueText));
+            rows.Add(new ParameterCsvImportRow(index, subIndex, valueText, value2Text));
         }
 
         return rows;

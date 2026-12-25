@@ -323,27 +323,57 @@
                                                  Margin="0,4"/>
                                         <TextBlock Grid.Row="2" Grid.Column="2" Text="0=无限" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
 
-                                        <Grid Grid.Row="3" Grid.ColumnSpan="3"
-                                              Visibility="{Binding EepromZeroTestEnabled, Converter={StaticResource BoolToVisConverter}}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="90"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="误差(±)" Style="{StaticResource FieldLabel}" Margin="0,4"
-                                                       ToolTip="上电回读 0x6064 的允许误差范围（counts）"/>
-                                            <TextBox Grid.Column="1"
-                                                     Text="{Binding EepromZeroTolerance, UpdateSourceTrigger=PropertyChanged}"
-                                                     IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
-                                                     Margin="0,4"/>
-                                            <TextBlock Grid.Column="2" Text="counts" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
-                                        </Grid>
+                                        <StackPanel Grid.Row="3" Grid.ColumnSpan="3"
+                                                    Visibility="{Binding EepromZeroTestEnabled, Converter={StaticResource BoolToVisConverter}}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="误差(±)" Style="{StaticResource FieldLabel}" Margin="0,4"
+                                                           ToolTip="上电回读 0x6064 的允许误差范围（counts）"/>
+                                                <TextBox Grid.Column="1"
+                                                         Text="{Binding EepromZeroTolerance, UpdateSourceTrigger=PropertyChanged}"
+                                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                                         Margin="0,4"/>
+                                                <TextBlock Grid.Column="2" Text="counts" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+                                            </Grid>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="移动速度" Style="{StaticResource FieldLabel}" Margin="0,4"
+                                                           ToolTip="零点校验通过后速度模式运行转速（rpm），≤0 跳过移动"/>
+                                                <TextBox Grid.Column="1"
+                                                         Text="{Binding EepromMoveVelocity, UpdateSourceTrigger=PropertyChanged}"
+                                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                                         Margin="0,4"/>
+                                                <TextBlock Grid.Column="2" Text="rpm" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+                                            </Grid>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="移动时长" Style="{StaticResource FieldLabel}" Margin="0,4"
+                                                           ToolTip="速度模式运行时长（ms），≤0 跳过移动"/>
+                                                <TextBox Grid.Column="1"
+                                                         Text="{Binding EepromMoveDurationMs, UpdateSourceTrigger=PropertyChanged}"
+                                                         IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                                         Margin="0,4"/>
+                                                <TextBlock Grid.Column="2" Text="ms" Style="{StaticResource LabelText}" Margin="6,4,0,4"/>
+                                            </Grid>
+                                        </StackPanel>
 
                                         <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3"
-                                                   Text="写入参数流程：写入参数 → 保存参数(0x1010:01) → 断电 → 上电 → 回读对比"
+                                                   Text="写入参数流程：写入参数（值/值2 按轮次交替）→ 保存参数(0x1010:01) → 断电 → 上电 → 回读对比"
                                                    Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                         <TextBlock Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3"
-                                                   Text="记录零点流程：记录当前位置为零点(0x6098=0x23) → 断电 → 上电 → 回读 0x6064 判定 |位置| ≤ 误差"
+                                                   Text="记录零点流程：记录当前位置为零点(0x6098=0x23) → 断电 → 上电 → 回读 0x6064 判定 |位置| ≤ 误差 → 速度移动（奇正偶反）→ 检测零速后下一轮"
                                                    Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                         <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3"
                                                    Text="两种方式可同时勾选，同轮串行执行；需启用继电器模块并连接 Modbus；0x2006 零点偏移值自动跳过。"

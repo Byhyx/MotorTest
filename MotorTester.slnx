@@ -3,6 +3,7 @@
     <Project Path="src/MotorTester.Core/MotorTester.Core.csproj" />
     <Project Path="src/MotorTester.Infrastructure/MotorTester.Infrastructure.csproj" />
     <Project Path="src/MotorTester.Wpf/MotorTester.Wpf.csproj" />
+    <Project Path="src/MotorTester.Updater/MotorTester.Updater.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MotorTester.Core.Tests/MotorTester.Core.Tests.csproj" />

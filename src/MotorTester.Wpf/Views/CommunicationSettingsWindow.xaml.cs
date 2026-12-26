@@ -18,6 +18,12 @@ public partial class CommunicationSettingsWindow : Window
         Close();
     }
 
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is ConnectionViewModel vm)
+            await vm.Update.CheckManuallyAsync(this);
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         BaudDetect.Dispose();

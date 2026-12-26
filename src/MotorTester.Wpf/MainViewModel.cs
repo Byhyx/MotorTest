@@ -3,6 +3,7 @@ using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotorTester.Wpf.ViewModels;
+using MotorTester.Wpf.Services;
 using System.Windows;
 
 namespace MotorTester.Wpf;
@@ -51,6 +52,7 @@ public partial class MainViewModel : ObservableObject
     public TestMonitorViewModel TestMonitor { get; }
     public ModbusFrameMonitorViewModel ModbusFrameMonitor { get; }
     public SoftwareParamsViewModel SoftwareParams { get; }
+    public UpdateCoordinator Update { get; }
 
     public ObservableCollection<NodeWorkspaceViewModel> Workspaces => _workspaceManager.Workspaces;
     public ObservableCollection<NodeSelectOption> NodeOptions { get; } = [];
@@ -70,7 +72,8 @@ public partial class MainViewModel : ObservableObject
         MultiNodeLinkageViewModel multiNodeLinkage,
         TestMonitorViewModel testMonitor,
         ModbusFrameMonitorViewModel modbusFrameMonitor,
-        SoftwareParamsViewModel softwareParams)
+        SoftwareParamsViewModel softwareParams,
+        UpdateCoordinator update)
     {
         Connection = connection;
         RawFrameMonitor = rawFrameMonitor;
@@ -80,6 +83,7 @@ public partial class MainViewModel : ObservableObject
         TestMonitor = testMonitor;
         ModbusFrameMonitor = modbusFrameMonitor;
         SoftwareParams = softwareParams;
+        Update = update;
 
         CanOpenDiag.ActiveNodeIdChanged += OnActiveNodeIdChanged;
         CanOpenDiag.NodeDiscovered += OnNodeDiscovered;

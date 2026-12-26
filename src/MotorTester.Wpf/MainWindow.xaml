@@ -369,11 +369,19 @@
             </StatusBar.ItemsPanel>
             <StatusBarItem DockPanel.Dock="Right" Padding="12,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="软件版本 v1.0.14" Foreground="#ADB5C4" Margin="0,0,16,0"/>
+                    <TextBlock Text="{Binding Update.VersionText}" Foreground="#ADB5C4" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <Button Content="检查更新" Click="CheckUpdate_Click"
+                            Style="{StaticResource BtnGhost}" Padding="7,2" FontSize="11"
+                            Margin="0,0,10,0" VerticalAlignment="Center"
+                            IsEnabled="{Binding Update.CanCheck}"
+                            ToolTip="从 GitHub Releases 检查并安装新版本"/>
+                    <TextBlock Text="{Binding Update.StatusText}" Foreground="#ADB5C4"
+                               Margin="0,0,12,0" VerticalAlignment="Center"/>
                     <TextBlock Text="{Binding SelectedWorkspace.MotorControl.FirmwareVersion, Mode=OneWay}"
                                Foreground="#ADB5C4"
                                Background="Transparent"
                                Cursor="Hand"
+                               VerticalAlignment="Center"
                                ToolTip="点击重新读取伺服软件版本"
                                MouseLeftButtonDown="FirmwareVersion_MouseLeftButtonDown"/>
                 </StackPanel>

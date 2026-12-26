@@ -93,6 +93,11 @@ public partial class MainWindow : Window
             await motorControl.RefreshFirmwareVersionAsync();
     }
 
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        await _mainViewModel.Update.CheckManuallyAsync(this);
+    }
+
     private void OpenUserManual_Click(object sender, RoutedEventArgs e)
     {
         try

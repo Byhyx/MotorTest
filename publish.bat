@@ -17,10 +17,11 @@ echo Build and publish MotorTester
 echo ========================================
 echo.
 
-echo [1/7] Clean old publish directory...
+echo [1/8] Clean old publish and dist directories...
 if exist "%OUTPUT_DIR%" rd /s /q "%OUTPUT_DIR%"
+if exist "dist" rd /s /q "dist"
 
-echo [2/7] Generate user manual HTML from Markdown...
+echo [2/8] Generate user manual HTML from Markdown...
 if not exist "%MANUAL_CONVERTER%" (
     echo [Error] Markdown converter not found: %MANUAL_CONVERTER%
     goto :fail
@@ -28,7 +29,7 @@ if not exist "%MANUAL_CONVERTER%" (
 python "%MANUAL_CONVERTER%"
 if errorlevel 1 goto :fail
 
-echo [3/7] Restore packages with fixed source...
+echo [3/8] Restore packages with fixed source...
 if exist "%NUGET_CONFIG%" (
     dotnet restore MotorTester.slnx --configfile "%NUGET_CONFIG%" --source "%NUGET_SOURCE%" --ignore-failed-sources -v minimal
 ) else (
@@ -37,11 +38,20 @@ if exist "%NUGET_CONFIG%" (
 )
 if errorlevel 1 goto :fail
 
-echo [4/7] Publish single-file executable...
+echo [4/8] Publish main single-file executable...
 dotnet publish src/MotorTester.Wpf/MotorTester.Wpf.csproj -c Release -r %RUNTIME% --self-contained -p:PublishSingleFile=true -o "%OUTPUT_DIR%" --no-restore
 if errorlevel 1 goto :fail
 
-echo [5/7] Copy runtime config files...
+echo [5/8] Publish independent updater...
+set "UPDATER_TEMP=%OUTPUT_DIR%\_updater_publish"
+if exist "%UPDATER_TEMP%" rd /s /q "%UPDATER_TEMP%"
+dotnet publish src/MotorTester.Updater/MotorTester.Updater.csproj -c Release -r %RUNTIME% --self-contained -p:PublishSingleFile=true -p:PublishTrimmed=true -o "%UPDATER_TEMP%" --no-restore
+if errorlevel 1 goto :fail
+call :copy_required "%UPDATER_TEMP%\MotorTester.Updater.exe" "%OUTPUT_DIR%\MotorTester.Updater.exe"
+if errorlevel 1 goto :fail
+if exist "%UPDATER_TEMP%" rd /s /q "%UPDATER_TEMP%"
+
+echo [6/8] Copy runtime config files...
 if not exist "%OUTPUT_DIR%\config" mkdir "%OUTPUT_DIR%\config"
 if not exist "%OUTPUT_DIR%\data\mapping" mkdir "%OUTPUT_DIR%\data\mapping"
 if not exist "%OUTPUT_DIR%\persist\nodes" mkdir "%OUTPUT_DIR%\persist\nodes"
@@ -71,14 +81,40 @@ for %%F in ("%OUTPUT_DIR%\modbus_node_*.yaml" "%OUTPUT_DIR%\test_sequence_node_*
     if exist "%%~fF" call :move_if_missing "%%~fF" "%OUTPUT_DIR%\persist\nodes\%%~nxF"
 )
 
-echo [6/7] Copy user manual HTML...
+echo [7/8] Copy user manual HTML...
 python "%MANUAL_CONVERTER%" --copy-to "%OUTPUT_DIR%"
 if errorlevel 1 goto :fail
 
-echo [7/7] Done.
+echo [8/8] Build GitHub Release package in dist/...
+set "VERSION_TMP=.version.tmp"
+if exist "%VERSION_TMP%" del /f /q "%VERSION_TMP%"
+powershell -NoProfile -Command "$m=Select-String -Path 'src\MotorTester.Wpf\MotorTester.Wpf.csproj' -Pattern '<Version>([^<]+)</Version>'; if($m){[IO.File]::WriteAllText('%VERSION_TMP%',$m.Matches[0].Groups[1].Value.Trim())}"
+if not exist "%VERSION_TMP%" (
+    echo [Error] Failed to read Version from MotorTester.Wpf.csproj
+    goto :fail
+)
+for /f "usebackq delims=" %%V in ("%VERSION_TMP%") do set "APP_VERSION=%%V"
+del /f /q "%VERSION_TMP%" >nul 2>nul
+if not defined APP_VERSION (
+    echo [Error] Empty application version
+    goto :fail
+)
+if not exist "dist" mkdir "dist"
+set "PACKAGE_NAME=MotorTester_v%APP_VERSION%_win-x64.zip"
+if exist "dist\%PACKAGE_NAME%" del /f /q "dist\%PACKAGE_NAME%"
+if exist "dist\%PACKAGE_NAME%.sha256" del /f /q "dist\%PACKAGE_NAME%.sha256"
+powershell -NoProfile -Command "Compress-Archive -Path 'publish\*' -DestinationPath 'dist\%PACKAGE_NAME%' -Force"
+if errorlevel 1 goto :fail
+powershell -NoProfile -Command "$h=(Get-FileHash -Algorithm SHA256 'dist\%PACKAGE_NAME%').Hash.ToLower(); [IO.File]::WriteAllText('dist\%PACKAGE_NAME%.sha256',$h)"
+if errorlevel 1 goto :fail
+
+echo [Done]
 echo Output: %cd%\%OUTPUT_DIR%
-echo Exe: %OUTPUT_DIR%\MotorTester.wpf.exe
+echo Exe: %OUTPUT_DIR%\MotorTester.Wpf.exe
+echo Updater: %OUTPUT_DIR%\MotorTester.Updater.exe
 echo Manual: %OUTPUT_DIR%\*.html
+echo Release package: dist\%PACKAGE_NAME%
+echo Release checksum: dist\%PACKAGE_NAME%.sha256
 echo.
 if defined NO_PAUSE exit /b 0
 pause

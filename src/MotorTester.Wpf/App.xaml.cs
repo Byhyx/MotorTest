@@ -83,6 +83,7 @@ public partial class App : Application
 
         sc.AddSingleton<FirmwareUpdateService>();
         sc.AddSingleton<MotorParamImportService>();
+        sc.AddSingleton<UpdateCoordinator>();
 
         sc.AddSingleton<ParameterService>();
         sc.AddSingleton<MileageRepository>(_ =>
@@ -130,6 +131,55 @@ public partial class App : Application
 
         var window = _services.GetRequiredService<MainWindow>();
         window.Show();
+
+        var updateCoordinator = _services.GetRequiredService<UpdateCoordinator>();
+        var failedArg = e.Args.FirstOrDefault(a =>
+            a.StartsWith("--update-failed=", StringComparison.OrdinalIgnoreCase));
+        if (failedArg is not null)
+        {
+            var logPath = failedArg["--update-failed=".Length..].Trim('"');
+            var detail = ReadUpdateFailureDetail(logPath);
+            MessageBox.Show(
+                window,
+                "自动更新失败，已恢复旧版本。\n\n" +
+                $"日志文件：{logPath}" + (string.IsNullOrWhiteSpace(detail) ? string.Empty : $"\n\n{detail}"),
+                "自动更新失败",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        TryDeleteUpdateCache();
+        _ = updateCoordinator.CheckOnStartupAsync(window);
+    }
+
+    private static string ReadUpdateFailureDetail(string logPath)
+    {
+        try
+        {
+            if (!File.Exists(logPath))
+                return string.Empty;
+            var lines = File.ReadLines(logPath).TakeLast(12).ToList();
+            return string.Join(Environment.NewLine, lines);
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private static void TryDeleteUpdateCache()
+    {
+        try
+        {
+            var updateDir = Path.Combine(AppContext.BaseDirectory, "persist", "update");
+            if (Directory.Exists(updateDir))
+                Directory.Delete(updateDir, recursive: true);
+        }
+        catch
+        {
+            // 清理失败不影响启动
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

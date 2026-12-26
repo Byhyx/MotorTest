@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -91,6 +92,7 @@ public partial class ConnectionViewModel : ObservableObject
     }
 
     public BaudRate[] BaudRates { get; } = Enum.GetValues<BaudRate>();
+    public UpdateCoordinator Update { get; }
     public int[] ModbusBaudRates { get; } = [9600, 19200, 38400, 57600, 115200];
     public ObservableCollection<string> AvailablePorts { get; } = [];
     public IReadOnlyList<ManualModbusFunctionOption> ManualModbusFunctionOptions { get; } = new List<ManualModbusFunctionOption>
@@ -111,7 +113,8 @@ public partial class ConnectionViewModel : ObservableObject
         CommunicationConnectService connectService,
         CanBaudRateDetectionService baudRateDetectionService,
         IUiDispatcher dispatcher,
-        ILogger<ConnectionViewModel> logger)
+        ILogger<ConnectionViewModel> logger,
+        UpdateCoordinator update)
     {
         _canBus = canBus;
         _modbus = modbus;
@@ -119,6 +122,7 @@ public partial class ConnectionViewModel : ObservableObject
         _baudRateDetectionService = baudRateDetectionService;
         _dispatcher = dispatcher;
         _logger = logger;
+        Update = update;
 
         var snapshot = _connectService.GetSnapshot();
         DeviceIndex = snapshot.DeviceIndex;
@@ -153,7 +157,34 @@ public partial class ConnectionViewModel : ObservableObject
         {
             _logger.LogError(ex, "CAN connection failed");
             StatusText = $"Connect failed: {ex.Message}";
+            var reason = DescribeCanConnectError(ex);
+            _dispatcher.Invoke(() => MessageBox.Show(
+                $"CAN 通信连接失败。\n{reason}",
+                "CAN 通信连接错误",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error));
         }
+    }
+
+    private static string DescribeCanConnectError(Exception ex)
+    {
+        var raw = ex.Message;
+        var cause = raw switch
+        {
+            var m when m.Contains("VCI_OpenDevice", StringComparison.OrdinalIgnoreCase)
+                => "打开 CAN 设备失败，请确认 USBCAN 设备已连接、驱动已安装，且设备索引/通道号正确。",
+            var m when m.Contains("VCI_InitCAN", StringComparison.OrdinalIgnoreCase)
+                => "初始化 CAN 通道失败，请确认通道号有效且设备未被其他程序占用。",
+            var m when m.Contains("VCI_StartCAN", StringComparison.OrdinalIgnoreCase)
+                => "启动 CAN 通道失败，请检查设备状态或重新插拔 USBCAN 后重试。",
+            _ when ex is ArgumentOutOfRangeException
+                => "波特率不受支持，请重新选择波特率。",
+            _ => string.IsNullOrWhiteSpace(raw) ? "未知错误" : raw
+        };
+
+        return string.Equals(cause, raw, StringComparison.Ordinal)
+            ? $"错误原因: {cause}"
+            : $"错误原因: {cause}\n详细信息: {raw}";
     }
 
     [RelayCommand(CanExecute = nameof(CanDisconnect))]

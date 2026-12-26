@@ -104,7 +104,8 @@ All configuration/data/persistence files live under three output directories (sa
 - **Magic numbers**: Use `Cia402ObjectDictionary` constants instead of hardcoded addresses (e.g., `Cia402ObjectDictionary.Controlword` not `0x6040`).
 - **UI height**: Never set fixed `Height` on inputs. Use `Padding` to allow DPI scaling (TextBox: `6,5`, Button: `12,5`).
 - **JOG buttons**: Must use `MouseDown`/`MouseUp`/`MouseLeave` events in code-behind, not `ICommand` (Button.Click doesn't support press-and-hold).
-- **每次提交到远程仓库都需要更改软件版本号
+- **每次提交到远程仓库都需要更改软件版本号**
+- **自动升级/发布流程**：`<Version>` 同时作为客户端当前版本（状态栏动态读取）和 Release Tag `v{Version}`；`publish.bat` 生成 `publish/`（主程序 + `MotorTester.Updater.exe`）和 `dist/MotorTester_v{Version}_win-x64.zip` + `.sha256`。在 GitHub Release（仓库 `Byhyx/MotorTest`，公开）上传两个附件；客户端通过 `/releases/latest` 检查/下载并交给独立 `MotorTester.Updater` 项目替换重启（保留 `config/appsettings.yaml`、`data/parameters.csv`、`persist/`、`logs/`）。
 
 ## Docs
 

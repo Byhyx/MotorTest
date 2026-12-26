@@ -259,7 +259,13 @@
         </ScrollViewer>
 
         <!-- 底部按钮 -->
-        <Button Grid.Row="1" Content="关闭" Click="Close_Click"
-                Style="{StaticResource BtnSecondary}" Width="80" HorizontalAlignment="Right" Margin="0,12,0,0"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="检查更新" Click="CheckUpdate_Click"
+                    Style="{StaticResource BtnSecondary}" Width="86" Margin="0,0,8,0"
+                    IsEnabled="{Binding Update.CanCheck}"
+                    ToolTip="从 GitHub Releases 检查并安装新版本"/>
+            <Button Content="关闭" Click="Close_Click"
+                    Style="{StaticResource BtnSecondary}" Width="80"/>
+        </StackPanel>
     </Grid>
 </Window>

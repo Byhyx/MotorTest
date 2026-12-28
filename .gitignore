@@ -33,11 +33,17 @@ persist/
 publish/
 dist/
 
+# Local leftovers (must not be committed by release.bat)
+/publish.zip
+/MotorTestertest/
+
 # Local tool/runtime caches
 .dotnet/
 .dotnet_home/
 .codex_tmp_build/
 .sisyphus/
+__pycache__/
+*.pyc
 
 # Claude agent worktrees
 .claude/

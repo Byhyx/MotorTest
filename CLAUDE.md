@@ -106,6 +106,7 @@ All configuration/data/persistence files live under three output directories (sa
 - **JOG buttons**: Must use `MouseDown`/`MouseUp`/`MouseLeave` events in code-behind, not `ICommand` (Button.Click doesn't support press-and-hold).
 - **每次提交到远程仓库都需要更改软件版本号**
 - **自动升级/发布流程**：`<Version>` 同时作为客户端当前版本（状态栏动态读取）和 Release Tag `v{Version}`；`publish.bat` 生成 `publish/`（主程序 + `MotorTester.Updater.exe`）和 `dist/MotorTester_v{Version}_win-x64.zip` + `.sha256`。在 GitHub Release（仓库 `Byhyx/MotorTest`，公开）上传两个附件；客户端通过 `/releases/latest` 检查/下载并交给独立 `MotorTester.Updater` 项目替换重启（保留 `config/appsettings.yaml`、`data/parameters.csv`、`persist/`、`logs/`）。
+- **一键发布**：改完代码并更新 `<Version>` 后运行 `release.bat "提交说明"`（`tools/release.py`）：同步 Updater 版本 → `publish.bat` → git 提交 → 推送 master → 打 tag `v{Version}` → 创建 GitHub Release 并上传 zip/`.sha256`（digest 一致则跳过上传）。支持 `--dry-run`/`--skip-build`/`--yes`/`--proxy URL`/`--notes TEXT`；同一版本已有远程 tag 且工作区有改动时会报错提醒先升版本。master 规则集已给 Repository admin 配置 bypass。
 
 ## Docs
 

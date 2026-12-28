@@ -370,11 +370,13 @@
             <StatusBarItem DockPanel.Dock="Right" Padding="12,0">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="{Binding Update.VersionText}" Foreground="#ADB5C4" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                    <Button Content="检查更新" Click="CheckUpdate_Click"
+                    <Button Click="CheckUpdate_Click"
                             Style="{StaticResource BtnGhost}" Padding="7,2" FontSize="11"
                             Margin="0,0,10,0" VerticalAlignment="Center"
                             IsEnabled="{Binding Update.CanCheck}"
-                            ToolTip="从 GitHub Releases 检查并安装新版本"/>
+                            ToolTip="从 GitHub Releases 检查并安装新版本">
+                        <TextBlock Text="检查更新" Foreground="White"/>
+                    </Button>
                     <TextBlock Text="{Binding Update.StatusText}" Foreground="#ADB5C4"
                                Margin="0,0,12,0" VerticalAlignment="Center"/>
                     <TextBlock Text="{Binding SelectedWorkspace.MotorControl.FirmwareVersion, Mode=OneWay}"

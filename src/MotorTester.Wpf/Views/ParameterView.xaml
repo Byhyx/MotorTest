@@ -58,7 +58,7 @@
         </Border>
 
         <Grid Grid.Row="1">
-            <TabControl ItemsSource="{Binding Categories}" SelectedIndex="0" Margin="0,4,0,0"
+            <TabControl x:Name="CategoryTabs" ItemsSource="{Binding Categories}" SelectedIndex="0" Margin="0,4,0,0"
                         Visibility="{Binding IsServoPageSelected, Converter={StaticResource BoolToVisConverter}}">
                     <TabControl.ItemTemplate>
                         <DataTemplate>

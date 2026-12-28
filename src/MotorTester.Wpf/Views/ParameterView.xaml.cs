@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using MotorTester.Wpf.ViewModels;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -9,9 +10,33 @@ namespace MotorTester.Wpf.Views;
 
 public partial class ParameterView : UserControl
 {
+    private bool _reselectCategory;
+
     public ParameterView()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) => _reselectCategory = true;
+        CategoryTabs.ItemContainerGenerator.StatusChanged += OnCategoryContainersChanged;
+    }
+
+    private void OnCategoryContainersChanged(object? sender, EventArgs e)
+    {
+        if (!_reselectCategory ||
+            CategoryTabs.ItemContainerGenerator.Status != GeneratorStatus.ContainersGenerated)
+            return;
+
+        _reselectCategory = false;
+        if (CategoryTabs.Items.Count == 0) return;
+
+        // 切换节点时视图被复用，分类 TabControl 的 ItemsSource 换成新集合后
+        // 选中项被清空且不会自动恢复，导致参数列表区域空白；重新选中第一个分类刷新内容区。
+        if (CategoryTabs.SelectedIndex == 0 &&
+            ReferenceEquals(CategoryTabs.SelectedItem, CategoryTabs.Items[0]) &&
+            CategoryTabs.SelectedContent is not null)
+            return;
+
+        CategoryTabs.SelectedIndex = -1;
+        CategoryTabs.SelectedIndex = 0;
     }
 
     private ParameterViewModel? Vm => DataContext as ParameterViewModel;

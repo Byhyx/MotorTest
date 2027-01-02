@@ -1,0 +1,62 @@
+<Window x:Class="MotorTester.Wpf.Views.ZeroAllWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:converters="clr-namespace:MotorTester.Wpf.Converters"
+        Title="记录全部零点" Height="460" Width="520" MinHeight="360" MinWidth="440"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource BgPage}">
+    <Window.Resources>
+        <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
+    </Window.Resources>
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="全选" Command="{Binding SelectAllCommand}"
+                        Style="{StaticResource BtnSecondary}" Padding="10,4" Margin="0,0,6,0"/>
+                <Button Content="反选" Command="{Binding InvertSelectionCommand}"
+                        Style="{StaticResource BtnSecondary}" Padding="10,4"/>
+            </StackPanel>
+            <TextBlock Text="{Binding SelectionSummary}" VerticalAlignment="Center"
+                       Foreground="{StaticResource TextSecondary}"/>
+        </DockPanel>
+
+        <DataGrid Grid.Row="1"
+                  ItemsSource="{Binding Nodes}"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserAddRows="False" CanUserDeleteRows="False"
+                  CanUserSortColumns="False" SelectionMode="Single"
+                  RowHeight="28" FontFamily="{StaticResource FontMono}" FontSize="12"
+                  HeadersVisibility="Column"
+                  IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="节点" Binding="{Binding NodeIdText}" Width="90"/>
+                <DataGridTemplateColumn Header="选定回零轴" Width="*">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="当前 0x6064 值" Binding="{Binding PositionText}" Width="150"/>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="2" Text="{Binding StatusText}" Style="{StaticResource HintText}"
+                   Margin="0,8,0,0" TextWrapping="Wrap"/>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="确认" Command="{Binding ConfirmCommand}"
+                    Style="{StaticResource BtnPrimary}" Padding="18,6" Margin="0,0,8,0"/>
+            <Button Content="关闭" Click="Close_Click"
+                    Style="{StaticResource BtnSecondary}" Padding="18,6"/>
+        </StackPanel>
+    </Grid>
+</Window>

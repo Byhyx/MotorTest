@@ -25,6 +25,10 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
     private IMotorController? _motor;
     private SdoRealtimeMonitor? _sdoMonitor;
     private MotorRealtimeData _controlData = MotorRealtimeData.Empty;
+    private bool _hasRealtimeData;
+
+    /// <summary>是否已收到过实时数据（用于区分 0x6064 默认值 0 与真实数据）</summary>
+    public bool HasRealtimeData => _hasRealtimeData;
     // 实时位置/速度：优先来自 TPDO，无 TPDO 时回退 SDO 快照，供往复引擎无撕裂读取
     private int   _liveUserPosition;
     private short _liveActualVelocity;
@@ -974,6 +978,11 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
             InternalEncoder   = data.InternalEncoder;
             ActualModeText    = $"0x{data.ActualMode:X2}";
             UserPosition      = data.UserPosition;
+            if (!_hasRealtimeData)
+            {
+                _hasRealtimeData = true;
+                OnPropertyChanged(nameof(HasRealtimeData));
+            }
         });
     }
 
@@ -1075,6 +1084,11 @@ public partial class MotorControlViewModel : ObservableObject, IDisposable
         ActualCurrentText = "0.0"; BusVoltage = 0; AlarmCodeText = "无"; AlarmCodeDesc = "";
         CoilTemperature = 0; ModuleTemperature = 0; Encoder2Position = 0; InternalEncoder = 0;
         ActualModeText = "-"; UserPosition = 0;
+        if (_hasRealtimeData)
+        {
+            _hasRealtimeData = false;
+            OnPropertyChanged(nameof(HasRealtimeData));
+        }
     }
 
     private bool TryAcquireWrite(string owner, out IDisposable lease)

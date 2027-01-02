@@ -143,6 +143,21 @@ public partial class CanOpenDiagView : UserControl
         _batchSendWindow.Show();
     }
 
+    private void RecordAllZero_Click(object sender, RoutedEventArgs e)
+    {
+        var services = ((App)Application.Current).Services;
+        var vm = new ZeroAllViewModel(
+            services.GetRequiredService<MotorTester.Wpf.ViewModels.INodeWorkspaceManager>(),
+            services.GetRequiredService<MotorTester.Core.Abstractions.IMotorControllerFactory>(),
+            services.GetRequiredService<MotorTester.Wpf.Concurrency.INodeCommandBroker>());
+        var window = new ZeroAllWindow
+        {
+            DataContext = vm,
+            Owner = Window.GetWindow(this)
+        };
+        window.ShowDialog();
+    }
+
     private void NodeStates_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is DataGrid grid && grid.SelectedItem is NodeStateItem item)

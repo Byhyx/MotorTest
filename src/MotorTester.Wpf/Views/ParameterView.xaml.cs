@@ -29,14 +29,15 @@ public partial class ParameterView : UserControl
         if (CategoryTabs.Items.Count == 0) return;
 
         // 切换节点时视图被复用，分类 TabControl 的 ItemsSource 换成新集合后
-        // 选中项被清空且不会自动恢复，导致参数列表区域空白；重新选中第一个分类刷新内容区。
-        if (CategoryTabs.SelectedIndex == 0 &&
-            ReferenceEquals(CategoryTabs.SelectedItem, CategoryTabs.Items[0]) &&
+        // 选中项被清空且不会自动恢复，导致参数列表区域空白；重新选中合适分类刷新内容区。
+        var targetIndex = Vm is { IsSearchActive: true } ? CategoryTabs.Items.Count - 1 : 0;
+        if (CategoryTabs.SelectedIndex == targetIndex &&
+            ReferenceEquals(CategoryTabs.SelectedItem, CategoryTabs.Items[targetIndex]) &&
             CategoryTabs.SelectedContent is not null)
             return;
 
         CategoryTabs.SelectedIndex = -1;
-        CategoryTabs.SelectedIndex = 0;
+        CategoryTabs.SelectedIndex = targetIndex;
     }
 
     private ParameterViewModel? Vm => DataContext as ParameterViewModel;

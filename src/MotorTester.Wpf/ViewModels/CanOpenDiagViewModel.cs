@@ -526,7 +526,10 @@ public partial class CanOpenDiagViewModel : ObservableObject, IDisposable
             if (item is null)
             {
                 item = new NodeStateItem { NodeId = nodeId };
-                NodeStates.Add(item);
+                var insertIndex = 0;
+                while (insertIndex < NodeStates.Count && NodeStates[insertIndex].NodeId < nodeId)
+                    insertIndex++;
+                NodeStates.Insert(insertIndex, item);
                 NodeDiscovered?.Invoke(nodeId);
             }
             item.State = state;

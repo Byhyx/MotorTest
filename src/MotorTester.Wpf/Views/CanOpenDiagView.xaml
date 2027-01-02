@@ -96,6 +96,9 @@
                     </Grid>
                     <Button Content="软复位" Command="{Binding SoftResetCommand}"
                             Style="{StaticResource BtnWarning}"/>
+                    <Button Content="记录全部零点" Click="RecordAllZero_Click"
+                            Style="{StaticResource BtnSuccess}" Margin="0,8,0,0"
+                            ToolTip="对多个在线节点批量记录当前位置为零点（0x6098=0x23）"/>
                 </StackPanel>
             </Grid>
         </GroupBox>

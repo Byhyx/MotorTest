@@ -53,12 +53,13 @@
                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
                     <TextBlock Text="搜索" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="16,0,4,0"/>
                     <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
-                             Width="160" ToolTip="按名称搜索参数（全部类别）"/>
+                             Width="200" ToolTip="按索引号/名称/备注搜索参数（全部类别）"/>
             </StackPanel>
         </Border>
 
         <Grid Grid.Row="1">
-            <TabControl x:Name="CategoryTabs" ItemsSource="{Binding Categories}" SelectedIndex="0" Margin="0,4,0,0"
+            <TabControl x:Name="CategoryTabs" ItemsSource="{Binding Categories}"
+                        SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}" Margin="0,4,0,0"
                         Visibility="{Binding IsServoPageSelected, Converter={StaticResource BoolToVisConverter}}">
                     <TabControl.ItemTemplate>
                         <DataTemplate>
@@ -67,6 +68,7 @@
                     </TabControl.ItemTemplate>
                     <TabControl.ContentTemplate>
                         <DataTemplate>
+                            <Grid>
                             <DataGrid ItemsSource="{Binding ItemsView}"
                                       AutoGenerateColumns="False"
                                       CanUserAddRows="False"
@@ -164,6 +166,24 @@
                                     </Style>
                                 </DataGrid.RowStyle>
                             </DataGrid>
+                            <TextBlock Text="无匹配结果" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{StaticResource TextSecondary}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsSearchGroup}" Value="True"/>
+                                                    <Condition Binding="{Binding Items.Count}" Value="0"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            </Grid>
                         </DataTemplate>
                     </TabControl.ContentTemplate>
             </TabControl>

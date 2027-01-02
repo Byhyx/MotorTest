@@ -81,6 +81,7 @@ public partial class ParameterItem : ObservableObject
 public partial class ParameterCategoryGroup
 {
     public string Name { get; }
+    public bool IsSearchGroup { get; init; }
     public ObservableCollection<ParameterItem> Items { get; } = [];
     public ICollectionView ItemsView { get; }
 
@@ -118,6 +119,7 @@ public partial class ParameterViewModel : ObservableObject
     [ObservableProperty] private int    _progressMax = 1;
     [ObservableProperty] private bool   _isBusy;
     [ObservableProperty] private string _filterText  = "";
+    [ObservableProperty] private int _selectedTabIndex;
     [ObservableProperty] private bool _isServoPageSelected = true;
     [ObservableProperty] private bool _isExternalSettingsPageSelected;
 
@@ -133,6 +135,12 @@ public partial class ParameterViewModel : ObservableObject
 
     private byte _nodeId = 1;
     private CancellationTokenSource? _cts;
+    private readonly ParameterCategoryGroup _searchGroup =
+        new("搜索结果") { IsSearchGroup = true };
+    private bool _isSearchActive;
+    private int _lastCategoryTabIndex;
+
+    public bool IsSearchActive => _isSearchActive;
 
     public ObservableCollection<ParameterItem> Items { get; } = [];
     public ObservableCollection<ParameterCategoryGroup> Categories { get; } = [];
@@ -162,26 +170,69 @@ public partial class ParameterViewModel : ObservableObject
         foreach (var name in CategoryOrder)
         {
             var group = new ParameterCategoryGroup(name);
-            group.ItemsView.Filter = FilterParameter;
             Categories.Add(group);
         }
 
         LoadDefinitions(ParameterRegistry.Current);
     }
 
-    private bool FilterParameter(object obj)
+    partial void OnSelectedTabIndexChanged(int value)
     {
-        if (string.IsNullOrWhiteSpace(FilterText))
-            return true;
-        if (obj is not ParameterItem item)
-            return false;
-        return item.Name.Contains(FilterText, StringComparison.OrdinalIgnoreCase);
+        if (!_isSearchActive && value >= 0 && value < Categories.Count)
+            _lastCategoryTabIndex = value;
     }
 
     partial void OnFilterTextChanged(string value)
     {
-        foreach (var group in Categories)
-            group.ItemsView.Refresh();
+        UpdateSearchResults();
+    }
+
+    private void UpdateSearchResults()
+    {
+        var keyword = FilterText.Trim();
+        if (keyword.Length == 0)
+        {
+            if (!_isSearchActive)
+                return;
+
+            var searchIndex = Categories.IndexOf(_searchGroup);
+            var wasOnSearchTab = SelectedTabIndex == searchIndex;
+            var restoreIndex = Math.Clamp(_lastCategoryTabIndex, 0, Math.Max(0, Categories.Count - 2));
+            Categories.Remove(_searchGroup);
+            _isSearchActive = false;
+            if (wasOnSearchTab)
+                SelectedTabIndex = restoreIndex;
+            return;
+        }
+
+        if (!_isSearchActive)
+        {
+            _lastCategoryTabIndex = SelectedTabIndex >= 0 && SelectedTabIndex < Categories.Count
+                ? SelectedTabIndex
+                : 0;
+            Categories.Add(_searchGroup);
+            _isSearchActive = true;
+        }
+
+        _searchGroup.Items.Clear();
+        foreach (var item in Items)
+        {
+            if (MatchesSearch(item, keyword))
+                _searchGroup.Items.Add(item);
+        }
+        SelectedTabIndex = Categories.IndexOf(_searchGroup);
+    }
+
+    private static bool MatchesSearch(ParameterItem item, string keyword)
+    {
+        var definition = item.Definition;
+        var fullAddress = definition.SubIndex == 0
+            ? $"{item.Address}/0x00"
+            : item.Address;
+        return fullAddress.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+            || item.Address.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+            || item.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+            || item.Remark.Contains(keyword, StringComparison.OrdinalIgnoreCase);
     }
 
     private void LoadDefinitions(IReadOnlyList<ParameterDefinition> defs)
@@ -197,6 +248,8 @@ public partial class ParameterViewModel : ObservableObject
             var category = CategoryOrder.Contains(d.Category) ? d.Category : CategoryOrder[^1];
             Categories.First(g => g.Name == category).Items.Add(item);
         }
+
+        UpdateSearchResults();
     }
 
     // ── 节点切换 ────────────────────────────────────────────
